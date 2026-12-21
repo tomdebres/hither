@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -39,7 +41,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -55,8 +56,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.tomdebres.hither.R
 import com.tomdebres.hither.core.model.Keyword
-import com.tomdebres.hither.core.rules.CastCard
 import com.tomdebres.hither.core.model.MediaType
+import com.tomdebres.hither.core.rules.CastCard
 import com.tomdebres.hither.core.rules.CollectionCard
 import com.tomdebres.hither.core.rules.MediaPage
 import com.tomdebres.hither.core.rules.PlayAction
@@ -70,8 +71,10 @@ import com.tomdebres.hither.ui.components.DownloadEstimate
 import com.tomdebres.hither.ui.components.HitherIcons
 import com.tomdebres.hither.ui.components.ReportRecomposition
 import com.tomdebres.hither.ui.components.focusScale
+import com.tomdebres.hither.ui.theme.Fade
 import com.tomdebres.hither.ui.theme.Formats
 import com.tomdebres.hither.ui.theme.HitherType
+import com.tomdebres.hither.ui.theme.KindPill
 import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.Page
 import com.tomdebres.hither.ui.theme.PageKind
@@ -83,13 +86,15 @@ import com.tomdebres.hither.ui.theme.ReadingScreen
 import com.tomdebres.hither.ui.theme.ReadingText
 import com.tomdebres.hither.ui.theme.StateKind
 import com.tomdebres.hither.ui.theme.StateView
-import com.tomdebres.hither.ui.theme.StatusLabel
+import com.tomdebres.hither.ui.theme.StatusPill
 import com.tomdebres.hither.ui.theme.TextStop
 import com.tomdebres.hither.ui.theme.Tokens
+import com.tomdebres.hither.ui.theme.easedAcross
+import com.tomdebres.hither.ui.theme.easedDown
 import kotlinx.coroutines.delay
 
-// A title's page as the Apple TV app's product page (A4; tvOS's `TitleView.swift`), in dp on the 960 x 540 dp panel
-// (tvOS's points halved, `Metrics`).
+// A title's page (A4's sections and focus, as tvOS's `TitleView.swift`; the first screen since 403 Hither's own, the poster
+// beside the words), in dp on the 960 x 540 dp panel (`Metrics`).
 
 /** tv-material's button height (A1), and a still placeholder's width while the page loads (tvOS's 240 points). */
 private val ButtonHeight = 40.dp
@@ -98,18 +103,18 @@ private val LoadingWidth = 120.dp
 /** The backdrop is drawn at most 1920 px wide; it is decoded smaller (DECISIONS 62). */
 private const val BACKDROP_WIDTH_PX = 1280
 private const val BACKDROP_HEIGHT_PX = 533
-private const val POSTER_WIDTH_PX = 400
-private const val POSTER_HEIGHT_PX = 600
+private const val POSTER_WIDTH_PX = 300
+private const val POSTER_HEIGHT_PX = 450
 
 /** Seerr's download sync runs once a minute: the page reads the title no oftener while it downloads. */
 private const val RE_READ_MS = 60_000L
 
 /**
- * A title's page as the Apple TV app's product page (A4, H2's plan; tvOS's `TitleView`): the backdrop full-bleed across
- * the top, fading into the page; over its foot the title, one line of what it is (the year, the runtime or the seasons,
- * the genres, the certification boxed), its status as glyphs with their words, the actions as tv-material's buttons in a
- * row (focused on arrival), and the tagline and four lines of the overview with "More" (`TextStop`; Select opens the
- * whole in `ReadingScreen`). Below (`TitleSections`): the seasons a series can still be asked for, each opening the
+ * A title's page (403, over A4's): the backdrop full-bleed across the top, fading into the page; over its foot the
+ * poster, and beside it the kind of title and its status as pills, the title, one line of what it is (the year, the
+ * runtime or the seasons, the genres, the certification boxed), the scores as a line of words, the actions as
+ * tv-material's buttons in a row (focused on arrival), the tagline and the overview's first lines with "More"
+ * (`TextStop`; Select opens the whole in `ReadingScreen`), and up to four facts. Below (`TitleSections`): the seasons a series can still be asked for, each opening the
  * request with itself ticked; Cast & Crew as portraits; the collection; Recommendations and Similar; the keywords as one
  * shelf; and Information at the foot, which takes no focus.
  *
@@ -310,7 +315,7 @@ fun MediaScreen(
     }
 
     // A pushed page with no title: the backdrop is this page's top.
-    Page(PageKind.Pushed(null)) {
+    Page(PageKind.Pushed(null), glow = false) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides columnPivot) {
             Column(
                 Modifier
@@ -364,7 +369,7 @@ fun MediaScreen(
                             onKeyword(keyword)
                         },
                     )
-                    Information(page, model.ratings, Modifier.onSizeChanged { foot.height = it.height })
+                    Information(page, Modifier.onSizeChanged { foot.height = it.height })
                 }
                 Spacer(Modifier.height(Metrics.BottomMargin))
             }
@@ -458,60 +463,62 @@ private fun requestFailureWords(outcome: RequestOutcome.Failed, resources: Resou
 
 /**
  * The backdrop across the top, full-bleed (tvOS's `TitleBackdrop`): core's 1920 x 800 picture drawn 960 x 400 dp (decoded
- * smaller, DECISIONS 62), fading into the page at its foot and darker towards the left, where the words sit. Two still
- * gradients: nothing here moves when focus does. A title with no backdrop shows its [poster] on the right instead (the
- * poster beside the words went: tvOS has none). A title's page and a person's.
+ * smaller, DECISIONS 62), fading into the slate at its foot and towards the left, where the words sit. Two still eased
+ * gradients: nothing here moves when focus does. A title's page and a person's.
  */
 @Composable
-internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier, poster: String? = null) {
+internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val backdrop = remember(url, context) {
         url?.let { ImageRequest.Builder(context).data(it).size(BACKDROP_WIDTH_PX, BACKDROP_HEIGHT_PX).build() }
-    }
-    val posterRequest = remember(poster, context) {
-        poster?.let { ImageRequest.Builder(context).data(it).size(POSTER_WIDTH_PX, POSTER_HEIGHT_PX).build() }
-    }
+    } ?: return
     Box(modifier.fillMaxWidth().height(Metrics.TitleBackdropHeight)) {
-        if (backdrop != null) {
-            AsyncImage(
-                model = backdrop,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                modifier = Modifier.matchParentSize(),
-            )
-        } else if (posterRequest != null) {
-            AsyncImage(
-                model = posterRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = Metrics.HeroPosterTop, end = Metrics.SideMargin)
-                    .size(Metrics.HeroPosterWidth, Metrics.HeroPosterHeight)
-                    .clip(RoundedCornerShape(Metrics.ImageRadius))
-                    .background(Tokens.Placeholder)
-                    .testTag("title poster"),
-            )
-        }
-        // Darker towards the left, where the words are; then fading into the page at the foot.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Brush.horizontalGradient(0f to Tokens.Scrim.copy(alpha = 0.75f), 0.7f to Tokens.Scrim.copy(alpha = 0f))),
+        AsyncImage(
+            model = backdrop,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.matchParentSize(),
         )
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Brush.verticalGradient(0.35f to Tokens.Scrim.copy(alpha = 0f), 0.75f to Tokens.Scrim.copy(alpha = 0.6f), 1f to Tokens.Scrim)),
-        )
+        Box(Modifier.matchParentSize().background(AcrossShade))
+        Box(Modifier.matchParentSize().background(FootShade))
     }
 }
 
 /**
- * The first screen: the backdrop, and over its foot the title, its line, its status, the actions and the overview's
- * stop, [Metrics.HeroWords] wide at the side margin. A section of its own (`section`): while focus is here the page
- * stays at its top.
+ * Over the backdrop: near solid at the left, under the poster and the words, clearing towards the top right; then the
+ * foot, into the page. The words must read over a white picture ([backdropShade], `ThemeColoursTest`).
+ */
+private val Across = Fade(from = 0.92f, to = 0f, start = 0.5f, end = 1.15f)
+private val Foot = Fade(from = 0f, to = 1f, start = 0.1f, end = 0.85f)
+private val AcrossShade = easedAcross(Tokens.Background, Across)
+private val FootShade = easedDown(Tokens.Background, Foot)
+
+/** How much of the slate lies over the backdrop at [x], [y], each a share of its width and height: both shades together. */
+internal fun backdropShade(x: Float, y: Float): Float = 1f - (1f - Across.at(x)) * (1f - Foot.at(y))
+
+/** The title's poster beside its words, from the card while the page loads; the placeholder's slate until it comes. */
+@Composable
+private fun HeroPoster(url: String?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val poster = remember(url, context) {
+        url?.let { ImageRequest.Builder(context).data(it).size(POSTER_WIDTH_PX, POSTER_HEIGHT_PX).build() }
+    }
+    Box(
+        modifier
+            .size(Metrics.HeroPosterWidth, Metrics.HeroPosterHeight)
+            .clip(RoundedCornerShape(Metrics.ImageRadius))
+            .background(Tokens.Placeholder)
+            .testTag("title poster"),
+    ) {
+        if (poster != null) AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/**
+ * The first screen: the backdrop, and over its foot the poster with the words beside it ([Metrics.HeroWords] wide), both
+ * from one line ([Metrics.HeroTop]), so a page that loads fills in downwards and nothing moves. A section of its own
+ * (`section`): while focus is here the page stays at its top.
  */
 @Composable
 private fun Hero(
@@ -537,28 +544,28 @@ private fun Hero(
 ) {
     ReportRecomposition("media header")
     val card = model.card
-    Box(modifier.fillMaxWidth().height(Metrics.HeroHeight)) {
-        TitleBackdrop(page?.backdrop, poster = if (page != null && page.backdrop == null) page.poster else null)
+    Box(modifier.fillMaxWidth().heightIn(min = Metrics.HeroHeight)) {
+        TitleBackdrop(page?.backdrop)
+        HeroPoster(page?.poster ?: card.poster, Modifier.padding(start = Metrics.SideMargin, top = Metrics.HeroTop))
         Column(
             Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = Metrics.SideMargin)
+                .padding(start = Metrics.SideMargin + Metrics.HeroPosterWidth + Metrics.HeroPosterGap, top = Metrics.HeroTop)
                 .width(Metrics.HeroWords),
         ) {
+            PillLine(card.type, page?.badges ?: listOfNotNull(card.badge), now)
             BasicText(
                 page?.title ?: card.title,
-                style = HitherType.Title.copy(color = Tokens.Text),
+                style = HitherType.Display.copy(color = Tokens.Text),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("media title"),
+                modifier = Modifier.padding(top = 4.dp).testTag("media title"),
             )
             if (page != null) {
-                MetadataLine(page, Modifier.padding(top = 8.dp))
+                MetadataLine(page, Modifier.padding(top = 4.dp).widthIn(max = Metrics.HeroLine))
+                ScoresLine(page, model.ratings, Modifier.padding(top = 6.dp))
             } else if (card.year != null) {
-                BasicText(card.year!!, style = HitherType.Body.copy(color = Tokens.TextSecondary), modifier = Modifier.padding(top = 8.dp))
+                BasicText(card.year!!, style = HitherType.Body.copy(color = Tokens.TextSecondary), modifier = Modifier.padding(top = 4.dp))
             }
-            val badges = page?.badges ?: listOfNotNull(card.badge)
-            if (badges.isNotEmpty()) StatusLine(badges, now, Modifier.padding(top = 8.dp))
             Actions(
                 model.state, loading, retry, buttonFor, plays, playFor, trailer, trailerButton,
                 onRetry = model::retry, onRequest = { model.open(it) }, onPlay = onPlay, onTrailer = onTrailer,
@@ -571,8 +578,9 @@ private fun Hero(
                     onSelect = onOverview,
                     tag = "media overview",
                     textTag = "media overview text",
+                    lines = OVERVIEW_LINES,
                     modifier = Modifier
-                        .padding(top = 14.dp)
+                        .padding(top = 10.dp)
                         .fillMaxWidth()
                         .focusRequester(overview)
                         .focusProperties {
@@ -588,15 +596,19 @@ private fun Hero(
                                 style = HitherType.Body.copy(fontStyle = FontStyle.Italic),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(bottom = 4.dp).testTag("media tagline"),
+                                modifier = Modifier.padding(bottom = 2.dp).testTag("media tagline"),
                             )
                         }
                     },
                 )
+                HeroFacts(page, Modifier.padding(top = 14.dp))
             }
         }
     }
 }
+
+/** The overview's lines on the first screen: the facts stand under them, and Select opens the whole. */
+private const val OVERVIEW_LINES = 3
 
 /**
  * What the title is, on one line as the Apple TV app writes it: the year, the runtime ("1 hr 34 min") or the seasons,
@@ -625,16 +637,18 @@ private fun MetadataLine(page: MediaPage, modifier: Modifier = Modifier) {
     }
 }
 
-/** The title's status: each copy's glyph and word ("Available", "4K Requested"), and while a copy downloads, its estimate. */
+/**
+ * What kind of title it is, then each copy's status ("Available", "4K Requested"), as pills over the title; while a copy
+ * downloads, its estimate beside it.
+ */
 @Composable
-private fun StatusLine(badges: List<StatusBadge>, now: Long, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun PillLine(type: MediaType, badges: List<StatusBadge>, now: Long) {
+    Row(Modifier.testTag("media pills"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        KindPill(type)
         badges.forEach { badge ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                StatusLabel(badge, style = HitherType.Body)
-                // Seerr's DownloadBlock's time left, for each copy downloading (M6).
-                badge.progress?.let { DownloadEstimate(it, now) }
-            }
+            StatusPill(badge)
+            // Seerr's DownloadBlock's time left, for each copy downloading (M6).
+            badge.progress?.let { DownloadEstimate(it, now) }
         }
     }
 }
@@ -692,7 +706,7 @@ private fun Actions(
         return
     }
     Row(
-        Modifier.padding(top = 20.dp).height(ButtonHeight).focusGroup().testTag("media actions"),
+        Modifier.padding(top = 14.dp).height(ButtonHeight).focusGroup().testTag("media actions"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

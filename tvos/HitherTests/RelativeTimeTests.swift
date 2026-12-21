@@ -12,9 +12,13 @@ final class RelativeTimeTests: XCTestCase {
         XCTAssertEqual(Formats.relative("2026-11-12T12:00:00.000Z", now: now), "3 days ago")
     }
 
-    func testBeyondAWeekIsTheDate() {
-        XCTAssertEqual(Formats.relative("2026-01-01T10:00:00.000Z", now: now), "Jan 1, 2026")
-        XCTAssertEqual(Formats.relative("2026-11-07T12:00:00.000Z", now: now), "Nov 7, 2026", "eight days ago")
+    /// The simulator is an American English one in Britain (`en_US@rg=gbzzzz`): tvOS 26 writes its dates the American way,
+    /// tvOS 27 the British.
+    func testBeyondAWeekIsTheDate() throws {
+        let newYear = try XCTUnwrap(Formats.relative("2026-01-01T10:00:00.000Z", now: now))
+        XCTAssertTrue(["Jan 1, 2026", "1 Jan 2026"].contains(newYear), newYear)
+        let eightDaysAgo = try XCTUnwrap(Formats.relative("2026-11-07T12:00:00.000Z", now: now))
+        XCTAssertTrue(["Nov 7, 2026", "7 Nov 2026"].contains(eightDaysAgo), eightDaysAgo)
     }
 
     /// A clock behind the server's: never "in 5 seconds".

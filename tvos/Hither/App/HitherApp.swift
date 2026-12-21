@@ -40,7 +40,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Tokens.background.ignoresSafeArea()
+            PageGround().ignoresSafeArea()
             switch model.screen {
             case .starting:
                 StartingView()
@@ -106,8 +106,7 @@ struct UnavailableView: View {
             StateView(.failed, model.csrfStuck ? Words.errorCsrfLater : (model.unavailableServer.map(Words.errorUnreachableNamed) ?? Words.errorUnreachableKept), symbol: "wifi.exclamationmark", id: "unavailable") {
                 HStack(spacing: 32) {
                     Button(Words.tryAgain) { Task { await model.tryAgain() } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Tokens.accent)
+                        .prominentButton()
                         .accessibilityIdentifier("try again")
                     Button(Words.signOut) { Task { await model.signOut() } }
                         .accessibilityIdentifier("sign out")

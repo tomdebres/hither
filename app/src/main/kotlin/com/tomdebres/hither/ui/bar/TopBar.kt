@@ -1,5 +1,6 @@
 package com.tomdebres.hither.ui.bar
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,11 +19,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,12 +38,15 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -216,12 +220,11 @@ class BarContent(
 fun rememberBar(bar: BarContent): BarContent = if (bar.hosted) bar else remember { bar }
 
 /**
- * The bar, as the Apple TV app's (Tom's Q2 for Hither, DECISIONS 312): centred at the top, tv-material's `TabRow` with
- * words for Discover, Requests and Issues, then search and the account as icons (`IconButton`s); the account reads
- * "Admin" with a shield while the admin is active, and Requests carries its count in a small circle. **Selection
+ * The bar (DECISIONS 403, in place of A2's centred one): Hither's logo at the left, which takes no focus, tv-material's
+ * `TabRow` with words for Discover, Requests and Issues, then the search box and the account at the right. The account
+ * reads "Admin" with a shield while the admin is active, and Requests carries its count in a small circle. **Selection
  * follows focus:** focus coming to a tab shows its page ([BarContent.onTab]); Select does nothing more. The current
- * page's tab is said by its white words, never a fill (rule 3): `TabRow`'s pill is white for focus alone and
- * transparent otherwise. **It scrolls away with the page:** it goes up by however far the page's content has scrolled
+ * page's tab is said by its white words on a quiet pill, and `TabRow`'s pill is white for focus alone (rule 3). **It scrolls away with the page:** it goes up by however far the page's content has scrolled
  * from its top, to its own height, read in placement ([TabPage]), and comes back as the page goes back to its top.
  * Up into it from the page lands on the current tab; Down leaves it for the page's own entry.
  *
@@ -255,15 +258,31 @@ fun TopBar(current: () -> Tab, content: BarContent, modifier: Modifier = Modifie
     ) {
         Row(
             Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = Metrics.TopMargin)
+                .fillMaxWidth()
+                .padding(start = Metrics.SideMargin, end = Metrics.SideMargin, top = Metrics.TopMargin)
                 .height(Metrics.BarHeight)
                 .testTag("bar"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BarGap),
         ) {
+            // the app's own mark: nothing to say to TalkBack, nothing to focus
+            Image(
+                painterResource(R.drawable.hither_logo_full),
+                contentDescription = null,
+                modifier = Modifier.size(Metrics.BarLogoWidth, Metrics.BarLogoHeight).testTag("bar logo"),
+            )
+            Spacer(Modifier.width(Metrics.BarPartGap))
             BarTabs(current = current, content = content, down = down)
-            SearchButton(content.onSearch, Modifier.focusRequester(focus.search).focusProperties { this.down = down() })
+            // the search box at the right of the room the tabs leave, narrower where they leave it less (a count, "Admin")
+            Box(Modifier.weight(1f).padding(start = Metrics.BarPartGap, end = Metrics.BarPartGap), contentAlignment = Alignment.CenterEnd) {
+                SearchBox(
+                    content.onSearch,
+                    Modifier
+                        .widthIn(max = Metrics.BarSearchWidth)
+                        .fillMaxWidth()
+                        .focusRequester(focus.search)
+                        .focusProperties { this.down = down() },
+                )
+            }
             AccountButton(
                 displayName = content.displayName,
                 admin = content.adminMark,
@@ -277,15 +296,15 @@ fun TopBar(current: () -> Tab, content: BarContent, modifier: Modifier = Modifie
     }
 }
 
-/** Between the bar's controls: tv-material's own gap between tabs. */
+/** Between the tabs: tv-material's own gap. */
 private val BarGap = 8.dp
 
 /** A control on the bar: a tab's height, and an icon's circle. */
 private val BarControl = 32.dp
 
 /**
- * The tabs: tv-material's `TabRow`, words only (Tom's 150), its pill white for focus and transparent otherwise (rule 3:
- * the current tab is said by its white, bold words). Focus coming to a tab shows its page.
+ * The tabs: tv-material's `TabRow`, words only (Tom's 150), its pill white for focus, and behind the current tab's white,
+ * bold words a quiet one while focus is off the tabs (rule 3's exception). Focus coming to a tab shows its page.
  */
 @Composable
 private fun BarTabs(
@@ -298,7 +317,7 @@ private fun BarTabs(
     val tabs = if (now == Tab.ISSUES || content.issues()) Tab.entries else listOf(Tab.DISCOVER, Tab.REQUESTS)
     val selected = tabs.indexOf(now)
     val focus = content.frame.focus
-    // The pill is focus's alone (rule 3), so it goes to the focused tab: the selected one in the app, where selection
+    // With focus in the row the pill is focus's (rule 3), so it goes to the focused tab: the selected one in the app, where selection
     // follows focus, but not on a page shown on its own, where focus can be on a tab that is not the page's.
     var focusedTab by remember { mutableIntStateOf(-1) }
     TabRow(
@@ -307,8 +326,8 @@ private fun BarTabs(
         separator = { Spacer(Modifier.width(BarGap)) },
         indicator = { positions, rowHasFocus ->
             positions.getOrNull(if (rowHasFocus && focusedTab >= 0) focusedTab else selected)?.let {
-                // focus, and nothing else, fills (rule 3): white while the bar has focus, nothing while it does not
-                TabRowDefaults.PillIndicator(currentTabPosition = it, doesTabRowHaveFocus = rowHasFocus, activeColor = Tokens.Text, inactiveColor = Color.Transparent)
+                // white for focus; without it, the quiet pill of the current tab (rule 3's exception, 403)
+                TabRowDefaults.PillIndicator(currentTabPosition = it, doesTabRowHaveFocus = rowHasFocus, activeColor = Tokens.Text, inactiveColor = Tokens.CurrentTab)
             }
         },
         modifier = Modifier.testTag("tabs"),
@@ -425,37 +444,51 @@ private fun CountBadge(count: () -> Int, focused: () -> Boolean) {
 /** The count's height, and its width at one digit: 18 dp beside the 14 sp words. */
 private val CountHeight = 18.dp
 
-/** The search and account icons' colours: grey at rest, as the other tabs' words; black on white with focus. */
-@Composable
-private fun iconColors() = IconButtonDefaults.colors(
-    containerColor = Color.Transparent,
-    contentColor = Tokens.TextSecondary,
-    focusedContainerColor = Tokens.Text,
-    focusedContentColor = Color.Black,
-    pressedContainerColor = Tokens.Text,
-    pressedContentColor = Color.Black,
-)
+/** The search box's and the account's colours: a slate round at rest, black on white with focus. */
+private object BarRound {
+    val Container = Tokens.Field
+    val Content = Tokens.TextSecondary
+}
 
 /**
- * Search: the magnifying glass alone, as the Apple TV app's bar ends (tvOS's 283), tv-material's `IconButton`. Select
- * opens the search page with its keyboard up; focus alone does not (the keyboard would cover the page as focus passed).
+ * Search, as a box that says what it finds (403; the magnifying glass alone since A2): tv-material's `Button` in a
+ * field's slate, its glass and Seerr's own words for it. Select opens the search page with its keyboard up; focus alone
+ * does not (the keyboard would cover the page as focus passed). Held at 1, as the tabs are: it is as wide as three of
+ * them.
  */
 @Composable
-private fun SearchButton(onSelect: () -> Unit, modifier: Modifier = Modifier) {
-    val click = rememberTvClick(onSelect)
+private fun SearchBox(onSelect: () -> Unit, modifier: Modifier = Modifier) {
+    val click = rememberTvClick(onSelect, scale = 1f)
     val label = stringResource(R.string.search)
-    IconButton(
+    Button(
         onClick = click.onClick,
         modifier = modifier
             .then(click.modifier)
-            .size(BarControl)
+            .height(BarControl)
             .semantics { contentDescription = label }
             .testTag("search"),
-        scale = IconButtonDefaults.scale(focusedScale = 1f),
-        colors = iconColors(),
+        scale = ButtonDefaults.scale(focusedScale = 1f),
+        colors = ButtonDefaults.colors(
+            containerColor = BarRound.Container,
+            contentColor = BarRound.Content,
+            focusedContainerColor = Tokens.Text,
+            focusedContentColor = Color.Black,
+            pressedContainerColor = Tokens.Text,
+            pressedContentColor = Color.Black,
+        ),
+        contentPadding = PaddingValues(horizontal = 13.dp),
         interactionSource = click.interaction,
     ) {
         Icon(HitherIcons.Search, contentDescription = null, modifier = Modifier.size(BarIcon))
+        Spacer(Modifier.width(9.dp))
+        // the box's label says it to TalkBack: these words are the eye's
+        Text(
+            stringResource(R.string.search_placeholder),
+            style = HitherType.Body,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag("search words").clearAndSetSemantics { },
+        )
     }
 }
 
@@ -481,7 +514,14 @@ private fun AccountButton(displayName: String, admin: String?, onSelect: () -> U
                 .semantics { contentDescription = if (displayName.isBlank()) label else "$label, $displayName" }
                 .testTag("avatar"),
             scale = IconButtonDefaults.scale(focusedScale = 1f),
-            colors = iconColors(),
+            colors = IconButtonDefaults.colors(
+                containerColor = BarRound.Container,
+                contentColor = Tokens.Text,
+                focusedContainerColor = Tokens.Text,
+                focusedContentColor = Color.Black,
+                pressedContainerColor = Tokens.Text,
+                pressedContentColor = Color.Black,
+            ),
             interactionSource = click.interaction,
         ) {
             Icon(HitherIcons.User, contentDescription = null, modifier = Modifier.size(BarIcon).testTag("user glyph"))
@@ -500,7 +540,7 @@ private fun AccountButton(displayName: String, admin: String?, onSelect: () -> U
                 .testTag("avatar"),
             scale = ButtonDefaults.scale(focusedScale = 1f),
             colors = ButtonDefaults.colors(
-                containerColor = Color.Transparent,
+                containerColor = BarRound.Container,
                 contentColor = Tokens.Text,
                 focusedContainerColor = Tokens.Text,
                 focusedContentColor = Color.Black,

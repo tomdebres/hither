@@ -129,7 +129,7 @@ fun Notices(alerts: HomeAlerts, banner: Modifier = Modifier) {
 
 /**
  * A change since last seen, as the Apple TV app's banner (tvOS's `NoticeBanner`; Tom's D4 there): one capsule, top right
- * in the safe area, sized to its words and no wider than the corner beside the bar ([Metrics.BannerWidest]), on an opaque
+ * in the safe area, sized to its words and no wider than [Metrics.BannerWidest], on an opaque
  * surface (Android has no glass; DECISIONS 291). The change's glyph in Seerr's colour (rule 4), its word ("Ready to
  * Watch", "Approved", "Declined") and the title under it.
  */

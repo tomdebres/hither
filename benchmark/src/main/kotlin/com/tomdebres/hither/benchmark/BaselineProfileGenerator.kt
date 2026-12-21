@@ -330,8 +330,11 @@ private fun UiDevice.settings() {
     presses(1, 2_000) { pressDPadCenter() }
     presses(3, 900) { pressDPadDown() } // Privacy's pages
     presses(1, 1_200) { pressBack() }
+    check(wait(Until.hasObject(focusedOn(By.text("Privacy"))), 10_000)) { "Back from Privacy's reading did not land on Privacy" }
     presses(1, 600) { pressDPadDown() } // Diagnostics
+    check(wait(Until.hasObject(focusedOn(By.text("Diagnostics"))), 10_000)) { "Down from Privacy did not land on Diagnostics" }
     presses(1, 2_000) { pressDPadCenter() }
+    check(wait(Until.hasObject(By.textStartsWith("The last ")), 10_000)) { "Diagnostics did not open" }
     presses(1, 1_200) { pressBack() }
     presses(1, 1_200) { pressBack() } // Settings
     presses(1, 1_500) { pressBack() } // the bar

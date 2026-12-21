@@ -22,11 +22,14 @@ object HitherType {
     /** A screen's largest words: the code to enter, a page that has nothing else (headlineMedium, 28 sp, bold). */
     val Display = HitherTypography.headlineMedium.copy(fontWeight = FontWeight.Bold)
 
-    /** A title: a pushed page's title, a dialog's, a shelf's header, a state's words (titleLarge, 22 sp, bold). */
+    /** A title: a pushed page's title, a dialog's, a state's words (titleLarge, 22 sp, bold). */
     val Title = HitherTypography.titleLarge.copy(fontWeight = FontWeight.Bold)
 
     /** A heading inside a page, a card's title (titleMedium, 16 sp, medium). */
     val Subtitle = HitherTypography.titleMedium
+
+    /** A shelf's header, and a request card's title on up to two lines: [Subtitle] in bold, set closer (403). */
+    val Heading = HitherTypography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 20.sp)
 
     /** Running words and controls' labels (bodyMedium, 14 sp). */
     val Body = HitherTypography.bodyMedium

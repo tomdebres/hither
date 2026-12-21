@@ -46,8 +46,8 @@ struct StateView<Action: View>: View {
                 VStack(spacing: 24) {
                     ProgressView()
                     Text(words)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(id)

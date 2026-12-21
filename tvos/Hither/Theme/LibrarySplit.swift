@@ -65,13 +65,16 @@ struct SideRow: View {
     var opens = false
     let id: String
     let action: () -> Void
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
+            // Close enough that "Waiting for Approval" fits beside a count of three digits.
+            HStack(spacing: 12) {
                 Text(words)
-                    .lineLimit(1)
-                Spacer(minLength: 16)
+                    .lineLimit(room.lines())
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
                 if let value {
                     Text(value)
                         .foregroundStyle(.secondary)
@@ -90,6 +93,7 @@ struct SideRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .sideRowGlass(chosen: chosen)
         // The words as its label and what it holds as its value: VoiceOver reads "Waiting for Approval, 3".
         .accessibilityLabel(words)
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -98,15 +102,17 @@ struct SideRow: View {
     }
 }
 
-/// The split's lockups, four across (the six of tvOS's grid less the side list's room), with the gaps the width leaves.
+/// The split's lockups, four posters across (the six of tvOS's grid less the side list's room) or two request cards,
+/// with the gaps the width leaves.
 /// Lazy, as a list can run long; it pages as focus nears its end (the page's model).
 struct LockupGrid<Content: View>: View {
+    var count = Metrics.listColumns
+    var width = Metrics.posterWidth
     @ViewBuilder var content: Content
 
     var body: some View {
-        let count = Metrics.listColumns
-        let gap = (Metrics.listGridWidth - CGFloat(count) * Metrics.posterWidth) / CGFloat(count - 1)
-        let columns = Array(repeating: GridItem(.fixed(Metrics.posterWidth), spacing: gap, alignment: .top), count: count)
+        let gap = (Metrics.listGridWidth - CGFloat(count) * width) / CGFloat(count - 1)
+        let columns = Array(repeating: GridItem(.fixed(width), spacing: gap, alignment: .top), count: count)
         LazyVGrid(columns: columns, alignment: .leading, spacing: Metrics.gridRowGap) { content }
             .frame(width: Metrics.listGridWidth, alignment: .leading)
     }
@@ -125,7 +131,10 @@ struct ListEnd: View {
     /// Try Again's identifier: the Library lists' "retry more" (My Requests' since M3), or search's and the grids'
     /// "try again" (theirs before they shared this end).
     var id = ListEnd.key
+    /// The list's lockups are request cards: Try Again and the still place are a card's size.
+    var cards = false
     let onRetry: () -> Void
+    @Environment(\.textRoom) private var room
 
     /// Try Again's key in the page's focus.
     static let key = "retry more"
@@ -133,12 +142,21 @@ struct ListEnd: View {
     var body: some View {
         if failed {
             Button(retrying ? Words.trying : Words.tryAgain, action: onRetry)
-                .frame(width: Metrics.posterWidth, height: Metrics.posterHeight)
+                .frame(width: cards ? Metrics.requestListWidth : Metrics.posterWidth, height: cards ? room.requestHeight : Metrics.posterHeight)
                 .focused(focus, equals: Self.key)
                 .accessibilityIdentifier(id)
+        } else if loadingMore, cards {
+            PlaceholderRequest(width: Metrics.requestListWidth)
         } else if loadingMore {
             PlaceholderCard()
         }
+    }
+}
+
+extension LockupGrid {
+    /// The grid of request cards, two across (DECISIONS 397): a few requests fill the page as a few posters did not.
+    static func requests(@ViewBuilder _ content: () -> Content) -> LockupGrid {
+        LockupGrid(count: 2, width: Metrics.requestListWidth, content: content)
     }
 }
 
@@ -157,13 +175,19 @@ private struct ListEndHandOff: ViewModifier {
     let keys: [String]
     /// The lockups there were while Try Again showed: the first new one's index.
     @State private var countAt = 0
-    /// Try Again was where focus last was.
+    /// Try Again was where focus last was, and focus has not left the page since.
     @State private var held = false
 
     func body(content: Content) -> some View {
         content
             .onChange(of: focus.wrappedValue) { _, key in
-                if let key { held = key == ListEnd.key }
+                if let key {
+                    held = key == ListEnd.key
+                } else if failed {
+                    // Focus left the page while Try Again still stands (Menu to the tab bar): its page is not to pull
+                    // focus back. A nil because Try Again went comes with `failed` false, and keeps the hand-off.
+                    held = false
+                }
             }
             .onChange(of: keys.count) { _, count in
                 // The list read again under Try Again (the queue's, after someone decided first): its new length.
@@ -190,40 +214,23 @@ private struct ListEndHandOff: ViewModifier {
 /// word (`StatusLabel`, or an issue's Open or Resolved), and a line under it saying when, and who or what where the list
 /// has it ("3 days ago by User 8", "Subtitle · 3 days ago"), every time through `Formats`.
 struct LockupStatus {
-    enum Kind {
-        /// A request's status: Seerr's badge.
-        case request(StatusBadge)
-        /// An issue's: Open (Seerr's warning yellow) or Resolved (its green).
-        case issue(open: Bool, words: String)
-    }
-
-    let kind: Kind
+    /// Open (Seerr's warning yellow) or Resolved (its green), and its word.
+    let open: Bool
+    let words: String
     /// The line under the status; nil for none.
     let line: String?
     /// The part of [line] that matters most, drawn when the whole does not fit a poster's width ("33 seconds ago by
     /// User 1" does not): when, for the user's own requests; who asked, in the queue. VoiceOver reads the whole.
     var short: String?
-
-    var words: String {
-        switch kind {
-        case .request(let badge): badge.text
-        case .issue(_, let words): words
-        }
-    }
 }
 
-/// The status caption's two lines, in the caption's own style (Caption 2, secondary).
+/// The status caption's two lines, in the caption's own style (Caption, grey).
 struct LockupStatusLines: View {
     let status: LockupStatus
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            switch status.kind {
-            case .request(let badge):
-                StatusLabel(badge: badge)
-            case .issue(let open, let words):
-                IssueStatusLabel(open: open, words: words)
-            }
+            IssueStatusLabel(open: status.open, words: status.words)
             ViewThatFits(in: .horizontal) {
                 Text(status.line ?? " ")
                 if let short = status.short { Text(short) }
@@ -235,17 +242,13 @@ struct LockupStatusLines: View {
     }
 }
 
-/// An issue's status as a glyph and its word: Seerr's warning yellow for Open, its green for Resolved, drawn as every
-/// status glyph is (a disc, the mark that reads on it: the review's F27).
+/// An issue's status as Seerr's pill: its warning yellow for Open, its green for Resolved.
 struct IssueStatusLabel: View {
     let open: Bool
     let words: String
 
     var body: some View {
-        HStack(spacing: 10) {
-            Glyph(symbol: open ? "exclamationmark.circle.fill" : "checkmark.circle.fill", kind: open ? .warning : .success)
-            Text(words).lineLimit(1)
-        }
+        Pill(words: words, colours: (open ? BadgeKind.warning : .success).pill)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words)
         .accessibilityIdentifier("issue status \(words)")

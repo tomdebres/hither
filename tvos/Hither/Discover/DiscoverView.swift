@@ -18,13 +18,16 @@ struct DiscoverView: View {
     var onSeeMore: (RowModel) -> Void
     var onTitle: (TitleCard) -> Void
 
+    @Environment(\.textRoom) private var room
     @FocusState private var cardFocus: CardFocus?
     /// Focus has come to the rows since this page appeared: arrival is done, nothing more is taken from the bar.
     @State private var arrived = false
 
     static let recentName = "RECENT_REQUESTS"
     /// The screen less a row of lockups: the last row can come up to the line too.
-    private static let afterLastRow = 1080 - Metrics.topMargin - (Metrics.aboveShelf + 46 + Metrics.belowShelfTitle + Metrics.posterHeight + Metrics.captionHeight)
+    private var afterLastRow: CGFloat {
+        max(0, 1080 - Metrics.topMargin - (Metrics.aboveShelf + 46 + Metrics.belowShelfTitle + room.lockupHeight))
+    }
 
     private enum Section: Identifiable {
         case recent
@@ -81,7 +84,7 @@ struct DiscoverView: View {
                     }
                 }
                 // Room after the last row, so that it too can come up to the line (Android's AfterLastRow).
-                .padding(.bottom, Self.afterLastRow)
+                .padding(.bottom, afterLastRow)
             }
             .scrollIndicators(.hidden)
             .onChange(of: arrivalTarget, initial: true) { _, target in
@@ -119,10 +122,11 @@ private struct DiscoverRowView: View {
     var focus: FocusState<CardFocus?>.Binding
     var onSeeMore: (RowModel) -> Void
     var onTitle: (TitleCard) -> Void
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         let name = row.row.name
-        let rowHeight = Metrics.posterHeight + Metrics.captionHeight
+        let rowHeight = room.lockupHeight
         VStack(alignment: .leading, spacing: 0) {
             ShelfTitle(title: row.row.title)
             switch row.body {
@@ -175,17 +179,19 @@ private struct RecentRow: View {
     let model: DiscoverModel
     var focus: FocusState<CardFocus?>.Binding
     var onTitle: (TitleCard) -> Void
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         let recent = model.recent
         let name = DiscoverView.recentName
-        let height = Metrics.backdropHeight + Metrics.captionHeight
+        // No caption under a card: the lift's room alone, the next header bringing its own.
+        let height = room.requestHeight + 20
         VStack(alignment: .leading, spacing: 0) {
             ShelfTitle(title: Words.recentRequests)
             if recent.rows.isEmpty {
                 Shelf(height: height, lazy: false) {
                     ForEach(0..<4, id: \.self) { _ in
-                        PlaceholderCard(width: Metrics.backdropWidth, height: Metrics.backdropHeight)
+                        PlaceholderRequest()
                             .frame(height: height, alignment: .top)
                     }
                 }

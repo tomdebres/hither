@@ -84,6 +84,8 @@ class SignInMethodsTest {
         assertTrue(hasQuickConnect("3.10.1"))
         assertTrue(hasQuickConnect("develop-18a90b4"))
         assertFalse(hasQuickConnect("3.3.0"))
+        // Seerr 3.0.0's own image names itself by its commit, as a development build does.
+        assertFalse(hasQuickConnect("develop-8b0831cd9af7ce5c2cc955aeba47863abd41f092"))
         assertFalse(hasQuickConnect("2.7.3"))
         assertFalse(hasQuickConnect(""))
         assertFalse(hasQuickConnect("local"))

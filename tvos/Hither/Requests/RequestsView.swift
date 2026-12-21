@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Requests tab's page (Android's `RequestsScreen`, DECISIONS 66, 101, 124) as tvOS's Library (Tom's D1, DECISIONS
 /// 259): a side list of My Requests and, with the right, Waiting for Approval and its count; and the user's own
-/// requests, newest first, as a grid of the app's lockups, each with its status and when under the title (the review's
+/// requests, newest first, as Seerr's request cards two across, each with when and its status (397; the review's
 /// X3). Select opens the title's page; Menu comes back to the lockup. A pending request's long-press menu has Cancel
 /// Request, which asks first in the system's alert. While the first page loads the lockups' places stand in; a failure
 /// offers Try Again; with no requests the page says so and offers the way back to Discover.
@@ -135,8 +135,8 @@ struct RequestsView: View {
         switch model.body {
         case .loading:
             // The lockups' places, still: the shape of what is coming.
-            LockupGrid {
-                ForEach(0..<Metrics.listColumns, id: \.self) { _ in PlaceholderCard() }
+            LockupGrid.requests {
+                ForEach(0..<4, id: \.self) { _ in PlaceholderRequest(width: Metrics.requestListWidth) }
             }
             .accessibilityIdentifier("loading")
         case .failed:
@@ -153,9 +153,9 @@ struct RequestsView: View {
             }
         case .rows:
             ScrollView(.vertical) {
-                LockupGrid {
+                LockupGrid.requests {
                     ForEach(model.rows, id: \.key) { row in lockup(row) }
-                    ListEnd(loadingMore: model.loadingMore, failed: model.moreFailed, retrying: model.retryingMore, focus: $focus) { model.retry() }
+                    ListEnd(loadingMore: model.loadingMore, failed: model.moreFailed, retrying: model.retryingMore, focus: $focus, cards: true) { model.retry() }
                 }
                 .padding(.bottom, 120)
                 .listEndHandOff($focus, failed: model.moreFailed, keys: model.rows.map(\.key))
@@ -169,10 +169,13 @@ struct RequestsView: View {
     /// "Modified … by …", Tom's 124; or the download's estimate while one runs). Long-press on a pending one offers
     /// Cancel Request.
     private func lockup(_ row: RequestRow) -> some View {
-        let card = Self.card(row, title: model.title(row), failed: model.names.failed(row.titleKey))
-        return TitleCardView(
-            card: card,
-            status: row.badge.map { LockupStatus(kind: .request($0), line: line(row), short: when(row)) },
+        let title = model.title(row)
+        return RequestLockup(
+            title: title,
+            name: title?.title ?? (model.names.failed(row.titleKey) ? Words.unknownTitle : nil),
+            badge: row.badge,
+            line: line(row),
+            short: when(row),
             id: "request \(row.key)",
             details: details(row)
         ) {
@@ -212,17 +215,10 @@ struct RequestsView: View {
         return Formats.join([seasons, asked])
     }
 
-    /// A request's lockup card: the title as far as it has come; "Unknown Title" where its details could not be read.
-    static func card(_ row: RequestRow, title: RequestTitle?, failed: Bool) -> TitleCard {
-        let card = RequestsKt.requestCard(row: row, title: title)
-        guard title == nil, failed else { return card }
-        return TitleCard(key: card.key, tmdbId: card.tmdbId, type: card.type, title: Words.unknownTitle, year: nil, poster: nil, badge: card.badge, overview: nil)
-    }
-
-    /// Focus back on [key] once the page's own default has settled (the side list's would take it).
+    /// Focus back on [key] once a dialog has gone and the page's own default has settled (the side list's would take it).
     private func refocus(_ key: String) {
         Task {
-            try? await Task.sleep(for: .milliseconds(150))
+            await Covering.gone()
             if model.rows.contains(where: { $0.key == key }) { focus = key }
         }
     }
@@ -237,8 +233,12 @@ struct RequestsView: View {
             case .cancelled(let id, _):
                 let index = model.rows.firstIndex { $0.id == id } ?? 0
                 let next = model.rows.indices.contains(index + 1) ? model.rows[index + 1] : (index > 0 ? model.rows[index - 1] : nil)
-                focus = next?.key ?? Self.mine
-                model.drop(id)
+                // A quick server answers while the question is still going (`Covering`).
+                Task {
+                    await Covering.gone()
+                    focus = next?.key ?? Self.mine
+                    model.drop(id)
+                }
             case .notPending:
                 problemRow = row.key
                 problem = AlertText(title: Words.requestNotCancelled, message: Words.notCancellable)

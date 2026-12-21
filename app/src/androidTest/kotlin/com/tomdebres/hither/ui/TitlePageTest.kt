@@ -1,6 +1,5 @@
 package com.tomdebres.hither.ui
 
-import com.tomdebres.hither.core.rules.ImageSource
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
@@ -11,7 +10,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -20,12 +21,11 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tomdebres.hither.core.SeerrClient
@@ -48,6 +48,7 @@ import com.tomdebres.hither.core.model.RequestStatus
 import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.model.WatchProvider
 import com.tomdebres.hither.core.model.WatchProviders
+import com.tomdebres.hither.core.rules.ImageSource
 import com.tomdebres.hither.core.rules.MediaPage
 import com.tomdebres.hither.core.rules.TitleCard
 import com.tomdebres.hither.core.rules.afterRequest
@@ -61,24 +62,25 @@ import com.tomdebres.hither.ui.home.HomeScreen
 import com.tomdebres.hither.ui.media.MediaModel
 import com.tomdebres.hither.ui.media.MediaScreen
 import com.tomdebres.hither.ui.media.RequestSender
+import com.tomdebres.hither.ui.theme.Metrics
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * A title's page as the Apple TV app's product page (A4; tvOS's title page, H2's plan), on a device:
+ * A title's page (A4; its first screen since DECISIONS 403), on a device:
  *
- * - the first screen: the title, then "2026 · 1 hr 34 min · genres" with the certification boxed, no poster where there
- *   is a backdrop (tvOS has none), the next shelf's header showing under it;
+ * - the first screen: the poster beside the words, the kind as a pill over the title, then "2026 · 1 hr 34 min · genres"
+ *   with the certification boxed, the facts under the overview, the next shelf's header showing under it;
  * - a series offers only the seasons still to ask for, as a shelf of cards, newest first, the rest folded into
  *   Information; a season's card opens the request with that season ticked and the primary focused (the review's F9: a
  *   season did nothing on Select), and once that season is asked for, focus goes on along the shelf;
@@ -185,7 +187,7 @@ class TitlePageTest {
 
     // ---- the first screen ---------------------------------------------------------------------------------------------
 
-    private fun film(backdrop: Boolean = true) = moviePage(
+    private fun film(backdrop: Boolean = true, genres: List<Genre> = listOf(Genre(1, "Drama"), Genre(2, "Thriller"))) = moviePage(
         MovieDetails(
             id = 7,
             title = "Film 7",
@@ -196,7 +198,7 @@ class TitlePageTest {
             releaseDate = "2026-09-16",
             runtime = 94,
             status = "Released",
-            genres = listOf(Genre(1, "Drama"), Genre(2, "Thriller")),
+            genres = genres,
             releases = Releases(listOf(CountryReleases("US", listOf(ReleaseDate(certification = "PG-13", type = 3, releaseDate = "2026-09-16"))))),
             credits = Credits(cast = (1..3).map { CastMember(id = it, name = "Person $it", character = "Part $it") }),
         ),
@@ -213,8 +215,9 @@ class TitlePageTest {
         // the year first, the runtime as the Apple TV app writes it, the genres, between middle dots
         rule.onNodeWithTag("media attributes").assertTextEquals("2026 · 1 hr 34 min · Drama, Thriller")
         rule.onNode(hasText("PG-13") and hasAnyAncestor(hasTestTag("media certification")), useUnmergedTree = true).assertExists()
-        // no poster beside the words: the backdrop is the picture (tvOS has none)
-        rule.onNodeWithTag("title poster").assertDoesNotExist()
+        assertPosterBesideTheWords()
+        rule.onNode(hasText("Movie") and hasAnyAncestor(hasTestTag("media pills")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Theatrical Release") and hasAnyAncestor(hasTestTag("media facts")), useUnmergedTree = true).assertExists()
         // the overview under the actions; the next shelf's header shows under the first screen
         val actions = rule.onNodeWithTag("media actions").fetchSemanticsNode()
         val overview = rule.onNodeWithTag("media overview").fetchSemanticsNode()
@@ -224,14 +227,34 @@ class TitlePageTest {
         assertTrue("the first shelf's header shows under the first screen (at ${cast} dp of $screen)", cast != null && cast < screen)
     }
 
+    /** However many genres it has, its certification comes before the backdrop clears ([Metrics.HeroLine], `ThemeColoursTest`), whole. */
     @Test
-    fun aTitleWithNoBackdropShowsItsPosterAtTheRight() {
+    fun aLongLineOfGenresKeepsTheCertificationOnTheShade() {
+        show(film(genres = listOf("Science Fiction", "Adventure", "Animation", "Documentary", "Mystery", "Thriller").mapIndexed { i, name -> Genre(i, name) }))
+        await("action Request")
+        val box = rule.onNodeWithTag("media certification", useUnmergedTree = true).getBoundsInRoot()
+        val words = rule.onNodeWithTag("media title").getBoundsInRoot()
+        val end = words.left + Metrics.HeroLine
+        assertTrue("the certification's box ends at ${box.right}, the shaded side at $end", box.right <= end + 1.dp)
+        assertTrue("the certification is whole: ${box.right - box.left} wide", box.right - box.left >= 24.dp)
+    }
+
+    @Test
+    fun aTitleWithNoBackdropIsLaidOutTheSame() {
         show(film(backdrop = false))
         await("action Request")
+        assertPosterBesideTheWords()
+    }
+
+    /** The poster at the page's side margin, the words to its right, the pills' top level with its own (403). */
+    private fun assertPosterBesideTheWords() {
         await("title poster")
-        val poster = rule.onNodeWithTag("title poster").fetchSemanticsNode()
-        val words = rule.onNodeWithTag("media title").fetchSemanticsNode()
-        assertTrue("the poster is right of the words", poster.positionInRoot.x > words.positionInRoot.x + 600 * density)
+        val poster = rule.onNodeWithTag("title poster").getBoundsInRoot()
+        val words = rule.onNodeWithTag("media title").getBoundsInRoot()
+        val pills = rule.onNodeWithTag("media pills").getBoundsInRoot()
+        assertEquals("the poster starts at the side margin", 48f, poster.left.value, 1f)
+        assertTrue("the words are right of the poster ($words, poster $poster)", words.left > poster.right)
+        assertEquals("the pills are level with the poster's top", poster.top.value, pills.top.value, 1f)
     }
 
     // ---- the seasons ----------------------------------------------------------------------------------------------------

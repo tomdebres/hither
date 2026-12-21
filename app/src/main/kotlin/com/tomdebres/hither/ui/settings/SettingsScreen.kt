@@ -39,8 +39,9 @@ import com.tomdebres.hither.ui.theme.Tokens
 
 /**
  * Settings (tvOS's `SettingsView`): Hither's mark on the left; on the right who is signed in and on which server (its
- * name, its address under it without the scheme: tvOS's F37); About and the TV's Admin Account (M5), each opening its
- * page; then Sign Out, red words by its role, which asks first (`ConfirmSignOut`, Cancel focused). While the admin is
+ * name, its address under it without the scheme: tvOS's F37); About, the TV's Admin Account (M5) and Report a Problem
+ * with Hither (407: named in full, as Issues on the bar are Seerr's, about a title), each opening its page; then Sign
+ * Out, red words by its role, which asks first (`ConfirmSignOut`, Cancel focused). While the admin is
  * active, "Switch Back to {family}" comes first and takes focus, one Select from the avatar, and the account shown is
  * the approver's, as Seerr shows whoever is signed in (93, 109). Diagnostics is About's (tvOS's S41): for Tom, not the
  * family. Focus arrives on About, or on the row come back from.
@@ -57,6 +58,8 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onAdmin: (() -> Unit)? = null,
     backFromAdmin: Boolean = false,
+    onReport: () -> Unit = {},
+    backFromReport: Boolean = false,
     /** While the TV's admin is active, the family's name for the Switch Back row (DECISIONS 93); null for none. */
     switchBackTo: String? = null,
     /** The approver's name while the admin is active, for the note under Switch Back. */
@@ -65,12 +68,14 @@ fun SettingsScreen(
 ) {
     val about = remember { FocusRequester() }
     val admin = remember { FocusRequester() }
+    val report = remember { FocusRequester() }
     val switchBack = remember { FocusRequester() }
     val signOut = remember { FocusRequester() }
     var asking by remember { mutableStateOf(false) }
     FocusOnArrival(
         when {
             backFromAdmin && onAdmin != null -> admin
+            backFromReport -> report
             // the admin active: the way back first, where focus arrives (one Select from the avatar)
             switchBackTo != null -> switchBack
             else -> about
@@ -121,6 +126,7 @@ fun SettingsScreen(
                         if (onAdmin != null) {
                             HitherListItem(stringResource(R.string.admin_account), onAdmin, Modifier.focusRequester(admin), tag = "admin account", chevron = true)
                         }
+                        HitherListItem(stringResource(R.string.report_problem), onReport, Modifier.focusRequester(report), tag = "report problem", chevron = true)
                     }
                 }
                 item(key = "sign out") {

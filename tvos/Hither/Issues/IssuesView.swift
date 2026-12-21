@@ -103,7 +103,8 @@ struct IssuesView: View {
         let card = TitleCard(key: row.titleKey ?? row.key, tmdbId: row.tmdbId, type: row.type ?? .movie, title: name, year: title?.year, poster: title?.poster, badge: nil, overview: nil)
         return TitleCardView(
             card: card,
-            status: LockupStatus(kind: .issue(open: row.open, words: row.status), line: Formats.join([row.kind, Formats.relative(row.createdAt)]), short: row.kind),
+            mixed: Set(model.rows.compactMap { $0.type?.name }).count > 1,
+            status: LockupStatus(open: row.open, words: row.status, line: Formats.join([row.kind, Formats.relative(row.createdAt)]), short: row.kind),
             id: row.key,
             details: details(row)
         ) {

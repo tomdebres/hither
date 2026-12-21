@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -38,6 +41,7 @@ import com.tomdebres.hither.ui.settings.AdminSetup
 import com.tomdebres.hither.ui.signin.CodeSignInScreen
 import com.tomdebres.hither.ui.signin.MediaServerSignInScreen
 import com.tomdebres.hither.ui.signin.SignInScreen
+import com.tomdebres.hither.ui.theme.Tokens
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
@@ -125,7 +129,8 @@ class EntryLayoutTest {
 
     /**
      * [error] just under [field] (no more than 12 dp below its foot, starting within its width), and nothing behind the
-     * words: the commonest colour of the error's box is the page's black, not a row's or a card's grey.
+     * words: the commonest colour of the error's box is the page's, which has light behind it (403): the colour between the
+     * page's either side of the column, as far along as the words are. Not a row's or a card's slate.
      */
     private fun assertUnder(error: String, field: String, image: Bitmap) {
         val words = bounds(error)
@@ -134,7 +139,12 @@ class EntryLayoutTest {
         assertTrue("$error is just under $field (${words.top - above.bottom} px)", words.top - above.bottom <= px(12.dp))
         assertTrue("$error starts within $field's width", words.left >= above.left && words.left < above.right)
         val ground = commonest(image, words)
-        assertEquals("behind $error: ${hex(ground)}, the page's black expected", 0xFF000000.toInt(), ground)
+        val y = words.center.y.toInt()
+        val left = above.left - px(20.dp)
+        val right = above.right + px(20.dp)
+        val along = (words.center.x - left) / (right - left)
+        val page = lerp(Color(image.getPixel(left.toInt(), y)), Color(image.getPixel(right.toInt(), y)), along).toArgb()
+        assertTrue("behind $error: ${hex(ground)}, the page's ${hex(page)} expected", near(ground, page, 12))
     }
 
     @Test
@@ -145,8 +155,8 @@ class EntryLayoutTest {
         assertUnder("server error", "server", image)
         assertUnder("email error", "email", image)
         assertUnder("password error", "password", image)
-        // and the words are red: some of the error's pixels are red-400 (Tokens.ErrorText)
-        assertTrue("the error's words are red", count(image, bounds("password error")) { near(it, 0xFFF87171.toInt(), 40) } > 0)
+        // and the words are red: some of the error's pixels are red-300 (Tokens.ErrorText)
+        assertTrue("the error's words are red", count(image, bounds("password error")) { near(it, Tokens.ErrorText.toArgb(), 40) } > 0)
     }
 
     @Test

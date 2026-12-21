@@ -79,17 +79,12 @@ struct Glyph: View {
     }
 }
 
-/// A status with its word: the glyph, then the word in the line's own style (the title page's status line, a
-/// season, a request). One element for VoiceOver, read as the word.
+/// A status with its word, as Seerr's pill, its size the line's own (the title page's status line, a season, a request). One element for VoiceOver, read as the word.
 struct StatusLabel: View {
     let badge: StatusBadge
 
     var body: some View {
-        HStack(spacing: 10) {
-            StatusGlyph(badge: badge)
-            Text(badge.text)
-                .lineLimit(1)
-        }
+        Pill(words: badge.text, colours: badge.kind.pill)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(badge.text)
         .accessibilityIdentifier("status \(badge.text)")

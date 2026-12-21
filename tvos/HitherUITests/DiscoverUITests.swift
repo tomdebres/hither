@@ -115,9 +115,8 @@ final class DiscoverUITests: HitherUITestCase {
     }
 
     /// Every title is a tvOS poster lockup (Tom's native look, DECISIONS 191): its title under its picture, at rest and
-    /// with focus (the picture lifts, the words step down and stay under it), the year under the title, and the kind of
-    /// title only where the row mixes films and series. No words over the poster, no MOVIE or SERIES chip, no overview
-    /// panel: VoiceOver reads the overview as the lockup's hint instead.
+    /// with focus (the picture lifts, the words step down and stay under it), the year under the title, and Seerr's
+    /// MOVIE or SERIES chip on the picture only where the row mixes films and series (DECISIONS 396). No overview panel: VoiceOver reads the overview as the lockup's hint instead.
     func testLockupTitleUnderItsImage() {
         launchSignedOut()
         signIn()
@@ -126,11 +125,11 @@ final class DiscoverUITests: HitherUITestCase {
         let first = "card tv:1489"
         let card = element(first)
         XCTAssertTrue(card.waitForExistence(timeout: 20), "Trending's first card: Jimmy Kimmel Live!")
-        assertTitleUnderImage(card, title: "Jimmy Kimmel Live!", subtitle: "2003 · Series", "at rest")
+        assertTitleUnderImage(card, title: "Jimmy Kimmel Live!", subtitle: "2003", "at rest")
         press(.down)
         waitForFocus(first)
         Thread.sleep(forTimeInterval: 1)
-        assertTitleUnderImage(card, title: "Jimmy Kimmel Live!", subtitle: "2003 · Series", "with focus")
+        assertTitleUnderImage(card, title: "Jimmy Kimmel Live!", subtitle: "2003", "with focus")
         // The row's header clears its lockups by 40 points, room for a lifted poster (the review's F31: at 24 a focused
         // poster came within 11 points of "Trending").
         let header = element("row title", in: "row TRENDING")
@@ -138,15 +137,15 @@ final class DiscoverUITests: HitherUITestCase {
         XCTAssertGreaterThanOrEqual(picture.frame.minY - header.frame.maxY, 39, "the header over the lifted poster: \(header.frame) over \(picture.frame)")
         shoot("discover-lockup-focused")
         XCTAssertFalse(card.descendants(matching: .staticText).matching(identifier: "card overview").firstMatch.exists, "no overview panel")
-        for chip in ["MOVIE", "SERIES"] {
-            XCTAssertFalse(card.staticTexts[chip].exists, "no \(chip) chip")
-        }
+        // The chip is drawn (the screenshot shows it) and VoiceOver hears the kind in its place.
+        XCTAssertEqual(card.value as? String, "Series", "the kind, where the row mixes the two")
         // Popular Movies is films only: the year alone.
         let film = element(Fixture.film.key)
         let inPopular = element("row \(Row.popularMovies.name)").descendants(matching: .any).matching(identifier: Fixture.film.key).firstMatch
         XCTAssertTrue(inPopular.waitForExistence(timeout: 20), "the film on Popular Movies")
         XCTAssertTrue(film.exists)
         assertTitleUnderImage(inPopular, title: Fixture.film.title, subtitle: "2026", "a row of films only")
+        XCTAssertNotEqual(inPopular.value as? String, "Movie", "no kind, and no chip, in a row of films only")
     }
 
     /// A title's status on its lockup is a glyph in Seerr's colour, an image VoiceOver reads by its word, not a pill of

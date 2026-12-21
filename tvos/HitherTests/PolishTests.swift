@@ -19,37 +19,27 @@ final class PolishTests: XCTestCase {
         XCTAssertEqual(FactCell.value(Fact(name: "Budget", value: "not a number", kind: .money)), "not a number", "as given when it is no amount")
     }
 
-    /// Seerr's indigo (or any colour) tints only a `.borderedProminent` button, white words on the fill: never a form, a
-    /// page or the app (M7 part 5's trap: an app-wide tint blanks tvOS's buttons; the review's F3: a form's tint became
-    /// its Sign In's words, indigo on dark grey at 2.8:1). Each `.tint(` must sit in a modifier chain that also sets
-    /// `.buttonStyle(.borderedProminent)`.
-    func testTintOnlyOnProminentButtons() throws {
-        let files = try FileManager.default.subpathsOfDirectory(atPath: sources.path)
-            .filter { $0.hasSuffix(".swift") }
-            .map { sources.appendingPathComponent($0) }
-        XCTAssertGreaterThan(files.count, 20, "the app's sources at \(sources.path)")
-        var tints = 0
+    /// A problem report names the Apple TV in Apple's words for it (407), by the identifiers in Xcode's own device types; one
+    /// newer than this build is named by its identifier.
+    func testAppleTVsByName() {
+        let names = [
+            "AppleTV5,3": "Apple TV HD", "AppleTV6,2": "Apple TV 4K (1st generation)", "AppleTV11,1": "Apple TV 4K (2nd generation)",
+            "AppleTV14,1": "Apple TV 4K (3rd generation)", "AppleTV18,1": "Apple TV 4K (4th generation)", "AppleTV99,1": "AppleTV99,1",
+        ]
+        for (identifier, name) in names { XCTAssertEqual(AppleTVModel.name(identifier), name) }
+    }
+
+    /// No `.tint(` on a view anywhere: an app-wide tint blanks tvOS's buttons (M7 part 5), a form's becomes its buttons' words
+    /// (the review's F3: Sign In in indigo on dark grey, 2.8:1). The indigo is the glass's own, in `Glass.swift` alone.
+    func testNoTintOffTheGlass() throws {
         var findings: [String] = []
-        for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-                .map { ($0.components(separatedBy: "//").first ?? $0).trimmingCharacters(in: .whitespaces) }
+        for (file, lines) in try sourceLines() {
             for (number, line) in lines.enumerated() where line.contains(".tint(") {
-                tints += 1
-                // The chain: this line, and the modifier lines above it up to the view they modify.
-                var chain = [line]
-                var above = number - 1
-                while above >= 0, lines[above].hasPrefix(".") || lines[above].isEmpty {
-                    chain.append(lines[above])
-                    above -= 1
-                }
-                if above >= 0 { chain.append(lines[above]) }
-                if !chain.contains(where: { $0.contains(".buttonStyle(.borderedProminent)") }) {
-                    findings.append("\(file.lastPathComponent):\(number + 1): \(line)")
-                }
+                if file == "Glass.swift", line.contains(".glass(") { continue }
+                findings.append("\(file):\(number + 1): \(line)")
             }
         }
-        XCTAssertGreaterThan(tints, 3, "the prominent buttons' tints were found") // four since part 5: the sheets' share `FormAction`
-        XCTAssertEqual(findings, [], "a tint on something other than a prominent button")
+        XCTAssertEqual(findings, [], "a tint on something other than a button's glass")
     }
 
     // MARK: - Polish part 2
@@ -79,6 +69,19 @@ final class PolishTests: XCTestCase {
         }
     }
 
+    /// Every pill's and chip's words read on its fill from the sofa, 4.5:1 at least (DECISIONS 396: Seerr's own fills put
+    /// its green and yellow words at about 3:1 and 2:1).
+    func testPillsRead() throws {
+        let pills = [("success", Tokens.pillSuccess), ("primary", Tokens.pillPrimary), ("warning", Tokens.pillWarning),
+                     ("danger", Tokens.pillDanger), ("movie", Tokens.chipMovie), ("series", Tokens.chipSeries)]
+        for (name, pill) in pills {
+            let fill = try XCTUnwrap(Self.render(pill.fill, size: 10)).rgb(x: 5, y: 5)
+            let words = try XCTUnwrap(Self.render(pill.words, size: 10)).rgb(x: 5, y: 5)
+            let ratio = Self.contrast(fill, words)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name): \(words) on \(fill), \(String(format: "%.1f", ratio)):1")
+        }
+    }
+
     /// A glyph on a picture of its own colour keeps its edge (the review's F35: the green Available disc on a green
     /// poster had none): a darker ring between the picture and the disc, read along the glyph's middle line.
     func testStatusGlyphKeepsItsEdgeOnItsOwnColour() throws {
@@ -104,33 +107,35 @@ final class PolishTests: XCTestCase {
 
     // MARK: - The button and glyph rules (X10, written in Tokens.swift)
 
-    /// Fills left, by name, for the polish parts that redo their screens; each goes when its part lands.
-    /// None since part 4 made Remove Admin Account a destructive row; the list stays for a part that leaves one.
-    private static let leftFills: [(file: String, id: String, part: String)] = []
-
-    /// Rules 1 and 2: every prominent button is the app's indigo; nothing destructive is a red fill, nothing a green one.
-    func testProminentButtonsAreIndigo() throws {
+    /// Rules 1 and 2: a screen's own button style is one of `Glass.swift`'s, so every prominent button is the same
+    /// indigo glass (DECISIONS 398: `.borderedProminent` beside glass was a second kind of button); nothing destructive is
+    /// a red fill, nothing a green one.
+    func testButtonsGoThroughTheGlassStyles() throws {
         var findings: [String] = []
+        var prominent = 0
         for (file, lines) in try sourceLines() {
-            for (number, line) in lines.enumerated() where line.contains(".buttonStyle(.borderedProminent)") {
-                let chain = Self.chain(lines, at: number)
-                let tint = chain.first { $0.contains(".tint(") } ?? "(no tint)"
-                guard !tint.contains(".tint(Tokens.accent)") else { continue }
-                if !Self.isLeftFill(file: file, chain: chain) { findings.append("\(file):\(number + 1): \(tint)") }
+            for (number, line) in lines.enumerated() {
+                if line.contains(".prominentButton()") { prominent += 1 }
+                let own = line.contains(".bordered") || line.contains("glassProminent") || line.contains("buttonStyle(.glass")
+                if own, !line.contains(".borderless"), file != "Glass.swift" { findings.append("\(file):\(number + 1): \(line)") }
             }
         }
-        XCTAssertEqual(findings, [], "a prominent button in another colour than the app's indigo")
+        XCTAssertGreaterThan(prominent, 3, "the prominent buttons were found")
+        XCTAssertEqual(findings, [], "a button style set past Glass.swift")
     }
 
-    /// Rule 3: selection is never a button's fill (a button turned prominent while it is the chosen one). Every file:
-    /// the Issues and queue filters, the last bars of pills, became the Library split's side list (part 3).
+    /// Rule 3: selection is never a button's fill (a button turned prominent while it is the chosen one), but for the side
+    /// list's chosen row (`sideRowGlass`, 396).
     func testSelectionIsNeverAFill() throws {
         var findings: [String] = []
-        for (file, lines) in try sourceLines() {
-            for (number, line) in lines.enumerated() where line.contains(".borderedProminent") {
-                // The `if` the prominent button sits under, a few lines up: a comparison is a selection.
+        for (file, lines) in try sourceLines() where file != "Glass.swift" {
+            for (number, line) in lines.enumerated() where line.contains(".sideRowGlass(") && file != "LibrarySplit.swift" {
+                findings.append("\(file):\(number + 1): \(line)")
+            }
+            for (number, line) in lines.enumerated() where line.contains(".prominentButton()") {
+                // The `if` the prominent button sits under, a few lines up: a comparison or a choice is a selection.
                 let above = lines[max(0, number - 3)..<number]
-                if let condition = above.last(where: { $0.hasPrefix("if ") }), condition.contains("==") {
+                if let condition = above.last(where: { $0.hasPrefix("if ") }), condition.contains("==") || condition.contains("chosen") {
                     findings.append("\(file):\(number + 1): \(condition)")
                 }
             }
@@ -138,17 +143,35 @@ final class PolishTests: XCTestCase {
         XCTAssertEqual(findings, [], "a button made prominent to say it is selected")
     }
 
-    /// Rule 4: Seerr's status colours on glyphs only (`Glyph`, through `BadgeKind.colour`), never as a fill behind words
-    /// or a symbol of a page's own; the fills left above aside. Part 5 took the last two others away: Report an Issue's
+    /// One corner for every picture (Tom, 2026-12-20: "the corners of all the movie/episode cards look slightly strange"): a
+    /// picture lockup's button left to itself rounds more than the picture in it, and the edge broke off at each corner. So
+    /// every borderless button says its border shape.
+    func testPictureButtonsHaveThePicturesCorners() throws {
+        var findings: [String] = []
+        var lockups = 0
+        for (file, lines) in try sourceLines() {
+            for (number, line) in lines.enumerated() {
+                if line.contains(".lockupButton()") { lockups += 1 }
+                guard line.contains("buttonStyle(.borderless)") else { continue }
+                let shaped = line.contains("buttonBorderShape(") || Self.chain(lines, at: number).contains { $0.contains("buttonBorderShape(") }
+                // A loading page's stand-in for a button: a plain shape, no picture.
+                let standIn = Self.chain(lines, at: number).contains { $0.contains("accessibilityIdentifier(\"loading\")") }
+                if !shaped, !standIn { findings.append("\(file):\(number + 1): \(line)") }
+            }
+        }
+        XCTAssertGreaterThan(lockups, 4, "the picture lockups were found")
+        XCTAssertEqual(findings, [], "a picture's button in corners of its own")
+    }
+
+    /// Rule 4: Seerr's status colours on glyphs and pills only (`Glyph`, `Pill`), never as a fill of a page's own behind words
+    /// or a symbol of a page's own. Part 5 took the last two others away: Report an Issue's
     /// yellow triangle (S22) and the quota's heat-coloured ring (S16).
     func testStatusColoursOnGlyphsOnly() throws {
         let status = try NSRegularExpression(pattern: #"Tokens\.(success|primary|warning|danger)\b"#)
         var findings: [String] = []
         for (file, lines) in try sourceLines() where !["Tokens.swift", "Badges.swift"].contains(file) {
             for (number, line) in lines.enumerated() where status.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
-                let chain = Self.chain(lines, at: number)
-                let leftFill = line.contains(".tint(") && Self.isLeftFill(file: file, chain: chain)
-                if !leftFill { findings.append("\(file):\(number + 1): \(line)") }
+                findings.append("\(file):\(number + 1): \(line)")
             }
         }
         XCTAssertEqual(findings, [], "a status colour off a glyph")
@@ -212,14 +235,8 @@ final class PolishTests: XCTestCase {
         }
     }
 
-    /// Whether the button whose modifier chain is [chain] is one of the fills left for a later part.
-    private static func isLeftFill(file: String, chain: [String]) -> Bool {
-        leftFills.contains { fill in
-            fill.file == file && chain.contains { $0.contains("accessibilityIdentifier(\"\(fill.id)") }
-        }
-    }
-
-    /// The modifier chain line [at] is part of: the modifier lines above it up to the view, and those under it.
+    /// The modifier chain line [at] is part of: the modifier lines above it up to the view, and those under it (a
+    /// comment among them reads as an empty line).
     private static func chain(_ lines: [String], at: Int) -> [String] {
         var chain = [lines[at]]
         var above = at - 1
@@ -229,7 +246,7 @@ final class PolishTests: XCTestCase {
         }
         if above >= 0 { chain.append(lines[above]) }
         var below = at + 1
-        while below < lines.count, lines[below].hasPrefix(".") {
+        while below < lines.count, lines[below].hasPrefix(".") || lines[below].isEmpty {
             chain.append(lines[below])
             below += 1
         }

@@ -16,6 +16,7 @@ struct ApprovalsView: View {
     var onTitle: (TitleCard) -> Void
 
     @FocusState private var focus: String?
+    @Environment(\.textRoom) private var room
     /// The request whose dialog is open.
     @State private var choosing: RequestRow?
     /// The request Decline is asking about.
@@ -29,6 +30,8 @@ struct ApprovalsView: View {
 
     /// Round the grid inside its scroll view: a lifted poster grows about 5% each way (about 19 points up, 12 to a side).
     static let liftRoom: CGFloat = 24
+    /// At the sides a lifted card's shadow reaches further than the card: cut at 24 it left a seam on the slate.
+    static let sideRoom: CGFloat = 64
 
     /// Tom's three of Seerr's filters (D3), the queue's own first.
     static let filters: [RequestFilter] = [.pending, .approved, .all]
@@ -53,13 +56,15 @@ struct ApprovalsView: View {
             model.focused(index)
         }
         .onChange(of: model.focusAfter) { _, after in
-            // A decision is in: focus moves on first, then the lockup changes, so nothing changes under it.
+            // A decision is in: focus moves on first, then the lockup changes, so nothing changes under it. A quick server
+            // answers while the dialog is still going, so focus waits for that.
             guard let after else { return }
-            switch after {
-            case .row(let key): focus = key
-            case .filters: focus = "filter \(model.filter.api)"
-            }
             Task {
+                await Covering.gone()
+                switch after {
+                case .row(let key): focus = key
+                case .filters: focus = "filter \(model.filter.api)"
+                }
                 try? await Task.sleep(for: .milliseconds(150))
                 model.focusMoved()
             }
@@ -101,15 +106,15 @@ struct ApprovalsView: View {
     private var side: some View {
         VStack(alignment: .leading, spacing: 32) {
             Label(approverName, systemImage: "person.badge.shield.checkmark")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .font(.body)
+                .foregroundStyle(Tokens.note)
+                .lineLimit(room.lines())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Words.adminActiveAs(approverName))
                 .accessibilityIdentifier("approvals as")
             if model.approver != nil, !model.mayDecide {
                 Text(Words.approvalsNoRight(model.approver?.displayName ?? approverName))
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(Tokens.errorText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("approvals no right")
@@ -141,9 +146,10 @@ struct ApprovalsView: View {
         arrived = true
         let target = model.rows.first(where: { model.decisions($0) })?.key ?? model.rows.first?.key ?? "filter \(model.filter.api)"
         focus = target
-        // Once more after the lockups have been drawn: the first ask can come before they take focus.
+        // Once more after the lockups have been drawn and the PIN has gone from over the page: the first ask can come before
+        // they take focus.
         Task {
-            try? await Task.sleep(for: .milliseconds(150))
+            await Covering.gone()
             if focus != target { focus = target }
         }
     }
@@ -173,16 +179,16 @@ struct ApprovalsView: View {
             // keeps the lift's room round the lockups: above the first line, and at the sides, where a lifted lockup
             // in the first or last column grows past the grid's edge.
             ScrollView(.vertical) {
-                LockupGrid {
+                LockupGrid.requests {
                     ForEach(model.rows, id: \.key) { row in lockup(row) }
-                    ListEnd(loadingMore: model.loadingMore, failed: model.moreFailed, retrying: model.retryingMore, focus: $focus) { model.retry() }
+                    ListEnd(loadingMore: model.loadingMore, failed: model.moreFailed, retrying: model.retryingMore, focus: $focus, cards: true) { model.retry() }
                 }
-                .padding(.horizontal, Self.liftRoom)
+                .padding(.horizontal, Self.sideRoom)
                 .padding(.top, Self.liftRoom)
                 .padding(.bottom, 120)
                 .listEndHandOff($focus, failed: model.moreFailed, keys: model.rows.map(\.key))
             }
-            .padding(.horizontal, -Self.liftRoom)
+            .padding(.horizontal, -Self.sideRoom)
             .scrollIndicators(.hidden)
         }
     }
@@ -190,10 +196,13 @@ struct ApprovalsView: View {
     /// One of everyone's requests as a lockup: its status, and when and who asked under it ("Approving…" while a
     /// decision is out). Select asks what to do where there is a decision to make, else opens the title.
     private func lockup(_ row: RequestRow) -> some View {
-        let card = RequestsView.card(row, title: model.title(row), failed: model.names.failed(row.titleKey))
-        return TitleCardView(
-            card: card,
-            status: row.badge.map { LockupStatus(kind: .request($0), line: line(row), short: model.deciding?.id == row.id ? nil : row.requester) },
+        let title = model.title(row)
+        return RequestLockup(
+            title: title,
+            name: title?.title ?? (model.names.failed(row.titleKey) ? Words.unknownTitle : nil),
+            badge: row.badge,
+            line: line(row),
+            short: model.deciding?.id == row.id ? nil : row.requester,
             id: "approval \(row.key)",
             details: Formats.join([seasons(row), modifiedWords(row)])
         ) {
@@ -246,10 +255,10 @@ struct ApprovalsView: View {
         }
     }
 
-    /// Focus back on [key] once the dialog's or the page's own focus has settled.
+    /// Focus back on [key] once the dialog has gone and the page's own focus has settled.
     private func refocus(_ key: String) {
         Task {
-            try? await Task.sleep(for: .milliseconds(150))
+            await Covering.gone()
             if model.rows.contains(where: { $0.key == key }) { focus = key }
         }
     }

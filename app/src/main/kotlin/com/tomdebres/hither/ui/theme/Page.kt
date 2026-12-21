@@ -53,7 +53,8 @@ sealed interface PageKind {
  * ground, the margins and a pushed page's title are set once, not file by file: eleven files had their own
  * `SideMargin` and `TopMargin`, and every heading was drawn its own way, left and in Seerr's gradient (DECISIONS 296).
  *
- * The black ground runs under everything to every edge. [modifier] goes on the page's content (title and all), so a
+ * The slate ground runs under everything to every edge, with the light behind its top ([glowingGround]) unless the page
+ * has a picture of its own there ([glow] false: a title's, a person's). [modifier] goes on the page's content (title and all), so a
  * page that lifts itself above the keyboard lifts its title with it while the ground stays. [bleed] lets a pushed
  * page's content, or a screen's, run to the sides, keeping its own margins inside ([Metrics.SideMargin]): a shelf or a
  * grid, so a lifted card is never cut. [trailing] sits at the right of a pushed page's title line (the Movies page's
@@ -64,10 +65,11 @@ fun Page(
     kind: PageKind,
     modifier: Modifier = Modifier,
     bleed: Boolean = false,
+    glow: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(Tokens.Background)) {
+    Box(Modifier.fillMaxSize().then(if (glow) Modifier.glowingGround() else Modifier.background(Tokens.Background))) {
         when (kind) {
             PageKind.Tab, PageKind.Shelves -> Box(modifier.fillMaxSize(), content = content)
             PageKind.Screen -> Box(

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -306,6 +307,36 @@ class PersonPageTest {
         rule.waitForIdle()
         assertEquals("Up to the biography left the page scrolled (px)", 0, rule.runOnIdle { model.scroll.value })
     }
+
+    /**
+     * A shelf that mixes films and series says each lockup's kind as a pill, as Discover's mixed rows and tvOS's
+     * `PersonView` do (403); a shelf of one kind says none ("pills only in mixed rows").
+     */
+    @Test
+    fun aMixedCreditsShelfSaysEachKindAndAShelfOfOneKindDoesNot() {
+        val credits = PersonCredits(
+            id = 77,
+            cast = listOf(
+                PersonCredit(id = 201, mediaType = "movie", title = "Film 201", character = "Part 201"),
+                PersonCredit(id = 202, mediaType = "tv", name = "Series 202", character = "Part 202"),
+            ),
+            crew = (203..204).map { PersonCredit(id = it, mediaType = "movie", title = "Film $it", job = "Director") },
+        )
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val model = remember { PersonModel({ _ -> personPage(PersonDetails(id = 77, name = "Pat Person"), credits, ImageSource.unknown("http://seerr.test")) }, 77, "Pat Person", scope) }
+            DpadHost { PersonScreen(model, onOpen = {}, onBack = {}) }
+        }
+        await("card movie:201")
+        await("card tv:202")
+        fun kinds(shelf: String) = rule.onAllNodes(hasAnyAncestor(hasTestTag(shelf)) and hasTestTagStartingWith("kind "), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+        assertEquals("the mixed Appearances shelf", listOf("kind Movie", "kind Series"), kinds("credits APPEARANCES"))
+        assertEquals("the Crew shelf, films only", emptyList<String>(), kinds("credits CREW"))
+    }
+
+    private fun hasTestTagStartingWith(prefix: String) =
+        SemanticsMatcher("test tag starting with $prefix") { it.config.getOrElseNullable(SemanticsProperties.TestTag) { null }?.startsWith(prefix) == true }
 
     /**
      * A person the server knows nothing more of (no biography, no credits) still has focus once the page is there (A5,

@@ -15,8 +15,8 @@ android {
         applicationId = "com.tomdebres.hither"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 17
-        versionName = "0.7.1"
+        versionCode = 18
+        versionName = "0.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,12 +59,15 @@ baselineProfile {
 
 // The words' cross-check (A8, `WordsParityTest`) reads strings.xml and the Apple TV app's Words.swift as files, not
 // through the classpath: they are the unit tests' inputs too, so a change to either runs the tests again rather than
-// reusing the last pass (a planted word passed in 4 s before this).
+// reusing the last pass (a planted word passed in 4 s before this). `RequestScopeTest` runs scripts/fake-seerr, so a
+// change to the fake alone runs them again too, as core's do (the follow-ups' report).
 tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("tvos/Hither/App/Words.swift"))
         .withPropertyName("tvosWords").withPathSensitivity(PathSensitivity.NONE)
     inputs.file(layout.projectDirectory.file("src/main/res/values/strings.xml"))
         .withPropertyName("androidStrings").withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(rootProject.layout.projectDirectory.file("scripts/fake-seerr"))
+        .withPropertyName("fakeSeerr").withPathSensitivity(PathSensitivity.NONE)
 }
 
 /**
@@ -117,6 +120,7 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.zxing.core)
     // Installs the baseline profile on devices whose store does not (an adb install, a sideload).
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":benchmark"))

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.tomdebres.hither.core.ServerAddress
 import com.tomdebres.hither.data.AccountMethod
 import com.tomdebres.hither.core.SignInFailure
+import com.tomdebres.hither.core.isAboutTheAddress
 import com.tomdebres.hither.core.rules.MediaServerKind
 import com.tomdebres.hither.core.rules.SignInProblem
 import com.tomdebres.hither.core.rules.SignInRequest
@@ -144,7 +145,7 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
             screen = form.copy(checking = false)
         }
         val now = screen as Screen.SignIn
-        if (now.offer != null && typed != now.offer.baseUrl) screen = now.copy(offer = null)
+        if (now.offer != null && typed != now.offer.asked) screen = now.copy(offer = null)
     }
 
     fun onUsername(text: String) {
@@ -164,14 +165,15 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
      */
     fun onServerDone() {
         val form = screen as? Screen.SignIn ?: return
-        val baseUrl = ServerAddress.normalise(server) ?: return
-        if (form.offer?.baseUrl == baseUrl || (form.checking && offerFor == baseUrl)) return
-        offerFor = baseUrl
+        val typed = server
+        val asked = ServerAddress.normalise(typed) ?: return
+        if (form.offer?.asked == asked || (form.checking && offerFor == asked)) return
+        offerFor = asked
         offerJob?.cancel()
         screen = form.copy(checking = true)
         offerJob = viewModelScope.launch {
             val offer = try {
-                gateway.offer(baseUrl)
+                gateway.offer(typed)
             } catch (e: SignInFailed) {
                 (screen as? Screen.SignIn)?.let { screen = it.copy(checking = false, offer = null, failure = e.failure) }
                 return@launch
@@ -187,7 +189,7 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
             }
             screen = now.copy(
                 checking = false, offer = offer, serverTitle = offer.title, returnTo = again,
-                failure = now.failure.takeUnless { it == SignInFailure.UNREACHABLE },
+                failure = now.failure.takeUnless { it != null && isAboutTheAddress(it) },
             )
         }
     }
@@ -394,9 +396,12 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
             return
         }
         screen = form.copy(problems = emptySet(), failure = null, submitting = true)
+        val typed = server
         viewModelScope.launch {
             try {
-                signedIn(gateway.signIn(request))
+                // The password goes to the address the form has shown as found, or to the one found now.
+                val baseUrl = form.offer?.takeIf { it.asked == request.baseUrl }?.baseUrl ?: gateway.find(typed)
+                signedIn(gateway.signIn(request.copy(baseUrl = baseUrl)))
             } catch (e: SignInFailed) {
                 // The form as it is now (the server's offer kept), with the reason.
                 val now = screen as? Screen.SignIn ?: form

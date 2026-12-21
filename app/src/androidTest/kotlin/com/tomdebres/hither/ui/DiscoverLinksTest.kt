@@ -43,6 +43,7 @@ import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.Session
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.home.HomeScreen
+import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.Tokens
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -194,7 +195,7 @@ class DiscoverLinksTest {
     /**
      * Nothing is drawn on [row]'s title line after its words: in the band of the title's own height, from 2 dp past
      * its last letter to 64 dp on (where polish 2's 24 dp arrow sat, 8 dp after the words), no pixel is lighter
-     * than the page. A shadow or the bar's fade is darker, never lighter.
+     * than the page just over it (the page has light behind it since 403, fading downwards: lower is darker).
      */
     private fun assertTitleIsWordsOnly(row: String, title: String) {
         val words = rule.onNode(hasText(title) and hasAnyAncestor(hasTestTag("row $row")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -202,7 +203,8 @@ class DiscoverLinksTest {
         val dp = rule.density.density
         val from = (words.right + 2 * dp).toInt()
         val to = minOf((words.right + 64 * dp).toInt(), px.width)
-        val lit = (from until to).sumOf { x -> (words.top.toInt() until words.bottom.toInt()).count { y -> lighter(px[x, y], Tokens.Background) >= 6 } }
+        val above = (words.top - 3 * dp).toInt()
+        val lit = (from until to).sumOf { x -> (words.top.toInt() until words.bottom.toInt()).count { y -> lighter(px[x, y], px[x, above]) >= 6 } }
         assertEquals("$title: pixels drawn after the title's words", 0, lit)
     }
 
@@ -271,9 +273,9 @@ class DiscoverLinksTest {
         assertEquals("the bar, left to right", order, order.sortedBy { box.getValue(it).left.value })
         val search = box.getValue("search")
         val issues = box.getValue("nav Issues")
-        // the Apple TV app's bar since A2: centred, its controls 8 dp apart (TabsTest holds the centring)
-        assertEquals("from Issues to search, in dp", 8f, (search.left - issues.right).value, 1f)
-        assertEquals("from search to the account, in dp", 8f, (box.getValue("avatar").left - search.right).value, 1f)
+        // the search box and the account at the right since 403 (TabsTest holds the margins)
+        assertTrue("search is clear of Issues", search.left > issues.right)
+        assertEquals("from search to the account, in dp", 24f, (box.getValue("avatar").left - search.right).value, 1f)
         Log.i("HitherBar", "search pill ${(search.right - search.left).value} dp wide, Issues ${(issues.right - issues.left).value} dp")
         press(Key.DirectionUp)
         assertFocused("nav Discover")
@@ -286,19 +288,20 @@ class DiscoverLinksTest {
     }
 
     @Test
-    fun aRecentRequestsTitleIsOneLineUnderItsBackdrop() {
-        // A3 (DECISIONS 325): the caption under a 205 dp backdrop holds about 28 characters a line, where the card's two
-        // lines held about 16 each (polish 2's item 5); one line, as tvOS's, cut with an ellipsis past that
+    fun aRecentRequestsTitleIsTwoLinesAtMostOnItsCardBesideThePoster() {
+        // 403: on the card, two lines at most, cut with an ellipsis past that
         show()
         // Recently Added heads the page here: Recent Requests comes up to the line under it
         press(Key.DirectionDown)
         assertFocused("recent request:901")
         val title = rule.onNode(hasTestTag("recent title") and hasAnyAncestor(hasTestTag("lockup recent request:901")), useUnmergedTree = true).fetchSemanticsNode()
         val layout = mutableListOf<TextLayoutResult>().also { title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
-        assertEquals("the title's lines", 1, layout.lineCount)
+        assertEquals("the title's lines", 2, layout.lineCount)
         assertEquals("all of it, for TalkBack", longTitle, layout.layoutInput.text.text)
-        val picture = rule.onNode(hasTestTag("recent request:901")).fetchSemanticsNode().boundsInRoot
-        assertTrue("the title is under the backdrop (${title.boundsInRoot}, picture $picture)", title.boundsInRoot.top >= picture.bottom)
+        val card = rule.onNode(hasTestTag("recent request:901")).fetchSemanticsNode().boundsInRoot
+        val words = title.boundsInRoot
+        val poster = card.right - (Metrics.RequestCardPosterWidth + Metrics.RequestCardInset).value * rule.density.density
+        assertTrue("the title is on the card, left of its poster ($words, card $card)", words.top >= card.top && words.bottom <= card.bottom && words.right <= poster)
     }
 
 }

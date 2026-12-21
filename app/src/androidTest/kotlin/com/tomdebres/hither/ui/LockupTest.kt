@@ -1,6 +1,5 @@
 package com.tomdebres.hither.ui
 
-import com.tomdebres.hither.core.rules.ImageSource
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -8,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,9 +19,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -34,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tomdebres.hither.core.model.MediaInfo
 import com.tomdebres.hither.core.model.MediaRequest
@@ -48,6 +51,7 @@ import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.rules.BadgeKind
 import com.tomdebres.hither.core.rules.DiscoverRow
 import com.tomdebres.hither.core.rules.GridCard
+import com.tomdebres.hither.core.rules.ImageSource
 import com.tomdebres.hither.core.rules.PersonCard
 import com.tomdebres.hither.core.rules.RequestTitle
 import com.tomdebres.hither.core.rules.StatusBadge
@@ -63,8 +67,13 @@ import com.tomdebres.hither.ui.grid.CardGrid
 import com.tomdebres.hither.ui.grid.CardGridModel
 import com.tomdebres.hither.ui.requests.RequestsModel
 import com.tomdebres.hither.ui.requests.RequestsSource
+import com.tomdebres.hither.ui.theme.HitherType
+import com.tomdebres.hither.ui.theme.LockupStatus
+import com.tomdebres.hither.ui.theme.Metrics
+import com.tomdebres.hither.ui.theme.RequestCard
 import com.tomdebres.hither.ui.theme.Tokens
 import java.io.File
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,8 +82,8 @@ import org.junit.runner.RunWith
 /**
  * The lockups (A3, DECISIONS 320; H2's X3, tvOS's `Lockups.swift`), on a device, through the screens that draw them:
  *
- * - the caption sits under the picture and never over it, at rest and lifted: a poster on Discover, a backdrop in Recent
- *   Requests, a portrait in a grid;
+ * - the caption sits under the picture and never over it, at rest and lifted: a poster on Discover, a
+ *   portrait in a grid; a request's card holds its words on it, beside its poster (403);
  * - a lifted lockup clears its shelf's header (tvOS's F31);
  * - a status glyph keeps its edge on a white poster, the worst case for the yellow and green discs.
  *
@@ -182,18 +191,23 @@ class LockupTest {
 
     private val density get() = rule.density.density
 
-    /** Something is drawn here: not the page's black. */
-    private fun lit(c: Color) = c.red + c.green + c.blue > 0.06f
+    /** Something is drawn at [c], where the page alone is [ground]. */
+    private fun differs(c: Color, ground: Color) = abs(c.red - ground.red) + abs(c.green - ground.green) + abs(c.blue - ground.blue) > 0.04f
 
     /**
-     * Where the picture under [x], [y] is drawn: from a point inside it, up and down to the first rows where nothing is
-     * (the picture's placeholder grey, its image or its white edge, against the page's black).
+     * Where [picture] is drawn, down its middle: from its centre up and down to the first rows that are the page's own
+     * there. The page has light behind it (403), so each row is held against the page in the gaps either side of the picture,
+     * the colour half way between the two.
      */
-    private fun drawnSpan(px: PixelMap, x: Int, y: Int): IntRange {
-        var top = y
-        while (top > 0 && lit(px[x, top - 1])) top--
-        var bottom = y
-        while (bottom < px.height - 1 && lit(px[x, bottom + 1])) bottom++
+    private fun drawnSpan(px: PixelMap, picture: Rect): IntRange {
+        val x = picture.center.x.toInt()
+        val gap = 12 * rule.density.density
+        val drawn = { y: Int -> differs(px[x, y], lerp(px[(picture.left - gap).toInt(), y], px[(picture.right + gap).toInt(), y], 0.5f)) }
+        val middle = picture.center.y.toInt()
+        var top = middle
+        while (top > 0 && drawn(top - 1)) top--
+        var bottom = middle
+        while (bottom < px.height - 1 && drawn(bottom + 1)) bottom++
         return top..bottom
     }
 
@@ -207,7 +221,7 @@ class LockupTest {
     /** The caption's words start under the picture's lowest drawn row, with room between, never over it. */
     private fun assertCaptionUnder(what: String, picture: Rect, caption: Rect) {
         val px = screen()
-        val span = drawnSpan(px, picture.center.x.toInt(), picture.center.y.toInt())
+        val span = drawnSpan(px, picture)
         val gap = (caption.top - span.last) / density
         Log.i("Lockups", "$what: picture drawn ${span.first}..${span.last} px, caption from ${caption.top} px: ${"%.1f".format(gap)} dp between")
         assertTrue("$what: the caption's words begin at ${caption.top} px, inside the picture drawn down to ${span.last} px", gap >= 2f)
@@ -226,14 +240,51 @@ class LockupTest {
         assertCaptionUnder("a poster at rest", bounds(second), captionOf("Film ${DiscoverRow.TRENDING.ordinal * 100 + 2}", "a poster at rest"))
     }
 
+    /** A request's card (403) holds its words on it, its poster to their right, inside its edge at rest and lifted. */
     @Test
-    fun aBackdropLockupsCaptionIsUnderItsPictureAtRestAndLifted() {
+    fun aRequestCardHoldsItsWordsBesideItsPoster() {
         showDiscover(requests = listOf(3, 2, 1))
         await("recent request:2")
         awaitFocus("recent request:3")
         settle()
-        assertCaptionUnder("the focused backdrop", bounds("recent request:3"), captionOf("Request 300", "the focused backdrop"))
-        assertCaptionUnder("a backdrop at rest", bounds("recent request:2"), captionOf("Request 200", "a backdrop at rest"))
+        for ((tag, title) in listOf("recent request:3" to "Request 300", "recent request:2" to "Request 200")) {
+            val card = bounds(tag)
+            val words = captionOf(title, tag)
+            val poster = card.right - (Metrics.RequestCardPosterWidth + Metrics.RequestCardInset).value * density
+            assertTrue("$tag: its title $words is on the card $card, left of its poster", words.left >= card.left && words.right <= poster && words.top >= card.top && words.bottom <= card.bottom)
+            val pill = rule.onAllNodesWithTag("status Requested", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { card.contains(it.center) }
+            assertTrue("$tag: its status pill $pill is under its title, on the card", pill != null && pill.top >= words.bottom && pill.bottom <= card.bottom)
+        }
+    }
+
+    /**
+     * A request card is a fixed height and Android's text size is not: at its largest on a TV (and beyond, 1.8) the status
+     * keeps its place, whole and inside the card, under the line that says who asked; the title and year make room.
+     */
+    @Test
+    fun aRequestCardKeepsItsStatusWhenTheWordsAreLarger() {
+        val large = Density(density, fontScale = 1.8f)
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides large) {
+                Box(Modifier.fillMaxSize().background(Tokens.Background).testTag("stage")) {
+                    RequestCard(
+                        backdrop = null, poster = null, year = "2026", title = "A Film With a Name That Runs to Two Lines", requester = "Robin",
+                        status = LockupStatus(StatusBadge(StatusWord.REQUESTED, BadgeKind.PRIMARY)), onSelect = {}, tag = "large card",
+                    )
+                }
+            }
+        }
+        await("status Requested")
+        settle()
+        val card = bounds("large card")
+        val pill = bounds("status Requested")
+        val line = captionOf("Robin", "the requester")
+        val words = with(large) { HitherType.Label.lineHeight.toPx() }
+        assertTrue("the pill $pill holds its words' line, $words px", pill.height >= words - 1f)
+        assertTrue("the pill $pill is inside the card $card", pill.bottom <= card.bottom - Metrics.RequestCardInset.value * density + 1f)
+        assertTrue("the pill $pill is under the requester $line", pill.top >= line.bottom)
+        val title = bounds("request title")
+        assertTrue("the title $title has a whole line, on the card", title.top >= card.top && title.height >= with(large) { HitherType.Heading.lineHeight.toPx() } - 1f)
     }
 
     @Test
@@ -261,7 +312,7 @@ class LockupTest {
             val picture = bounds("card movie:${row.ordinal * 100 + 1}")
             val header = rule.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
             val px = screen()
-            val span = drawnSpan(px, picture.center.x.toInt(), picture.center.y.toInt())
+            val span = drawnSpan(px, picture)
             val clear = (span.first - header.bottom) / density
             Log.i("Lockups", "$title: header's line ends at ${header.bottom} px, the lifted picture is drawn from ${span.first} px: ${"%.1f".format(clear)} dp clear")
             assertTrue("$title: the lifted lockup comes within ${"%.1f".format(clear)} dp of its header (tvOS's F31: 8 at least)", clear >= 8f)

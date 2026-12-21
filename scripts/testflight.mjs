@@ -4,8 +4,12 @@
 //
 //   node scripts/testflight.mjs get <path>                 a read, e.g. /v1/apps?filter[bundleId]=com.tomdebres.heerr
 //   node scripts/testflight.mjs post|patch <path> <json>   a write: only with the owner's yes for that write
-//   node scripts/testflight.mjs status <build>             the build's processing and TestFlight states, and its groups
-//   node scripts/testflight.mjs release <build> <group>    wait for processing, then add the build to that internal group
+//   node scripts/testflight.mjs status <version> <build>   the build's processing and TestFlight states, and its groups
+//   node scripts/testflight.mjs release <version> <build> <group>
+//                                                          wait for processing, then add the build to that internal group
+//
+// A build is named by its version and its number, "0.7.1 1": the numbers start again at 1 with each version
+// (DECISIONS 410). test/testflight.test.mjs holds that; scripts/tvos-testflight runs it before it builds.
 //
 // The key comes from the environment, never from the repository: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8).
 // Exported, not just set: a variable a shell only sets is invisible here, and App Store Connect then answers 401
@@ -70,9 +74,10 @@ async function app() {
   return found.id;
 }
 
-async function build(appId, version) {
-  const builds = await api(`/v1/builds?filter[app]=${appId}&filter[version]=${encodeURIComponent(version)}` +
-    '&include=preReleaseVersion,buildBetaDetail,betaGroups&limit=5');
+// App Store Connect's "version" is the build number; the version people see is the preReleaseVersion's.
+async function build(appId, version, number) {
+  const builds = await api(`/v1/builds?filter[app]=${appId}&filter[preReleaseVersion.version]=${encodeURIComponent(version)}` +
+    `&filter[version]=${encodeURIComponent(number)}&include=preReleaseVersion,buildBetaDetail,betaGroups&limit=5`);
   const found = builds.data?.[0];
   if (!found) return null;
   const included = (type, id) => (builds.included ?? []).find((i) => i.type === type && i.id === id);
@@ -89,6 +94,18 @@ async function build(appId, version) {
   };
 }
 
+function usage() {
+  console.error('usage: node scripts/testflight.mjs get <path> | post|patch <path> <json> | status <version> <build> | ' +
+    'release <version> <build> <group>');
+  process.exit(2);
+}
+
+// "0.7.1" and "1", in that order: a build number alone is refused, not guessed at.
+function named(version, number) {
+  if (!/^\d+(\.\d+){1,2}$/.test(version ?? '') || !/^\d+$/.test(number ?? '')) usage();
+  return [version, number];
+}
+
 const [command, ...rest] = process.argv.slice(2);
 switch (command) {
   case 'get':
@@ -99,13 +116,16 @@ switch (command) {
     console.log(JSON.stringify(await api(rest[0], { method: command.toUpperCase(), body: rest[1] }), null, 2));
     break;
   case 'status': {
-    const found = await build(await app(), rest[0]);
-    console.log(JSON.stringify(found ?? { version: rest[0], processing: 'not yet visible' }, null, 2));
+    const [version, number] = named(...rest);
+    const found = await build(await app(), version, number);
+    console.log(JSON.stringify(found ?? { short: version, version: number, processing: 'not yet visible' }, null, 2));
     break;
   }
   case 'release': {
-    const [wanted, groupName] = rest;
-    if (!wanted || !groupName) throw new Error('usage: node scripts/testflight.mjs release <build> <group>');
+    const [version, number] = named(...rest);
+    const groupName = rest[2];
+    if (!groupName) usage();
+    const wanted = `${version} (${number})`;
     const appId = await app();
     const groups = await api(`/v1/betaGroups?filter[app]=${appId}&filter[name]=${encodeURIComponent(groupName)}`);
     const group = (groups.data ?? []).find((g) => g.attributes.name === groupName);
@@ -115,17 +135,17 @@ switch (command) {
     const deadline = Date.now() + GIVE_UP_AFTER;
     let found;
     for (;;) {
-      found = await build(appId, wanted);
+      found = await build(appId, version, number);
       // Not visible for the first minute or two is normal; PROCESSING for several more.
       const state = found?.processing ?? 'not yet visible';
       if (state === 'VALID') break;
-      if (state === 'FAILED' || state === 'INVALID') throw new Error(`build ${wanted} came back ${state}`);
-      if (Date.now() > deadline) throw new Error(`build ${wanted} still ${state} after an hour`);
-      console.log(`build ${wanted}: ${state}, waiting…`);
+      if (state === 'FAILED' || state === 'INVALID') throw new Error(`${wanted} came back ${state}`);
+      if (Date.now() > deadline) throw new Error(`${wanted} still ${state} after an hour`);
+      console.log(`${wanted}: ${state}, waiting…`);
       await new Promise((r) => setTimeout(r, POLL_SECONDS * 1000));
     }
     if (group.attributes.hasAccessToAllBuilds) {
-      console.log(`build ${wanted} reaches "${groupName}" by itself (the group has every build)`);
+      console.log(`${wanted} reaches "${groupName}" by itself (the group has every build)`);
     } else if (!found.groups.includes(groupName)) {
       // From the group's side; bodyops saw that answer 404 for a valid build, and the build's side go through.
       try {
@@ -140,10 +160,9 @@ switch (command) {
       }
     }
     // Read back, not the POST's word for it.
-    console.log(JSON.stringify(await build(appId, wanted), null, 2));
+    console.log(JSON.stringify(await build(appId, version, number), null, 2));
     break;
   }
   default:
-    console.error('usage: node scripts/testflight.mjs get <path> | post|patch <path> <json> | status <build> | release <build> <group>');
-    process.exit(2);
+    usage();
 }

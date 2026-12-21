@@ -10,7 +10,7 @@ class SignInFormTest {
         val (request, problems) = checkSignIn(" seerr.test:5055/ ", " someone@example.invalid ", " pass word ")
         assertEquals(emptySet<SignInProblem>(), problems)
         // the address is normalised, the email trimmed, the password left exactly as typed
-        assertEquals(SignInRequest("http://seerr.test:5055", "someone@example.invalid", " pass word "), request)
+        assertEquals(SignInRequest("https://seerr.test:5055", "someone@example.invalid", " pass word "), request)
     }
 
     @Test

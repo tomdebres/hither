@@ -71,6 +71,9 @@ step 'core is portable (scripts/core-is-portable)' scripts/core-is-portable
 # The app had another name until H1: the old one stays out of what a person or the public repo sees, bar the
 # allow-list in the script (DECISIONS 287). Python's standard library, under a second.
 step 'the old name stays out (scripts/old-name)' scripts/old-name
+# The pinned Xcode and the minimum tvOS (devkit's scripts/xcode.sh, DECISIONS 394): a deployment target below it without
+# its reason, or an xcodebuild the pin isn't sourced for. Reads files only, under a second, on Linux too.
+step 'Xcode pin (scripts/xcode-pin.mjs)' scripts/xcode-pin.mjs
 # The launcher icon, banner and logos are written from the masters in docs/brand/: a hand edit
 # to either side shows here (DECISIONS 72). Python's standard library, under a second.
 step 'brand drawables match docs/brand (scripts/brand-drawables --check)' scripts/brand-drawables --check
@@ -101,11 +104,21 @@ if [ "$mode" = full ]; then
   step 'lint (:app:lintDebug, baseline app/lint-baseline.xml)' "${gradle[@]}" :app:lintDebug
   # The reviewer's bookkeeping (devkit's, verbatim). Node is on the runner and the Mac.
   step 'reviewer rounds (node --test test/review-round.test.mjs)' node --test test/review-round.test.mjs
+  # Risk tier's own test (devkit's, verbatim): REVIEW.md's high-risk table (the gate's files only, DECISIONS 393), the
+  # CODEOWNERS made from it, the two workflows, then the matcher against a stub gh (5 s at full speed). The public copy
+  # has no REVIEW.md and so none of the gate (.publishignore); a deleted REVIEW.md here is high-risk itself.
+  if [ -f REVIEW.md ]; then
+    step 'Risk tier (node --test test/risk-tier.test.mjs)' node --test test/risk-tier.test.mjs
+  else
+    echo "verify: Risk tier's test skipped: no REVIEW.md (the public copy leaves the gate out, DECISIONS 393)"
+  fi
   # core on tvOS (M7, DECISIONS 158): on the Studio only. GitHub's macOS minutes cost ten times
   # Linux's, so CI skips these and the PR body carries the Studio's run. The common tests and the
   # tvOS ones (the Darwin engine and the Keychain against scripts/fake-seerr) on Hither's own
   # simulator, then the HitherCore XCFramework for the device and the simulator.
   if [ "$(uname -s)" = Darwin ]; then
+    # Every step below, Gradle's Kotlin/Native link included, on the pinned Xcode (DECISIONS 394), not xcode-select's.
+    . scripts/xcode.sh
     sim=$(scripts/tvos-simulator)
     step "core on tvOS: tests on the simulator ($sim), the HitherCore XCFramework" \
       "${gradle[@]}" -Phither.simulator="$sim" :core:tvosSimulatorArm64Test :core:assembleHitherCoreReleaseXCFramework

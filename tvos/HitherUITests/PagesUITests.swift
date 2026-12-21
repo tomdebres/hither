@@ -82,7 +82,8 @@ final class PagesUITests: HitherUITestCase {
             for step in Int(frame.width * 0.3)..<Int(reach) {
                 let point = CGRect(x: (frame.midX + dx * CGFloat(step)).rounded(), y: (frame.midY + dy * CGFloat(step)).rounded(), width: 1, height: 1)
                 guard let colour = colours(in: point, of: shot)?.rgb(0, 0) else { break }
-                ground = max(colour.0, colour.1, colour.2) <= 16 ? ground + 1 : 0
+                // The page's slate (#111827), give or take the lift's shadow on it.
+                ground = colour.0 <= 24 && colour.1 <= 32 && colour.2 <= 46 ? ground + 1 : 0
                 if ground == 3 { return CGFloat(step - 2) }
             }
             return reach
@@ -221,6 +222,15 @@ final class PagesUITests: HitherUITestCase {
         XCTAssertEqual(element("clear filters").label, "Clear Filters")
         XCTAssertTrue(element("genre 28").waitForExistence(timeout: 10), "the genres, read as the sheet opened")
         shoot("browse-filters")
+        // The languages, a list of their own in the same sheet under a title of its own.
+        pressUntilFocus(.down, "language", times: 40)
+        press(.select)
+        XCTAssertTrue(element("pick all").waitForExistence(timeout: 5), "the languages")
+        assertSheetTitle("Original Language")
+        assertSheetRoom(focused: "pick all")
+        shoot("browse-languages")
+        press(.menu)
+        waitForFocus("language", "Menu back to the filters")
         press(.menu)
         XCTAssertTrue(element("filter panel").waitForNonExistence(timeout: 5))
         waitForFocus("filters", "focus back on Filters")

@@ -34,7 +34,7 @@ struct AdminView: View {
         .fullScreenCover(isPresented: $switching, onDismiss: {
             // Back from the PIN: focus on the switch again.
             Task {
-                try? await Task.sleep(for: .milliseconds(150))
+                await Covering.gone()
                 if case .kept = setup.step { focus = .switchButton }
             }
         }) {
@@ -46,7 +46,7 @@ struct AdminView: View {
         .alert(Words.adminRemoveTitle, isPresented: $asking) {
             Button(Words.cancel, role: .cancel) {
                 Task {
-                    try? await Task.sleep(for: .milliseconds(150))
+                    await Covering.gone()
                     focus = .remove
                 }
             }
@@ -168,7 +168,7 @@ struct AdminView: View {
     /// fill beside an indigo one is gone; its red bled through the PIN's glass); the note as the section's footer.
     private func kept(_ name: String, removing: Bool) -> some View {
         let active = setup.admin.active != nil
-        return SettingsScaffold(mark: .symbol("person.badge.shield.checkmark"), markId: "admin mark") {
+        return SettingsScaffold(mark: .symbol("person.badge.shield.checkmark"), markId: "admin mark", headed: false) {
             Section {
                 LabeledContent {
                     Text(Words.adminKeptRole)
@@ -185,6 +185,7 @@ struct AdminView: View {
                 .accessibilityIdentifier(active ? "admin switch back" : "admin switch in")
             } footer: {
                 Text(active ? Words.adminActiveNote : Words.adminKeptNote)
+                    .foregroundStyle(Tokens.note)
                     .accessibilityIdentifier("admin kept note")
             }
             Section {

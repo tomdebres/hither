@@ -401,17 +401,37 @@ class SeerrClientTest {
     // ---- things that are not Seerr -----------------------------------------------------------------
 
     @Test
-    fun `a page that is not Seerr's JSON is NotSeerr`() = runTest {
+    fun `a page that is not Seerr's JSON is NotSeerr - and not a login in front`() = runTest {
         val seerr = client { respond("<html><title>Sign in</title></html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html")) }
         val error = failsWith<SeerrException.NotSeerr> { seerr.publicSettings() }
-        assertEquals(SignInFailure.UNREACHABLE, signInFailure(error))
+        assertEquals(SignInFailure.NOT_SEERR, signInFailure(error))
     }
 
     @Test
-    fun `a redirect is reported - not followed to another host`() = runTest {
-        val seerr = client { respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://login.elsewhere.test/")) }
-        failsWith<SeerrException.NotSeerr> { seerr.publicSettings() }
-        assertEquals(1, seen.size)
+    fun `a redirect is reported - not followed - and says what stands there`() = runTest {
+        for ((location, failure) in listOf(
+            // Cloudflare Access and Authelia send a browser to their own host, Authentik to a path on this one.
+            "https://login.elsewhere.test/cdn-cgi/access/login/seerr.test" to SignInFailure.WEB_LOGIN,
+            "https://auth.elsewhere.test/?rd=x" to SignInFailure.WEB_LOGIN,
+            "/outpost.goauthentik.io/start?rd=x" to SignInFailure.WEB_LOGIN,
+            "https://seerr.test/api/v1/settings/public" to SignInFailure.NEEDS_HTTPS,
+            "https://www.seerr.test/" to SignInFailure.NEEDS_HTTPS,
+            "/home" to SignInFailure.NOT_SEERR,
+            "" to SignInFailure.NOT_SEERR,
+        )) {
+            seen.clear()
+            val seerr = client { respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location)) }
+            assertEquals(failure, signInFailure(failsWith<SeerrException.NotSeerr> { seerr.publicSettings() }), "to '$location'")
+            assertEquals(1, seen.size)
+        }
+    }
+
+    @Test
+    fun `a 401 or 403 to the public settings is a login in front - as Seerr asks nobody to sign in for them`() = runTest {
+        for (status in listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)) {
+            val seerr = client { respond("<html>Who are you?</html>", status) }
+            assertEquals(SignInFailure.WEB_LOGIN, signInFailure(failsWith<SeerrException.WebLogin> { seerr.publicSettings() }), "$status")
+        }
     }
 
     @Test

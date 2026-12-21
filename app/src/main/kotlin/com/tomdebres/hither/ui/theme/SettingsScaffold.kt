@@ -51,7 +51,8 @@ enum class SettingsMark {
  * Admin Account use it, inside their `Page`, which sets the edges and the title.
  *
  * The list is lazy and scrolls as focus moves down it (Diagnostics' fifty failures); Up and Down stay in it, and Left
- * and Right go nowhere (the picture takes no focus). [content] adds its sections as items.
+ * and Right go nowhere (the picture takes no focus). [content] adds its sections as items. [picture] takes the mark's
+ * place where a page has one of its own (Report a Problem's QR code).
  */
 @Composable
 fun SettingsScaffold(
@@ -59,12 +60,13 @@ fun SettingsScaffold(
     mark: SettingsMark = SettingsMark.LOGO,
     markTag: String = "settings mark",
     listTag: String = "settings list",
+    picture: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Row(modifier.fillMaxSize().testTag("settings scaffold")) {
         // The left of the page, what the list leaves of it ([Metrics.SettingsMarkArea] at most): the picture in its middle.
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            when (mark) {
+            if (picture != null) picture() else when (mark) {
                 SettingsMark.LOGO -> Image(
                     painterResource(R.drawable.hither_logo_stacked),
                     contentDescription = stringResource(R.string.app_name),

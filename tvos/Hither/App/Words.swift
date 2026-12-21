@@ -66,7 +66,18 @@ enum Words {
     static let errorPassword = "Enter a password."
     static let errorCredentials = "The email address or password is incorrect."
     static let errorSignIn = "Signing in did not work. Try again."
-    static let errorUnreachable = "No Seerr server answered at that address."
+    static let errorUnreachable = "Nothing answered at that address. Check it, and that the server is on."
+    // The address (DECISIONS 400): what stands there instead of a Seerr, and what to do about it.
+    static let errorNotSeerr = "Something answered at that address, but it is not Seerr."
+    static let errorWebLogin = "A web login stands in front of this server, and a TV app cannot pass it. At home, use the server's own address, like 192.168.1.10:5055."
+    static let errorCertificate = "This server's certificate is not valid, so Hither will not send it a password. Its owner can renew it."
+    static let errorNeedsHttps = "This server answers only over https. Type https:// in front of its address."
+    static let errorOnlyHttp = "This server answers only without encryption. To use it anyway, type http:// in front of its address."
+    static let errorHttpBlocked = "This TV opens an http address only for an IP address or a name ending in .local. Use one of those, or https."
+    /// Where the password will go, under the server field once it is found (DECISIONS 400): the address as a person
+    /// writes it (core's `ServerAddress.shown`).
+    static func signInFound(_ address: String) -> String { "Found at \(address)" }
+    static func signInFoundHttp(_ address: String) -> String { "Found at \(address) · Not encrypted" }
     static let errorLocalLoginOff = "Password sign-in is switched off on this server."
     static let errorCsrf = "This server's CSRF protection needs https. Use its https address, or turn CSRF protection off in Seerr's network settings."
     static func errorUnreachableNamed(_ server: String) -> String {
@@ -292,13 +303,24 @@ enum Words {
     static let tmdbNotice = "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
     static let tmdb = "TMDB"
     /// What is still Seerr's (DECISIONS 289): its API, its colours (the indigo, the status colours) and the logo's
-    /// gradient; the tvOS look is the Apple TV app's (189). Inter is not bundled here (186), but the logo's word is
-    /// drawn from it.
-    static let credits = "API and colours adapted from Seerr (MIT); the logo's gradient is Seerr's icon's. Some code adapted from SeerrTV (MIT). The logo's word is set in Inter (SIL Open Font License 1.1)."
+    /// gradient; the tvOS look is the Apple TV app's (189), in Seerr's colours (396).
+    static let credits = "API and colours adapted from Seerr (MIT); the logo's gradient is Seerr's icon's. Some code adapted from SeerrTV (MIT)."
     static func diagnosticsAbout(_ kept: Int32) -> String {
         "The last \(kept) problems Hither recovered from since it started, newest first: what, when, and the call. Never the server's address, a search, or anything the server sent."
     }
     static let diagnosticsNone = "Nothing has gone wrong since Hither started."
+
+    // Report a Problem with Hither (DECISIONS 407): about the app itself. An issue is Seerr's, about a title.
+    static let reportProblem = "Report a Problem with Hither"
+    static let reportScan = "Scan with your phone's camera"
+    static let reportCode = "QR code that opens the report form"
+    static let reportFilledIn = "Filled in on the form"
+    static let reportDevice = "Device"
+    static let reportSystem = "System"
+    static let reportPublic = "Your phone opens a form on GitHub, where anyone can read reports. Leave out server addresses and passwords."
+    static let reportNoAccount = "No GitHub account? Tell the person who gave you Hither."
+    static let reportTitles = "For a film or series that is wrong or won't play, tell whoever runs your server: Report an Issue, on its own page, goes to them."
+    static let done = "Done"
 
     // The TV's admin account (Android's M5 words, DECISIONS 92-94; "a press on the remote" for Android's "key press").
     static let adminAccount = "Admin Account"
@@ -383,6 +405,12 @@ enum Words {
         case .wrongCredentials: errorCredentials
         case .localLoginDisabled: errorLocalLoginOff
         case .unreachable: errorUnreachable
+        case .notSeerr: errorNotSeerr
+        case .webLogin: errorWebLogin
+        case .badCertificate: errorCertificate
+        case .needsHttps: errorNeedsHttps
+        case .onlyHttp: errorOnlyHttp
+        case .httpBlocked: errorHttpBlocked
         case .csrfNeedsHttps: errorCsrf
         case .other: errorSignIn
         case .notImported: server == .plex ? errorNotImportedPlex : errorNotImported(name)

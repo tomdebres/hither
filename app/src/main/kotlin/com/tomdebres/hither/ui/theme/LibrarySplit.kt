@@ -63,6 +63,16 @@ import kotlinx.coroutines.launch
 /** A list's lockups across its grid: tvOS's four (its grid's six, less the side list's room). */
 const val LIST_COLUMNS = 4
 
+/** A list's request cards across its grid (403: My Requests, Issues): two, each half the width the split leaves. */
+const val CARD_COLUMNS = 2
+
+/** The width the split leaves its content on a panel [screen] wide. */
+private fun contentWidth(screen: Dp): Dp = screen - Metrics.SideMargin * 2 - Metrics.SideList - Metrics.SplitGap
+
+/** A list's request card's width: [CARD_COLUMNS] across the content, [Metrics.LockupGap] apart. */
+@Composable
+fun listCardWidth(): Dp = (contentWidth(LocalConfiguration.current.screenWidthDp.dp) - Metrics.LockupGap * (CARD_COLUMNS - 1)) / CARD_COLUMNS
+
 /** A list lockup's whole height: the poster and its status caption (three lines under it). */
 val StatusLockupHeight: Dp = Metrics.PosterHeight + Metrics.StatusCaptionHeight
 
@@ -83,6 +93,8 @@ fun LibrarySplit(
     sideEntry: FocusRequester,
     contentEntry: () -> FocusRequester?,
     modifier: Modifier = Modifier,
+    /** Up from the side list, to the page's tab: the page takes its grid to the top, as Back does, under the bar. */
+    onUp: () -> Unit = {},
     side: @Composable ColumnScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -99,6 +111,7 @@ fun LibrarySplit(
                         when (requestedFocusDirection) {
                             FocusDirection.Right -> contentEntry()?.let { runCatching { it.requestFocus() } } ?: cancelFocusChange()
                             FocusDirection.Down, FocusDirection.Left -> cancelFocusChange()
+                            FocusDirection.Up -> onUp()
                             else -> Unit
                         }
                     }
@@ -164,8 +177,10 @@ fun SideRow(
 }
 
 /**
- * The split's lockups (tvOS's `LockupGrid`): [LIST_COLUMNS] across the width the split leaves, spaced to fill it, a
- * line's captions [Metrics.GridRowGap] above the next line's pictures. Lazy, as a list can run long; its page pages as
+ * The split's lockups (tvOS's `LockupGrid`): [columns] across the width the split leaves, spaced to fill it, a line's
+ * foot [rowGap] above the next line's top: [LIST_COLUMNS] posters ([itemWidth] and [itemHeight] theirs, with their
+ * captions, [Metrics.GridRowGap] apart), or [CARD_COLUMNS] request cards ([listCardWidth], [Metrics.RequestCardHeight],
+ * [Metrics.LockupGap] apart each way). Lazy, as a list can run long; its page pages as
  * focus nears the end. The first line's pictures sit [top] down (for a tab's page, under the bar, which goes up as the
  * grid scrolls: `TabPage`), and the focused line comes to rest there, the grid moving a line at a time under a still
  * focus (DECISIONS 40's rule, as the other grids). The lockups carry their own places ([lockupPlace]).
@@ -177,22 +192,26 @@ fun LockupGrid(
     top: Dp,
     tag: String,
     modifier: Modifier = Modifier,
+    columns: Int = LIST_COLUMNS,
+    itemWidth: Dp = Metrics.PosterWidth,
+    itemHeight: Dp = StatusLockupHeight,
+    rowGap: Dp = Metrics.GridRowGap,
     content: LazyGridScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val pivot = remember(density, top) { LinePivot(with(density) { top.toPx() }) }
     val config = LocalConfiguration.current
-    val width = config.screenWidthDp.dp - Metrics.SideMargin * 2 - Metrics.SideList - Metrics.SplitGap
-    val gap = ((width - Metrics.PosterWidth * LIST_COLUMNS) / (LIST_COLUMNS - 1)).coerceAtLeast(Metrics.LockupGap)
+    val width = contentWidth(config.screenWidthDp.dp)
+    val gap = ((width - itemWidth * columns) / (columns - 1)).coerceAtLeast(Metrics.LockupGap)
     // room after the last line, so that it too comes up to the first line's place
-    val afterLast = (config.screenHeightDp.dp - Metrics.BarFoot - Metrics.LiftRoom - StatusLockupHeight).coerceAtLeast(Metrics.GridRowGap)
+    val afterLast = (config.screenHeightDp.dp - Metrics.BarFoot - Metrics.LiftRoom - itemHeight).coerceAtLeast(rowGap)
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(LIST_COLUMNS),
+            columns = GridCells.Fixed(columns),
             state = state,
             contentPadding = PaddingValues(top = top, bottom = afterLast),
             horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(Metrics.GridRowGap),
+            verticalArrangement = Arrangement.spacedBy(rowGap),
             modifier = modifier.fillMaxSize().testTag(tag),
             content = content,
         )
@@ -211,16 +230,25 @@ private class LinePivot(private val at: Float) : BringIntoViewSpec {
  * ([more] false: nothing after it), goes nowhere; Up from the first line goes to [up] (a tab's own tab on the bar), where
  * given. Left from the first column is the split's (the chosen side row).
  */
-fun Modifier.lockupPlace(index: Int, count: Int, own: FocusRequester, isEntry: Boolean, entry: FocusRequester, up: FocusRequester? = null, more: Boolean = false): Modifier =
+fun Modifier.lockupPlace(
+    index: Int,
+    count: Int,
+    own: FocusRequester,
+    isEntry: Boolean,
+    entry: FocusRequester,
+    up: FocusRequester? = null,
+    more: Boolean = false,
+    columns: Int = LIST_COLUMNS,
+): Modifier =
     focusRequester(own)
         .then(if (isEntry) Modifier.focusRequester(entry) else Modifier)
         .focusProperties {
-            if (index % LIST_COLUMNS == LIST_COLUMNS - 1 || (index == count - 1 && !more)) right = FocusRequester.Cancel
-            if (index < LIST_COLUMNS && up != null) this.up = up
+            if (index % columns == columns - 1 || (index == count - 1 && !more)) right = FocusRequester.Cancel
+            if (index < columns && up != null) this.up = up
         }
 
-/** How far a [LockupGrid] has scrolled from its top, px, for the bar (`TabPage`): as a list's `scrolledFromTop`. */
-fun LazyGridState.scrolledFromTop(): Int = if (firstVisibleItemIndex >= LIST_COLUMNS) Int.MAX_VALUE else firstVisibleItemScrollOffset
+/** How far a [LockupGrid] of [columns] has scrolled from its top, px, for the bar (`TabPage`): as a list's `scrolledFromTop`. */
+fun LazyGridState.scrolledFromTop(columns: Int = LIST_COLUMNS): Int = if (firstVisibleItemIndex >= columns) Int.MAX_VALUE else firstVisibleItemScrollOffset
 
 /**
  * Where the split's content stands with focus, for [OwedFocus]: whether the content holds it ([contentHasFocus]) and
@@ -355,11 +383,12 @@ fun LockupMenu(
  * place while the next page is on its way ([loadingMore]); after a later page failed ([failed]), Try Again, which asks
  * for that page once ([onRetry]), keeps focus while it is out ("Trying…", [retrying]) and then hands focus to the first
  * new lockup ([EndRetryHandOff]). Moving along the lockups does not ask again (DECISIONS 42): Try Again is the way.
- * The lockup before it is fenced at its right unless one of these follows (`lockupPlace`'s `more`).
+ * The lockup before it is fenced at its right unless one of these follows (`lockupPlace`'s `more`). In a grid of
+ * request cards ([card], their width) both are card-shaped.
  */
-fun LazyGridScope.listEnd(loadingMore: Boolean, failed: Boolean, retrying: Boolean, onRetry: () -> Unit, retry: EndRetry) {
+fun LazyGridScope.listEnd(loadingMore: Boolean, failed: Boolean, retrying: Boolean, onRetry: () -> Unit, retry: EndRetry, card: Dp? = null) {
     if (loadingMore) {
-        item(key = "more") { PlaceholderLockup(Modifier.height(StatusLockupHeight)) }
+        item(key = "more") { if (card != null) PlaceholderRequestCard(width = card) else PlaceholderLockup(Modifier.height(StatusLockupHeight)) }
     }
     if (failed) {
         item(key = "retry") {
@@ -370,6 +399,8 @@ fun LazyGridScope.listEnd(loadingMore: Boolean, failed: Boolean, retrying: Boole
                 caption = null,
                 busy = retrying,
                 modifier = Modifier.onFocusChanged { retry.focused = it.isFocused }.focusProperties { right = FocusRequester.Cancel },
+                width = card ?: Metrics.PosterWidth,
+                height = if (card != null) Metrics.RequestCardHeight else Metrics.PosterHeight,
             ) {
                 RetryFace(retrying)
             }

@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -87,7 +88,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * My Requests as tvOS's Library on a device (A6, DECISIONS 338-339; 66 and 101 before): a side list (My Requests,
- * ticked; Waiting for Approval with its count while the right is read) beside the requests as poster lockups four across.
+ * ticked; Waiting for Approval with its count while the right is read) beside the requests as request cards two across (403).
  * Down from the bar lands on My Requests and Right goes into the grid, Left back; the grid is fenced at a line's end and
  * the focused line rests where the first did; Select opens the title's page and Back returns to the lockup left. A long
  * press of Select (or the Menu key) on a pending request opens its menu, Cancel Request, asked first, and fires no click,
@@ -233,27 +234,49 @@ class RequestsFocusTest {
         assertFocused("nav Requests")
         press(Key.DirectionDown)
         assertFocused("side my requests", "Down from the bar: ")
-        // Right goes into the grid, on the newest; a line is four, fenced at its end
+        // Right goes into the grid, on the newest; a line is two request cards (403), fenced at its end
         press(Key.DirectionRight)
         assertFocused(row(12), "Right from the side list: ")
         rule.onNodeWithTag(row(12)).assert(showsFocus)
         val line = topOf(row(11))
-        press(Key.DirectionRight, 3)
-        assertFocused(row(9))
+        val card = rule.onNodeWithTag(row(11), useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("a request card, wider than tall (403): ${card.right - card.left} x ${card.bottom - card.top}", card.right - card.left > card.bottom - card.top)
         press(Key.DirectionRight)
-        assertFocused(row(9), "Right at a line's end: ")
+        assertFocused(row(11))
+        press(Key.DirectionRight)
+        assertFocused(row(11), "Right at a line's end: ")
         // Down a line: the focused line rests where the first one did, the grid moving under a still focus
         press(Key.DirectionDown)
-        assertFocused(row(5))
-        assertEquals("the second line came to the first line's place", line, topOf(row(6)), 2f)
-        // Left along it, and Left from its first lockup back to the side list's chosen row
-        press(Key.DirectionLeft, 3)
-        assertFocused(row(8))
+        assertFocused(row(9))
+        assertEquals("the second line came to the first line's place", line, topOf(row(10)), 2f)
+        // Left along it, and Left from its first card back to the side list's chosen row
+        press(Key.DirectionLeft)
+        assertFocused(row(10))
         press(Key.DirectionLeft)
         assertFocused("side my requests", "Left from the grid: ")
-        // and Right comes back to the lockup left
+        // and Right comes back to the card left
         press(Key.DirectionRight)
-        assertFocused(row(8), "Right again: ")
+        assertFocused(row(10), "Right again: ")
+    }
+
+    /** From a line down, Left and Up to the bar: the page goes to its top under it, as Back takes it, and Right to the newest. */
+    @Test
+    fun upToTheBarFromALineDownTakesThePageToItsTop() {
+        show(Source { _, _ -> page(12 downTo 3) })
+        await(row(12))
+        press(Key.DirectionRight)
+        val line = topOf(row(11))
+        press(Key.DirectionDown, 2)
+        assertFocused(row(8))
+        press(Key.DirectionLeft)
+        assertFocused("side my requests")
+        press(Key.DirectionUp)
+        assertFocused("nav Requests")
+        await(row(11))
+        assertEquals("the first line is back in its place", line, topOf(row(11)), 2f)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        assertFocused(row(12), "Right after the bar: ")
     }
 
     @Test
@@ -262,12 +285,12 @@ class RequestsFocusTest {
         await(row(12))
         press(Key.DirectionRight, 2)
         press(Key.DirectionDown)
-        assertFocused(row(7))
+        assertFocused(row(9))
         press(Key.DirectionCenter)
-        assertFocused("page movie:700")
+        assertFocused("page movie:900")
         back()
-        assertFocused(row(7))
-        rule.onNodeWithTag(row(7)).assert(showsFocus)
+        assertFocused(row(9))
+        rule.onNodeWithTag(row(9)).assert(showsFocus)
         // Back from the page is its tab's (A2); Back on the bar, shown on its own, is the caller's
         back()
         assertFocused("nav Requests")
@@ -339,16 +362,16 @@ class RequestsFocusTest {
             },
         )
         await(row(20))
-        // 20 19 18 17 / 16 15 14 13 / 12 11: focus on the sixth asks for the next page, which fails
+        // 20 19 / 18 17 / 16 15 / 14 13 / 12 11: focus on the sixth asks for the next page, which fails
         press(Key.DirectionRight)
-        press(Key.DirectionDown)
+        press(Key.DirectionDown, 2)
         press(Key.DirectionRight)
         assertFocused(row(15))
         await("retry more")
-        press(Key.DirectionDown)
+        press(Key.DirectionDown, 2)
         assertFocused(row(11))
-        press(Key.DirectionRight)
-        Log.i("RequestsFocusTest", "after Right from 11: ${focusedTag()}")
+        press(Key.DirectionDown)
+        Log.i("RequestsFocusTest", "after Down from 11: ${focusedTag()}")
         assertFocused("retry more")
         press(Key.DirectionCenter)
         rule.onNodeWithTag("retry more").assertExists()
@@ -619,7 +642,7 @@ class RequestsFocusTest {
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         assertFocused(row(3))
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("card title", useUnmergedTree = true).fetchSemanticsNodes().size >= 3 }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("request title", useUnmergedTree = true).fetchSemanticsNodes().size >= 3 }
         // Select opens the title; Back comes back to the lockup
         press(Key.DirectionCenter)
         await("media title")

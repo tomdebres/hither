@@ -7,8 +7,8 @@
 //
 // tvOS draws an app icon as a stack of layers that move apart as the focused icon tilts (the parallax), so the icon is
 // written in layers, back to front:
-//   Back    the ground, #131928 (the cut's colour and Android's launcher ground), flat. Opaque, as tvOS asks of the
-//           back layer.
+//   Back    the ground, #131928 (the cut's colour and Android's launcher ground), with the app's glow behind its top,
+//           to scale (glow.json, DECISIONS 408). Opaque, as tvOS asks of the back layer.
 //   Middle  the tile, hither_tile.svg as it is: the soft square in its gradient, and its gloss.
 //   Front   the cut and the word, hither_comet.svg and hither_wordmark.svg as they are: the comet and its shadow move
 //           over the tile as the icon tilts, the word with them.
@@ -101,10 +101,38 @@ func logo(scale: CGFloat, centre: CGPoint) -> (mark: CGRect, word: CGRect) {
     )
 }
 
-/// The ground: flat.
+/// The apps' own light, from glow.json (scripts/brand-drawables checks it is the page's): each light's centre in shares
+/// of the picture, its reach in shares of the width.
+struct Glow: Decodable {
+    struct Light: Decodable {
+        let colour: String
+        let strength, x, y, reach: CGFloat
+    }
+    let ground: String
+    let lights: [Light]
+}
+
+let glow: Glow = {
+    guard let data = try? Data(contentsOf: brand.appendingPathComponent("glow.json")),
+          let glow = try? JSONDecoder().decode(Glow.self, from: data) else { fail("cannot read docs/brand/glow.json") }
+    guard glow.ground == "#131928" else { fail("glow.json's ground changed: update scripts/tvos-icons") }
+    return glow
+}()
+
+/// The ground: flat, with the lights behind its top, each fading smoothly at both ends as the page's do.
 func ground(_ context: CGContext, _ size: CGSize) {
     context.setFillColor(base)
     context.fill(CGRect(origin: .zero, size: size))
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    for light in glow.lights {
+        guard let hex = Int(light.colour.dropFirst(), radix: 16) else { fail("glow.json: \(light.colour)") }
+        let rgb = [16, 8, 0].map { CGFloat((hex >> $0) & 0xFF) / 255 }
+        let at = (0...8).map { CGFloat($0) / 8 }
+        let colours = at.map { CGColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: light.strength * (1 - $0 * $0 * (3 - 2 * $0))) }
+        guard let fade = CGGradient(colorsSpace: space, colors: colours as CFArray, locations: at) else { fail("no gradient") }
+        let centre = CGPoint(x: size.width * light.x, y: size.height * light.y)
+        context.drawRadialGradient(fade, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: size.width * light.reach, options: [])
+    }
 }
 
 // MARK: - What is written

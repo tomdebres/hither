@@ -36,7 +36,7 @@ enum RequestNotes {
 /// review's X6, F19; `FormSheet`): the navigation title Seerr's ("Request Series", "Request Series in 4K"), the series'
 /// name over the seasons as the filter sheet's ticked rows ("All Seasons" first; seasons already taken dimmed and
 /// showing their status; past the quota greyed), "approved automatically" and the quota as sentences under them,
-/// and the primary as the last row. Only a season with a status says it: an open season's row without a tick already
+/// and the primary at the foot. Only a season with a status says it: an open season's row without a tick already
 /// says it is not requested (S6). Menu
 /// closes it (the caller cancels), and focus goes back to the button or the season card that opened it.
 ///
@@ -58,26 +58,21 @@ struct RequestSheet: View {
             : firstOpen.map { "season \($0.seasonNumber)" } ?? "primary"
         let notes = RequestNotes.lines(view)
         ScrollViewReader { proxy in
-            FormSheet(view.title, id: "request modal") {
-                Section {
-                    SeasonChoices(view: view, selected: draft.selected, model: model, focus: $focus)
-                } header: {
-                    FormHeader(words: view.subtitle)
-                        .accessibilityIdentifier("request subject")
-                } footer: {
-                    if !notes.isEmpty {
-                        Text(notes.joined(separator: " "))
-                            .textCase(nil)
-                            .accessibilityIdentifier(view.approvedAutomatically ? "approved automatically" : "request notes")
-                    }
+            FormSheet(
+                title: view.title, subject: view.subtitle, subjectId: "request subject", id: "request modal",
+                height: Metrics.sheetHeight(rows: view.rows.count + 1)
+            ) {
+                SeasonChoices(view: view, selected: draft.selected, model: model, focus: $focus)
+            } foot: {
+                // While the request is out it keeps focus but does nothing (one press, one request).
+                FormAction(
+                    words: view.primary, enabled: view.primaryEnabled || model.sending, id: "primary",
+                    note: notes.isEmpty ? nil : notes.joined(separator: " "),
+                    noteId: view.approvedAutomatically ? "approved automatically" : "request notes"
+                ) {
+                    model.send()
                 }
-                Section {
-                    // While the request is out it keeps focus but does nothing (one press, one request).
-                    FormAction(words: view.primary, enabled: view.primaryEnabled || model.sending, id: "primary") {
-                        model.send()
-                    }
-                    .focused($focus, equals: "primary")
-                }
+                .focused($focus, equals: "primary")
             }
             .defaultFocus($focus, entry)
             .task {
@@ -121,7 +116,7 @@ private struct SeasonChoices: View {
                     .foregroundStyle(.secondary)
                 if row.taken {
                     Spacer(minLength: 0)
-                    StatusLabel(badge: row.badge).font(.caption)
+                    StatusLabel(badge: row.badge)
                 }
             }
             .disabled(!view.picker || row.taken || (row.overQuota && !on))

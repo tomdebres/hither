@@ -301,6 +301,20 @@ final class MediaSignInGatewayTests: XCTestCase {
         }
     }
 
+    /// An address typed without its scheme is found (core's `ServerFinder`, DECISIONS 400): the offer is the server's at
+    /// the address that answered, and remembers what was typed, so the form knows when the field still means it.
+    func testABareAddressIsFound() async throws {
+        let gateway = try gateway()
+        let exact = try fake
+        let bare = exact.replacingOccurrences(of: "http://", with: "")
+        let offer = try await gateway.offer(bare)
+        XCTAssertEqual(offer.baseUrl, exact, "found over http, where fake-seerr is")
+        XCTAssertEqual(offer.asked, ServerAddress.shared.normalise(typed: bare))
+        XCTAssertNotEqual(offer.asked, offer.baseUrl, "typed one way, found another")
+        let found = try await gateway.find(bare)
+        XCTAssertEqual(found, exact)
+    }
+
     /// A Jellyfin account is kept with its password, sealed in the Keychain as Seerr's own is, and signed in again
     /// through `/auth/jellyfin` when Seerr ends the session (DECISIONS 236).
     func testJellyfinKeptAndRenewedThroughJellyfin() async throws {

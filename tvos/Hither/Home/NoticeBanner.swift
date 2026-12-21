@@ -44,9 +44,9 @@ final class Notices {
     }
 }
 
-/// What the banner is drawn on (Tom's D4): the system's Liquid Glass where tvOS has it, it floats above the page, which
-/// is where glass belongs (the `liquid-glass` skill); an opaque surface where glass would not hold the words up: with
-/// Reduce Transparency on, before tvOS 26, and on the Apple TV HD (the tester's: an A8, where glass may draw differently
+/// What the banner is drawn on (Tom's D4): the system's Liquid Glass, as it floats above the page, which is where glass
+/// belongs (the `liquid-glass` skill); an opaque surface where glass would not hold the words up: with Reduce
+/// Transparency on, and on the Apple TV HD (the tester's: an A8, where glass may draw differently
 /// or not at all, and nothing may depend on it for legibility: the milestone's decision 5).
 enum BannerSurface: String, Equatable {
     case glass, opaque
@@ -54,8 +54,8 @@ enum BannerSurface: String, Equatable {
     /// The Apple TV HD's model identifier (2015, A8): the one tvOS 26 still runs on without the newer GPU.
     static let appleTVHD = "AppleTV5,3"
 
-    static func choose(reduceTransparency: Bool, model: String, glassAvailable: Bool) -> BannerSurface {
-        glassAvailable && !reduceTransparency && model != appleTVHD ? .glass : .opaque
+    static func choose(reduceTransparency: Bool, model: String) -> BannerSurface {
+        !reduceTransparency && model != appleTVHD ? .glass : .opaque
     }
 
     /// The device's model identifier ("AppleTV14,1"; the simulator's is the device it stands for). A debug build takes
@@ -71,11 +71,6 @@ enum BannerSurface: String, Equatable {
         return withUnsafeBytes(of: &system.machine) { bytes in
             String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
         }
-    }
-
-    static var glassAvailable: Bool {
-        if #available(tvOS 26, *) { return true }
-        return false
     }
 }
 
@@ -110,15 +105,15 @@ struct NoticeBanner: View {
     }
 
     private func banner(_ notice: Notices.Notice) -> some View {
-        let surface = BannerSurface.choose(reduceTransparency: reduceTransparency, model: BannerSurface.model, glassAvailable: BannerSurface.glassAvailable)
+        let surface = BannerSurface.choose(reduceTransparency: reduceTransparency, model: BannerSurface.model)
         return HStack(spacing: 16) {
             Glyph(symbol: notice.symbol, kind: notice.kind, size: .title3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(notice.word)
-                    .font(.headline)
+                    .font(.body.bold())
                 if let title = notice.title, !title.isEmpty {
                     Text(title)
-                        .font(.callout)
+                        .font(.body)
                         .lineLimit(1)
                 }
             }
@@ -151,7 +146,7 @@ private struct BannerBackground: ViewModifier {
     let surface: BannerSurface
 
     func body(content: Content) -> some View {
-        if surface == .glass, #available(tvOS 26, *) {
+        if surface == .glass {
             content.glassEffect(.regular, in: Capsule())
         } else {
             content.background(Capsule().fill(Tokens.surface))

@@ -9,11 +9,10 @@ final class SheetsTests: XCTestCase {
     /// The notices' banner is glass only where glass holds the words up (Tom's D4): tvOS 26, Reduce Transparency off,
     /// not the Apple TV HD; anywhere else the opaque surface.
     func testTheBannerIsOpaqueWhereGlassWouldNotHold() {
-        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV14,1", glassAvailable: true), .glass)
-        XCTAssertEqual(BannerSurface.choose(reduceTransparency: true, model: "AppleTV14,1", glassAvailable: true), .opaque, "Reduce Transparency")
-        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV5,3", glassAvailable: true), .opaque, "the Apple TV HD")
-        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV11,1", glassAvailable: false), .opaque, "before tvOS 26")
-        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV6,2", glassAvailable: true), .glass, "the first Apple TV 4K")
+        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV14,1"), .glass)
+        XCTAssertEqual(BannerSurface.choose(reduceTransparency: true, model: "AppleTV14,1"), .opaque, "Reduce Transparency")
+        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV5,3"), .opaque, "the Apple TV HD")
+        XCTAssertEqual(BannerSurface.choose(reduceTransparency: false, model: "AppleTV6,2"), .glass, "the first Apple TV 4K")
     }
 
     /// The model this process reads is the simulator's device (an Apple TV 4K), not "arm64".

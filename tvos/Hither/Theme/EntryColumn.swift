@@ -61,8 +61,8 @@ struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
                     .accessibilityIdentifier(titleId)
                 if let detail {
                     Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(detailId ?? "\(titleId) detail")
@@ -76,8 +76,8 @@ struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
                     VStack(spacing: 24) {
                         if let methodsLead {
                             Text(methodsLead)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                                .font(.body)
+                                .foregroundStyle(Tokens.note)
                                 .accessibilityIdentifier("or sign in with")
                         }
                         HStack(spacing: 32) { methods }
@@ -109,7 +109,7 @@ extension EntryColumn where Methods == EmptyView {
 }
 
 /// A field of an `EntryColumn` with its error under it: a capsule the column's width with the field's words on it, the
-/// system's text field over it, and the error (Seerr's sentence) in red Callout words with nothing behind them.
+/// system's text field over it, and the error (Seerr's sentence) in red words with nothing behind them.
 ///
 /// - Hither draws the capsule and the words; the system's field takes focus, opens the keyboard and is what VoiceOver and
 ///   the tests read, drawn at 2% (`Metrics.entryFieldTrace`: kept above the 1% under which the focus engine passes a
@@ -117,7 +117,7 @@ extension EntryColumn where Methods == EmptyView {
 ///   (polish part 4, which put a grey capsule under it); focused a white one that grew out of the column, 8 points
 ///   wider and 9 taller than the field under it, its grey placeholder 1.7:1 on it (Tom, M8 part 2: "First text field
 ///   doesn't look right"). Its plain style and `focusEffectDisabled()` still drew both.
-/// - At rest: a form row's grey (`Tokens.field`), the system's placeholder grey, white words. Focused: the system's
+/// - At rest: a light wash over the page (`Tokens.field`), the system's placeholder grey, white words. Focused: the system's
 ///   focused white (`Tokens.fieldFocused`), black words, and a placeholder that reads on it (`Tokens.fieldFocusedPrompt`,
 ///   5.6:1), the same size. A secure field's words are dots.
 struct EntryField<Field: View>: View {
@@ -128,6 +128,7 @@ struct EntryField<Field: View>: View {
     let error: String?
     let errorId: String
     let field: Field
+    @Environment(\.textRoom) private var room
 
     init(
         _ prompt: String, text: String, secure: Bool = false, focused: Bool, error: String?, errorId: String,
@@ -157,8 +158,11 @@ struct EntryField<Field: View>: View {
                     .foregroundStyle(.clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .opacity(Metrics.entryFieldTrace)
+                    // Inside the capsule: as it takes focus the system's field lifts past it, and at 2% that showed as a
+                    // faint band round the focused field over the page's glow.
+                    .clipShape(Capsule())
             }
-            .frame(height: Metrics.entryField)
+            .frame(height: room.entryField)
             // The capsule is the frame's, never the field's: the keyboard hands focus back to the field it opened on as
             // it closes, and that field came out of it taller (82 points); in the stack with it the capsule grew too.
             .background { Capsule().fill(focused ? Tokens.fieldFocused : Tokens.field) }
@@ -179,7 +183,7 @@ struct EntryField<Field: View>: View {
     }
 }
 
-/// What went wrong, in words, under what it is about: red Callout, no background (the review's F8: errors drawn as form
+/// What went wrong, in words, under what it is about: red, no background (the review's F8: errors drawn as form
 /// rows looked like controls).
 struct EntryProblem: View {
     let text: String
@@ -187,7 +191,7 @@ struct EntryProblem: View {
 
     var body: some View {
         Text(text)
-            .font(.callout)
+            .font(.body)
             .foregroundStyle(Tokens.errorText)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -205,10 +209,10 @@ struct EntryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
+                .prominentWords()
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Tokens.accent)
+        .prominentButton()
     }
 }
 

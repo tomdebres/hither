@@ -114,22 +114,26 @@ private struct SeasonsShelf: View {
     var focus: FocusState<TitleStop?>.Binding
     var onSeason: (_ button: RequestButton, _ season: Int32) -> Void
     @State private var left: Int32?
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         // Back to the season left, or the first, once a request has taken the one left off the shelf.
         let back = left.flatMap { number in seasons.contains { $0.line.number == number } ? number : nil }
+        // As tall as what they hold: room for a status only where one of them has one (they stood half empty without).
+        let height: CGFloat = ((seasons.contains { !$0.line.badges.isEmpty } ? 190 : 128) * room.body).rounded()
+        let shape = RoundedRectangle(cornerRadius: Metrics.imageRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             ShelfTitle(title: Words.seasons).id(TitleSection.seasons)
-            Shelf(height: 230, lazy: false) {
+            Shelf(height: height + 40, lazy: false) {
                 ForEach(seasons, id: \.line.number) { offer in
                     let season = offer.line
                     Button { onSeason(offer.button, season.number) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(season.number == 0 ? Words.specials : Words.season(season.number))
-                                .font(.headline)
+                                .font(.body.bold())
                             Text(Words.episodes(season.episodes))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tokens.note)
                             Spacer(minLength: 0)
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(season.badges, id: \.text) { StatusLabel(badge: $0) }
@@ -137,10 +141,14 @@ private struct SeasonsShelf: View {
                             .font(.caption)
                         }
                         .padding(24)
-                        .frame(width: 320, height: 190, alignment: .topLeading)
-                        .background(Tokens.placeholder)
+                        .frame(width: 320, height: height, alignment: .topLeading)
+                        .background(Tokens.card)
+                        .clipShape(shape)
+                        .contentShape(.hoverEffect, shape)
+                        .hoverEffect(.highlight)
                     }
-                    .buttonStyle(.card)
+                    // The posters' own button, so every card on the page has one set of corners.
+                    .lockupButton()
                     .focused(focus, equals: .season(season.number))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("series season \(season.number)")
@@ -165,11 +173,12 @@ private struct CastShelf: View {
     var focus: FocusState<TitleStop?>.Binding
     var onPerson: (_ id: Int32, _ name: String) -> Void
     @State private var left: String?
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ShelfTitle(title: Words.castAndCrew).id(TitleSection.cast)
-            Shelf(height: Metrics.portrait + Metrics.captionHeight + 30, lazy: false) {
+            Shelf(height: Metrics.portrait + room.captionHeight + 30, lazy: false) {
                 ForEach(cast, id: \.key) { person in
                     PersonCardView(id: "person \(person.key)", name: person.name, part: person.character, photo: person.photo) {
                         onPerson(person.personId, person.name)
@@ -200,6 +209,7 @@ private struct CollectionShelf: View {
     let card: CollectionCard
     var focus: FocusState<TitleStop?>.Binding
     var onSelect: () -> Void
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -212,13 +222,13 @@ private struct CollectionShelf: View {
                     }
                 }
             }
-            .buttonStyle(.borderless)
+            .lockupButton()
             .focused(focus, equals: .collection)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(card.name)
             .accessibilityIdentifier("collection")
             .padding(.leading, Metrics.sideMargin)
-            .frame(height: Metrics.backdropHeight + Metrics.captionHeight, alignment: .topLeading)
+            .frame(height: Metrics.backdropHeight + room.captionHeight, alignment: .topLeading)
         }
         .focusSection()
     }
@@ -338,9 +348,8 @@ private struct SeasonFactCell: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(run.name)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tokens.note)
             ForEach(run.badges, id: \.text) { StatusLabel(badge: $0) }
-                .font(.callout)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -369,9 +378,9 @@ struct FactCell: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(name)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tokens.note)
             Text(value)
-                .font(.callout)
+                .font(.body)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -412,7 +421,7 @@ private struct RatingsLine: View {
                         .frame(width: Self.width(score.kind), height: 44)
                         .accessibilityLabel(Self.name(score.kind))
                     Text(score.value)
-                        .font(.callout)
+                        .font(.body)
                         .lineLimit(1)
                         .fixedSize()
                         .accessibilityIdentifier("rating \(score.kind.name)")
@@ -462,13 +471,13 @@ private struct Streaming: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(Words.streamingOn)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tokens.note)
             ForEach(Array(services.enumerated()), id: \.offset) { _, service in
                 HStack(spacing: 12) {
                     ProxyImage(url: service.logo)
                         .frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
-                    Text(service.name).font(.callout)
+                    Text(service.name).font(.body)
                 }
             }
         }
@@ -488,6 +497,7 @@ private struct KeywordShelf: View {
     /// The keyword focus was last on: coming back into the shelf lands there, the first until then (Android's
     /// `keywordBack` and `firstKeyword`).
     @State private var left: Int32?
+    @Environment(\.textRoom) private var room
 
     /// A system button's height in Caption, and the room it grows into when focused.
     private static let height: CGFloat = 90
@@ -495,7 +505,7 @@ private struct KeywordShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ShelfTitle(title: Words.keywords).id(TitleSection.keywords)
-            Shelf(height: Self.height, lazy: false) {
+            Shelf(height: Self.height * room.caption, lazy: false) {
                 // Buttons sit closer than lockups: one row of them, as the title's actions.
                 HStack(spacing: 32) {
                     ForEach(keywords, id: \.id) { keyword in

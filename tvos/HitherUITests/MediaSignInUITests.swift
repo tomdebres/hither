@@ -424,14 +424,18 @@ extension Fake {
 
 extension HitherUITestCase {
     /// Types [server] in the Server field and presses Next (the server is read), then closes the email field's keyboard
-    /// that Next opened, with Menu: focus rests on Email.
+    /// that Next opened, or tvOS's remembered emails in front of it (DECISIONS 395), with Menu: focus rests on Email.
     func enterServer(_ server: String = Fake.address) {
         waitForFocus("server")
         press(.select)
         typeAndReturn(server, "next")
-        if app.keyboards.firstMatch.exists {
+        // The page comes up a moment after Next, later than the keyboard did.
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline, !app.keyboards.firstMatch.exists, !rememberedEmails.exists { Thread.sleep(forTimeInterval: 0.3) }
+        if app.keyboards.firstMatch.exists || rememberedEmails.exists {
             press(.menu)
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closed")
+            XCTAssertTrue(rememberedEmails.waitForNonExistence(timeout: 10), "the remembered emails closed")
         }
     }
 

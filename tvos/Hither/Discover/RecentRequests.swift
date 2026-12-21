@@ -1,9 +1,8 @@
 import HitherCore
 import SwiftUI
 
-/// One request on Recent Requests as a backdrop lockup (Seerr's RequestCard, Android's `RequestCardView`, in tvOS's
-/// way, DECISIONS 191): the title's backdrop, 16:9, with the system's highlight; under it the title, then who asked
-/// (where the account may see it, DECISIONS 118) and the request's status, its glyph and its word.
+/// One request on Recent Requests: Seerr's RequestCard (`RequestFace`, DECISIONS 397; a backdrop lockup with a caption
+/// before, 191), with who asked where the account may see it (DECISIONS 118).
 struct RequestCardView: View {
     let row: RequestRow
     let title: RequestTitle?
@@ -13,18 +12,11 @@ struct RequestCardView: View {
 
     var body: some View {
         Button { onSelect(RequestsKt.requestCard(row: row, title: title)) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                LockupImage(url: title?.backdrop, width: Metrics.backdropWidth, height: Metrics.backdropHeight)
-                LockupCaption(title: name ?? " ", width: Metrics.backdropWidth, titleId: name == nil ? "" : "recent title") {
-                    HStack(spacing: 20) {
-                        if let requester { Requester(name: requester) }
-                        if let badge = row.badge { StatusLabel(badge: badge) }
-                    }
-                }
-                .redacted(reason: name == nil ? .placeholder : [])
+            RequestFace(title: title, name: name, badge: row.badge, titleId: "recent title") {
+                if let requester { Requester(name: requester) }
             }
         }
-        .buttonStyle(.borderless)
+        .lockupButton()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name ?? "")
         .accessibilityIdentifier("recent \(row.key)")
@@ -65,7 +57,7 @@ struct SeeMoreCard: View {
                 LockupCaption(title: Words.seeMore, width: Metrics.posterWidth)
             }
         }
-        .buttonStyle(.borderless)
+        .lockupButton()
         .accessibilityLabel(label)
         .accessibilityIdentifier("see more \(row.name)")
     }
@@ -95,14 +87,14 @@ private struct SeeMoreFace: View {
                         ForEach(start..<min(start + 2, posters.count), id: \.self) { index in
                             ProxyImage(url: posters[index])
                                 .frame(width: width, height: width * 1.5)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                     }
                 }
             }
             .opacity(0.3)
             Image(systemName: "arrow.right.circle.fill")
-                .font(.title)
+                .font(.title2)
                 .foregroundStyle(.white)
         }
         .frame(width: Metrics.posterWidth, height: Metrics.posterHeight)

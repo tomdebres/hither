@@ -18,6 +18,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
 import com.tomdebres.hither.core.SeerrClient
 import com.tomdebres.hither.core.model.MediaResult
 import com.tomdebres.hither.core.model.MediaType
@@ -39,6 +44,10 @@ import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -55,7 +64,7 @@ class HomeLinkTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val session = Session(User(id = 8, displayName = "TV", permissions = 32), PublicSettings(applicationTitle = "Seerr", localLogin = true))
+    private var session = Session(User(id = 8, displayName = "TV", permissions = 32), PublicSettings(applicationTitle = "Seerr", localLogin = true))
     private val showsFocus = SemanticsMatcher.expectValue(ShowsFocus, true)
 
     private val access = object : SeerrAccess {
@@ -83,6 +92,37 @@ class HomeLinkTest {
         )
 
         override suspend fun <T> call(call: suspend (SeerrClient) -> T): T = call(client)
+    }
+
+    /** Every picture the pages ask Coil for, by its address; none is fetched. */
+    private val drawn = CopyOnWriteArrayList<String>()
+
+    @OptIn(DelicateCoilApi::class)
+    private fun recordPictures() {
+        val context = rule.activity.applicationContext
+        before = SingletonImageLoader.get(context)
+        SingletonImageLoader.setUnsafe(
+            ImageLoader.Builder(context).components {
+                add(Interceptor { chain ->
+                    drawn += chain.request.data.toString()
+                    ErrorResult(null, chain.request, IOException("not fetched"))
+                })
+            }.build(),
+        )
+    }
+
+    private var before: ImageLoader? = null
+
+    @OptIn(DelicateCoilApi::class)
+    @After
+    fun handBackThePictures() {
+        before?.let { SingletonImageLoader.setUnsafe(it) }
+    }
+
+    /** The server as it answers now: its public settings read, as at every start, Image Caching as [cached] says. */
+    private fun imageCaching(cached: Boolean) {
+        session = session.copy(settings = session.settings.copy(cacheImages = cached))
+        runBlocking { access.call { it.publicSettings() } }
     }
 
     private var leaves = 0
@@ -146,6 +186,27 @@ class HomeLinkTest {
         // Behind it, for the next time Hither is opened: Discover.
         await("card movie:1")
         rule.onAllNodesWithTag("media title").assertCountEquals(0)
+    }
+
+    /**
+     * A poster kept with a home-screen card before the server's Image Caching was turned on is TMDB's: the page asks for
+     * none of it (382), drawing the placeholder until its own comes. One from where pictures come from now is drawn at once.
+     */
+    @Test
+    fun aKeptPosterFollowsTheServersImageCaching() {
+        val kept = "https://image.tmdb.org/t/p/w500/kept.jpg"
+        recordPictures()
+        imageCaching(true)
+        show(card.copy(poster = kept))
+        await("action Request")
+        await("title poster")
+        assertEquals("TMDB's pictures asked for with Image Caching on", emptyList<String>(), drawn.filter { "tmdb.org" in it })
+        back()
+        await("card movie:1")
+        imageCaching(false)
+        rule.runOnIdle { link = card.copy(poster = kept) }
+        await("action Request")
+        rule.waitUntil(5_000) { kept in drawn }
     }
 
     @Test

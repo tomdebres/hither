@@ -25,6 +25,8 @@ cd "$(dirname "$0")/.."
 root=$PWD
 mode=${1:-build}
 [ $# -gt 0 ] && shift
+# The pinned Xcode (devkit's; DECISIONS 394), whatever xcode-select names.
+. scripts/xcode.sh
 
 command -v xcodegen >/dev/null || { echo "tvos-app: XcodeGen is not installed (brew install xcodegen)" >&2; exit 1; }
 [ -d core/build/XCFrameworks/release/HitherCore.xcframework ] || {

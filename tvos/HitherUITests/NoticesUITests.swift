@@ -42,31 +42,42 @@ final class NoticesUITests: HitherUITestCase {
         waitForLabel("notice", contains: "Coco", timeout: 30)
         XCTAssertEqual(element("notice").value as? String, "opaque", "the Apple TV HD's banner is opaque")
         assertToastInTheCorner("notice")
-        // Opaque: the surface's one grey (Tokens.surface, 20% white) at the banner's middle left, nothing through it.
+        // Opaque: the surface's one colour (Tokens.surface, gray-700 #374151) at the banner's ends, nothing through it.
         let frame = element("notice").frame
         let shot = XCUIScreen.main.screenshot()
         for x in [frame.minX + frame.height / 2, frame.maxX - frame.height / 2] {
             let colour = colours(in: CGRect(x: x.rounded(), y: (frame.maxY - 6).rounded(), width: 1, height: 1), of: shot)?.rgb(0, 0)
             XCTAssertNotNil(colour)
             if let colour {
-                for channel in [colour.0, colour.1, colour.2] {
-                    XCTAssertEqual(channel, 51, accuracy: 3, "the opaque surface's grey at x = \(x): \(colour)")
+                for (channel, expected) in [(colour.0, 0x37), (colour.1, 0x41), (colour.2, 0x51)] {
+                    XCTAssertEqual(channel, expected, accuracy: 3, "the opaque surface's gray-700 at x = \(x): \(colour)")
                 }
             }
         }
         shoot("tvos-notice-opaque")
     }
 
-    /// The banner is a capsule: its ends are round, so the corner of its frame shows the page, not the banner.
+    /// The banner is a capsule: its ends are round, so the glass's bright rim runs along the top but not into the frame's
+    /// top-left corner. The rim is what shows its shape: the glass itself is within 4 of the page's glow (DECISIONS 396),
+    /// so a colour read inside it told a square from a capsule no better than a coin.
     private func assertCapsule(_ banner: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let frame = banner.frame
         let shot = XCUIScreen.main.screenshot()
-        let corner = colours(in: CGRect(x: frame.maxX.rounded() - 3, y: frame.minY.rounded() + 2, width: 1, height: 1), of: shot)?.rgb(0, 0)
-        let middle = colours(in: CGRect(x: frame.midX.rounded(), y: frame.minY.rounded() + 4, width: 1, height: 1), of: shot)?.rgb(0, 0)
-        XCTContext.runActivity(named: "the banner at \(frame): corner \(String(describing: corner)), top middle \(String(describing: middle))") { _ in }
-        if let corner {
-            XCTAssertLessThanOrEqual(max(corner.0, corner.1, corner.2), 16, "the frame's corner is the page's black: a round end", file: file, line: line)
+        // The brightest step from the page down the first points under the banner's top edge, [x] points along it.
+        func rim(_ x: CGFloat) -> Int? {
+            guard let page = colours(in: CGRect(x: frame.minX.rounded() - 24, y: frame.minY.rounded(), width: 1, height: 6), of: shot),
+                  let edge = colours(in: CGRect(x: x.rounded(), y: frame.minY.rounded(), width: 1, height: 6), of: shot) else { return nil }
+            return (0..<6).map { y -> Int in
+                let a = edge.rgb(0, y), b = page.rgb(0, y)
+                return max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2))
+            }.max()
         }
+        guard let along = rim(frame.minX + frame.height), let corner = rim(frame.minX + 4) else {
+            return XCTFail("the banner's top edge not read off the screen: \(frame)", file: file, line: line)
+        }
+        XCTContext.runActivity(named: "the banner at \(frame): its rim \(along) along the top, \(corner) in the corner") { _ in }
+        XCTAssertGreaterThanOrEqual(along, 20, "the glass's rim along the banner's top", file: file, line: line)
+        XCTAssertLessThan(corner * 3, along, "no rim in the frame's corner: a round end", file: file, line: line)
     }
 
     func testComingBackReadsTheStatusesAgain() {

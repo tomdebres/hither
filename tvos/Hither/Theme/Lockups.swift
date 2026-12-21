@@ -12,11 +12,12 @@ struct LockupImage<Overlay: View>: View {
     let url: String?
     let width: CGFloat
     let height: CGFloat
+    var overlayAlignment: Alignment = .topTrailing
     @ViewBuilder var overlay: Overlay
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.imageRadius, style: .continuous)
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: overlayAlignment) {
             ProxyImage(url: url)
             overlay
         }
@@ -29,14 +30,23 @@ struct LockupImage<Overlay: View>: View {
     }
 }
 
+extension View {
+    /// A picture lockup's button: the system's, borderless, in the picture's own corners. Left to itself tvOS rounds the
+    /// button more than [Metrics.imageRadius], so every picture was rounded twice and its edge broke off at each corner
+    /// (Tom, 2026-12-20). The system draws the picture's fine edge; Hither draws none.
+    func lockupButton() -> some View {
+        buttonStyle(.borderless).buttonBorderShape(.roundedRectangle(radius: Metrics.imageRadius))
+    }
+}
+
 extension LockupImage where Overlay == EmptyView {
     init(url: String?, width: CGFloat, height: CGFloat) {
         self.init(url: url, width: width, height: height) { EmptyView() }
     }
 }
 
-/// A lockup's caption, under its picture: the title in Caption, a line under it in Caption 2; secondary at rest and
-/// primary with focus, and a step further down while the picture is lifted, so the two never touch. Only the step
+/// A lockup's caption, under its picture: the title and a line under it in Caption, grey at rest and
+/// the title white with focus, and a step further down while the picture is lifted, so the two never touch. Only the step
 /// animates; the words change colour at once (the review's F32: animating both cross-faded the recoloured words as they
 /// slid, and for 200 ms the caption showed twice, 12 points apart).
 struct LockupCaption<Subtitle: View>: View {
@@ -47,21 +57,23 @@ struct LockupCaption<Subtitle: View>: View {
     var titleId = "card title"
     @ViewBuilder var subtitle: Subtitle
     @Environment(\.isFocused) private var focused
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         VStack(alignment: centred ? .center : .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(focused ? .primary : .secondary)
+                .foregroundStyle(focused ? .white : Tokens.note)
                 // The colour changes at once, whatever animates round it.
                 .transaction { $0.animation = nil }
-                .lineLimit(titleLines)
+                .lineLimit(room.lines(titleLines))
                 .multilineTextAlignment(centred ? .center : .leading)
                 .accessibilityIdentifier(titleId)
             subtitle
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(Tokens.note)
                 .lineLimit(1)
+                .minimumScaleFactor(room.larger ? 0.8 : 1)
         }
         .frame(width: width, alignment: centred ? .center : .leading)
         .padding(.top, 16)
@@ -76,14 +88,7 @@ extension LockupCaption where Subtitle == EmptyView {
     }
 }
 
-/// What a poster lockup says under its title: the year, and the kind of title where its row mixes films and series
-/// (Seerr's MOVIE and SERIES chips, as words: DECISIONS 191).
-func lockupSubtitle(_ card: TitleCard, mixed: Bool) -> String? {
-    let kind = mixed ? (card.type == .movie ? Words.movie : Words.seriesOne) : nil
-    return Formats.join([card.year, kind])
-}
-
-/// Whether [cards] mix films and series: their lockups then say which each is.
+/// Whether [cards] mix films and series: their lockups then say which each is, with Seerr's chip.
 func mixesKinds(_ cards: some Sequence<TitleCard>) -> Bool {
     var seen = Set<String>()
     for card in cards { seen.insert(card.type.name) }
@@ -94,7 +99,7 @@ func mixesKinds(_ cards: some Sequence<TitleCard>) -> Bool {
 /// under it. Select opens the title; VoiceOver reads the title, then its overview as the hint (what Seerr's card showed
 /// once focus rested, DECISIONS 191).
 ///
-/// A list's lockup (My Requests, Issues, the queue: the review's X3, DECISIONS 260) has a status caption under the title
+/// Issues' lockup (the review's X3, DECISIONS 260; a request has Seerr's card since 397, `RequestLockup`) has a status caption under the title
 /// in place of the year ([status]: the status's glyph and word, and when), and no glyph on the poster, which would say
 /// the title's library status beside the request's. Until a list has the title's name, the title is a placeholder bar.
 struct TitleCardView: View {
@@ -114,24 +119,27 @@ struct TitleCardView: View {
         Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 0) {
                 LockupImage(url: card.poster, width: Metrics.posterWidth, height: Metrics.posterHeight) {
-                    if status == nil, let badge = card.badge {
-                        StatusGlyph(badge: badge).padding(12)
+                    HStack(alignment: .top, spacing: 0) {
+                        if mixed { KindChip(type: card.type) }
+                        Spacer(minLength: 0)
+                        if status == nil, let badge = card.badge { StatusGlyph(badge: badge) }
                     }
+                    .padding(12)
                 }
                 LockupCaption(title: named ? card.title : Words.loadingTitle, width: Metrics.posterWidth, titleId: named ? "card title" : "") {
                     if let status {
                         LockupStatusLines(status: status)
-                    } else if let subtitle = subtitle ?? lockupSubtitle(card, mixed: mixed) {
+                    } else if let subtitle = subtitle ?? card.year {
                         Text(subtitle).accessibilityIdentifier("card subtitle")
                     }
                 }
                 .redacted(reason: named ? [] : .placeholder)
             }
         }
-        .buttonStyle(.borderless)
+        .lockupButton()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.title)
-        .accessibilityValue(Formats.join([status?.words, status?.line, details]) ?? "")
+        .accessibilityValue(Formats.join([mixed ? (card.type == .movie ? Words.movie : Words.seriesOne) : nil, status?.words, status?.line, details]) ?? "")
         .accessibilityHint(card.overview ?? "")
         .accessibilityIdentifier(id ?? "card \(card.key)")
     }
@@ -182,7 +190,7 @@ private struct Portrait: View {
             if photo == nil {
                 Text(initials)
                     .font(.title2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tokens.note)
             } else {
                 ProxyImage(url: photo)
             }
@@ -225,8 +233,8 @@ struct ShelfTitle: View {
 
     var body: some View {
         Text(title)
-            .font(.headline)
-            .foregroundStyle(.primary)
+            .font(.headline.bold())
+            .foregroundStyle(Tokens.quiet)
             .lineLimit(1)
             .padding(.top, Metrics.aboveShelf)
             .padding(.bottom, Metrics.belowShelfTitle)
@@ -240,9 +248,11 @@ struct ShelfTitle: View {
 /// Lazy where a row can run long (Discover's, a grid's, the related titles); a short one (seasons, Cast & Crew) is built
 /// whole, so every lockup is there for VoiceOver and the tests from the start.
 struct Shelf<Content: View>: View {
-    var height: CGFloat = Metrics.posterHeight + Metrics.captionHeight
+    /// Its lockups' height; a poster lockup's where none is given.
+    var height: CGFloat?
     var lazy = true
     @ViewBuilder var content: Content
+    @Environment(\.textRoom) private var room
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -257,6 +267,6 @@ struct Shelf<Content: View>: View {
         }
         .scrollClipDisabled()
         .scrollIndicators(.hidden)
-        .frame(height: height)
+        .frame(height: height ?? room.lockupHeight)
     }
 }

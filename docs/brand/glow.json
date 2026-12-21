@@ -1,0 +1,7 @@
+{
+  "ground": "#131928",
+  "lights": [
+    { "name": "indigo", "colour": "#4F46E5", "strength": 0.42, "x": 0.28, "y": -0.15, "reach": 0.547 },
+    { "name": "purple", "colour": "#9333EA", "strength": 0.30, "x": 0.80, "y": -0.20, "reach": 0.495 }
+  ]
+}

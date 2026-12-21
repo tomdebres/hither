@@ -114,7 +114,7 @@ fun EntryColumn(
 
 /**
  * What went wrong, in words, under what it is about (tvOS's `EntryProblem`; the review's F8: errors drawn as form rows
- * looked like controls): red ([Tokens.ErrorText], 4.6:1), nothing behind them, at the start of the column.
+ * looked like controls): red ([Tokens.ErrorText], 5.4:1), nothing behind them, at the start of the column.
  */
 @Composable
 fun EntryProblem(text: String, tag: String, modifier: Modifier = Modifier) {

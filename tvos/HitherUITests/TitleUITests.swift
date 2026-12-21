@@ -102,7 +102,7 @@ final class TitleUITests: HitherUITestCase {
     }
 
     /// A film's page as the Apple TV app's product page (Tom's native look, DECISIONS 193): the backdrop across the
-    /// screen's width, the title, one line of what it is, its status as a glyph with its word, the actions, then the
+    /// screen's width, the title, one line of what it is, its status as Seerr's pill, the actions, then the
     /// overview under them; below, Cast & Crew, the collection, Recommendations and Similar, the keywords as one shelf,
     /// then Information at the foot, read at rest: focus never stops on it, and the last shelf brings it up whole.
     func testFilmProductPage() {
@@ -112,10 +112,9 @@ final class TitleUITests: HitherUITestCase {
         waitForLabel("title attributes", contains: "2026 · 1 hr 34 min · Horror, Science Fiction, Adventure")
         let status = element("status Available")
         XCTAssertTrue(status.waitForExistence(timeout: 10), "the film's status")
-        let glyph = status.descendants(matching: .image).matching(identifier: "badge Available").firstMatch
-        XCTAssertTrue(glyph.exists, "the status as a glyph")
-        XCTAssertEqual(glyph.label, "Available", "the glyph carries its word for VoiceOver")
-        XCTAssertTrue(status.staticTexts["Available"].exists, "and the word beside it")
+        // Seerr's pill (DECISIONS 396): the word on the status's colour, read as the word.
+        XCTAssertEqual(status.label, "Available", "the pill read as its word")
+        XCTAssertTrue(status.staticTexts["Available"].exists, "the word on the pill")
         for id in ["overview", "cast", "collection", "facts", "ratings", "keywords"] {
             XCTAssertTrue(element(id).waitForExistence(timeout: 10), id)
         }
@@ -294,7 +293,7 @@ final class TitleUITests: HitherUITestCase {
         XCTAssertEqual(shelfSeasons(), ["series season 6", "series season 5", "series season 4", "series season 3", "series season 2"],
                        "the seasons to ask for, newest first, left to right, no specials, not season 1")
         XCTAssertFalse(element("series season 1").exists, "season 1, in the library, is not on the shelf")
-        // Season 1 in Information, with Seerr's status as a glyph and its word, at rest.
+        // Season 1 in Information, with Seerr's status pill, at rest.
         let inLibrary = element("fact Season 1")
         XCTAssertTrue(inLibrary.waitForExistence(timeout: 10), "season 1 among Information's facts")
         XCTAssertTrue(element("facts").descendants(matching: .any).matching(identifier: "fact Season 1").firstMatch.exists, "inside Information")

@@ -110,6 +110,7 @@ final class RequestUITests: HitherUITestCase {
         press(.select)
         XCTAssertTrue(element("request modal").waitForExistence(timeout: 10), "the request sheet")
         assertSheetTitle("Request Series")
+        assertSheetRoom(focused: "season 1")
         waitForLabel("request subject", contains: "Modern Family")
         XCTAssertFalse(element("cancel").exists, "no Cancel: Menu closes the sheet")
         waitForFocus("season 1", "the first open season")
@@ -132,6 +133,7 @@ final class RequestUITests: HitherUITestCase {
         XCTAssertEqual(element("season 3").value as? String, "off")
         waitForLabel("primary", contains: "Request 2 Seasons")
         shoot("request-seasons")
+        assertIndigoButton("primary")
         // Down past the last season to the primary, the form's last row.
         pressUntilFocus(.down, "primary", times: 8)
         Thread.sleep(forTimeInterval: 1) // the form's scroll settled

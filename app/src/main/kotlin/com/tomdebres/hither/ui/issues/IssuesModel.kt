@@ -136,6 +136,11 @@ class IssuesModel(
         if (!failed && wantsNextPage(rows.size, index, pages, totalPages, loading, FILLS_SCREEN, LOOKAHEAD)) nextPage()
     }
 
+    /** The page has gone to its top (Back, or Up to the bar): Right from the side row goes to the first lockup. */
+    fun toTop() {
+        focusedIndex = 0
+    }
+
     /** The list again from its top: the grid's entry with it, so a fresh arrival's Right lands on the first (A8, DECISIONS 350). */
     private fun load() {
         val generation = ++generation

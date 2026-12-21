@@ -61,7 +61,28 @@ final class SignInUITests: HitherUITestCase {
         signIn(server: "http://localhost:1")
         let error = element("sign-in error")
         XCTAssertTrue(error.waitForExistence(timeout: 40), "an error under the form")
-        XCTAssertEqual(error.label, "No Seerr server answered at that address.")
+        XCTAssertEqual(error.label, "Nothing answered at that address. Check it, and that the server is on.")
+        shoot("signin-unreachable")
+    }
+
+    /// An address typed the way people write it (DECISIONS 400): no scheme, and Hither finds the server (https asked first,
+    /// http answering), says where under the field, that it is not encrypted, and signs in there.
+    func testABareAddressIsFoundAndSaysWhere() throws {
+        let bare = Fake.address.replacingOccurrences(of: "http://", with: "")
+        XCTAssertFalse(bare.contains("://"), bare)
+        launchSignedOut()
+        waitForFocus("server")
+        press(.select)
+        typeAndReturn(bare, "next")
+        XCTAssertTrue(waitForLabel("found", "Found at \(bare) · Not encrypted", timeout: 20), "where the password will go, under the field")
+        typeAndReturn(Fake.email, "next")
+        typeAndReturn(Fake.password, "done")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closing after Done")
+        Thread.sleep(forTimeInterval: 1)
+        shoot("signin-found")
+        waitForFocus("sign in", "Done on the password lands on Sign In")
+        press(.select)
+        waitForDiscover()
     }
 
     func testEmptyFormNamesEachField() {

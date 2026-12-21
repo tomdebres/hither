@@ -27,6 +27,8 @@ ktor = "3.6.1"
 # The XCFramework's Swift API for tvOS (M7): suspend functions as async, flows as async sequences.
 skie = "0.10.16"
 coil = "3.6.3"
+# The QR code on Report a Problem (407): its encoder; the tests read the screen back with its reader.
+zxing = "3.5.4"
 
 # Performance: the baseline profile (shield-launcher's versions)
 profileinstaller = "1.4.1"
@@ -61,6 +63,7 @@ ktor-client-darwin = { group = "io.ktor", name = "ktor-client-darwin", version.r
 coil = { group = "io.coil-kt.coil3", name = "coil", version.ref = "coil" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
 

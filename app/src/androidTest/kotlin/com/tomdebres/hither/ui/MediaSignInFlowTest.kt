@@ -113,13 +113,17 @@ class MediaSignInFlowTest {
 
     private fun focused(tag: String) = rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 
-    /** The server typed and its keyboard's Next: the server is read, and focus goes on as before M8. */
+    /**
+     * The server typed and its keyboard's Next: the server is read, and focus goes on as before M8. A public name typed with
+     * no scheme is found over https (DECISIONS 400), so the account keeps `https://`.
+     */
     private fun typeServer() {
         focused("server")
         press(Key.DirectionCenter)
         rule.onNodeWithTag("server input").performTextInput("seerr.test:5055")
         press(Key.Enter)
         rule.waitUntil(5_000) { (vm.screen as? Screen.SignIn)?.offer != null }
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("found").assertTextEquals("Found at seerr.test:5055") }.isSuccess }
     }
 
     @Test
@@ -133,7 +137,7 @@ class MediaSignInFlowTest {
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("code").assertContentDescriptionEquals("Code X 7 K 6") }.isSuccess }
         rule.waitUntil(10_000) { vm.screen is Screen.Home }
-        assertEquals(Account("http://seerr.test:5055", "", "", AccountMethod.PLEX), store.account)
+        assertEquals(Account("https://seerr.test:5055", "", "", AccountMethod.PLEX), store.account)
         assertEquals(true, seen.contains("POST /auth/plex"))
     }
 
@@ -173,7 +177,7 @@ class MediaSignInFlowTest {
         focused("media sign in")
         press(Key.DirectionCenter)
         rule.waitUntil(10_000) { vm.screen is Screen.Home }
-        assertEquals(Account("http://seerr.test:5055", "robin", "robin-password", AccountMethod.MEDIA_SERVER), store.account)
+        assertEquals(Account("https://seerr.test:5055", "robin", "robin-password", AccountMethod.MEDIA_SERVER), store.account)
     }
 
     @Test
@@ -191,7 +195,7 @@ class MediaSignInFlowTest {
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("code").assertContentDescriptionEquals("Code 5 2 5 5 6 2") }.isSuccess }
         rule.waitUntil(10_000) { vm.screen is Screen.Home }
-        assertEquals(Account("http://seerr.test:5055", "", "", AccountMethod.QUICK_CONNECT), store.account)
+        assertEquals(Account("https://seerr.test:5055", "", "", AccountMethod.QUICK_CONNECT), store.account)
     }
 
     /** Jellyfin's form and a code are pages pushed over the form, titled with the server's name, as tvOS's (A7). */

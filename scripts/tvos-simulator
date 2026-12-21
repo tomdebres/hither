@@ -11,19 +11,24 @@
 #   HITHER_TVOS_SLIM=0          boots it stock instead (simslim off), to tell a slim failure from a real one; the next
 #                               run without it slims it again
 #   HITHER_TVOS_TEST_FAULT=drifts  turns iCloud's daemons back on just before the verify: real drift, so it goes red
+#   HITHER_TVOS_RUNTIME=27.2    the runtime a missing simulator is created on (an existing one keeps its own): the look on
+#                               the newest tvOS, with HITHER_TVOS_SIMULATOR=hither-tvos27
 # heerr-m8 is left as it is, slim or stock: it holds M8's Plex setup for live proofs, not the test suite.
 #   scripts/tvos-simulator
 set -eu
+# simctl from the pinned Xcode (DECISIONS 394), whoever calls this: newer than the runtime, never older.
+. "$(dirname "$0")/xcode.sh"
 name=${HITHER_TVOS_SIMULATOR:-heerr-m7}
 type=com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K
-runtime=com.apple.CoreSimulator.SimRuntime.tvOS-26-5
+version_wanted=${HITHER_TVOS_RUNTIME:-26.5}
+runtime=com.apple.CoreSimulator.SimRuntime.tvOS-${version_wanted/./-}
 profile=$(cd "$(dirname "$0")" && pwd)/simslim-tvos.json
 simslim=${HITHER_SIMSLIM:-$(command -v simslim || echo "$HOME/go/bin/simslim")}
 say() { echo "tvos-simulator: $*" >&2; }
 
 udid=$(xcrun simctl list devices | sed -nE "s/^[[:space:]]+$name \(([0-9A-F-]+)\).*/\1/p" | head -1)
 if [ -z "$udid" ]; then
-  xcrun simctl list runtimes | grep -q "$runtime" || { say "the tvOS 26.5 runtime is not installed (xcodebuild -downloadPlatform tvOS)"; exit 1; }
+  xcrun simctl list runtimes | grep -q "$runtime" || { say "the tvOS $version_wanted runtime is not installed (xcodebuild -downloadPlatform tvOS)"; exit 1; }
   udid=$(xcrun simctl create "$name" "$type" "$runtime")
   say "created $name ($udid)"
 fi

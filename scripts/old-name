@@ -28,7 +28,7 @@ FILES = {
     "DECISIONS.md": "the decisions, numbered history",
     "HANDOVER.md": "the handover: its history keeps the old name; an agent doc, never public",
     "REVIEW.md": "the reviewer's rules, which name this check and the kept ids; an agent doc, never public",
-    "CLAUDE.md": "agent instructions, never public",
+    "AGENTS.md": "agent instructions, never public",
     "scripts/old-name": "this check",
     # Claude's GitHub action runs a workflow only while it matches main's, so its prompt keeps the repository's name
     # (`heerr`) until M9 renames the repository.

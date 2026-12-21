@@ -7,11 +7,11 @@
 name: Hither
 options:
   bundleIdPrefix: com.tomdebres
-  # tvOS 18 (DECISIONS 182, raising 165's 17): the system tab bar's Tab API and its search tab role are tvOS 18, so 17
-  # would need a second, older tab bar. Every Apple TV that runs tvOS 17 runs 18 (and 26): the HD of 2015 is the
-  # floor either way. Liquid Glass (tvOS 26) stays behind #available.
+  # tvOS 26 (DECISIONS 394, raising 182's 18): every Apple TV that ran 18 runs 26, the HD of 2015 included, so nothing
+  # is behind #available. Not the pin's 27 (scripts/xcode.sh): tvOS 27 drops the HD, which the tester has (157).
   deploymentTarget:
-    tvOS: "18.0"
+    # xcode-pin: allow below-minimum: tvOS 27 drops the Apple TV HD, the tester's (DECISIONS 157, 394)
+    tvOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
 
@@ -20,7 +20,7 @@ settings:
     SWIFT_VERSION: "5.0"
     # Kotlin's objects are not Sendable; the app's models live on the main actor (DECISIONS 166).
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.7.1"
+    MARKETING_VERSION: "0.8.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # The simulator runs an ad-hoc build. The device is signed for distribution only (DECISIONS 216): the team has no
@@ -66,12 +66,13 @@ targets:
         CFBundleDisplayName: Hither
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        UILaunchScreen: {}
+        # The page's ground (Tokens.background), so opening does not flash black.
+        UILaunchScreen:
+          UIColorName: Ground
         # The apps the title page hands a link to (DECISIONS 174): tvOS answers canOpenURL for these schemes only, so
         # "Watch Trailer" and "Play on Plex" show where the app is there, as Android asks the package manager.
         LSApplicationQueriesSchemes: [youtube, plex]
         UIUserInterfaceStyle: Dark
-        UIRequiresFullScreen: true
         # The Top Shelf's links (DECISIONS 199): hither://title/<movie|tv>/<id>, core's TitleLink, as Android's.
         CFBundleURLTypes:
           - CFBundleURLName: com.tomdebres.hither.title

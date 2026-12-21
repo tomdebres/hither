@@ -66,35 +66,48 @@ private struct SignInFormView: View {
             methodsLead: local ? Words.signInOr : nil,
             showsMethods: way != nil
         ) {
-            EntryField(
-                Words.fieldServer, text: form.server, focused: focus == .server, error: form.problems.contains(.server) ? Words.errorServer : nil,
-                errorId: "server error"
-            ) {
-                TextField(Words.fieldServer, text: $model.form.server)
-                    .textContentType(.URL)
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.next)
-                    .focused($focus, equals: .server)
-                    .onSubmit {
-                        model.serverDone()
-                        if local {
-                            // The offer may yet take the password form away: then focus goes on to the way in.
-                            if form.offer == nil { advanceOnOffer = true }
-                            focus = .email
-                        } else if way != nil {
-                            handOn(to: .method)
+            // What the server field says about itself, close under it, its words under the field's own.
+            VStack(spacing: 12) {
+                EntryField(
+                    Words.fieldServer, text: form.server, focused: focus == .server, error: form.problems.contains(.server) ? Words.errorServer : nil,
+                    errorId: "server error"
+                ) {
+                    TextField(Words.fieldServer, text: $model.form.server)
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.next)
+                        .focused($focus, equals: .server)
+                        .onSubmit {
+                            model.serverDone()
+                            if local {
+                                // The offer may yet take the password form away: then focus goes on to the way in.
+                                if form.offer == nil { advanceOnOffer = true }
+                                focus = .email
+                            } else if way != nil {
+                                handOn(to: .method)
+                            }
                         }
-                    }
-                    .accessibilityIdentifier("server")
-            }
-            if form.checking {
-                Text(Words.signInChecking)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("checking")
+                        .accessibilityIdentifier("server")
+                }
+                if form.checking {
+                    Text(Words.signInChecking)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Metrics.entryFieldInset)
+                        .accessibilityIdentifier("checking")
+                } else if let found = form.offer {
+                    // Where the password will go, and whether it goes in the clear, before it is typed (DECISIONS 400).
+                    let address = ServerAddress.shared.shown(baseUrl: found.baseUrl)
+                    Text(ServerAddress.shared.isUnencrypted(baseUrl: found.baseUrl) ? Words.signInFoundHttp(address) : Words.signInFound(address))
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Metrics.entryFieldInset)
+                        .accessibilityIdentifier("found")
+                }
             }
             if local {
                 EntryField(

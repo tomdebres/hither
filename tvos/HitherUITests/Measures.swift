@@ -66,12 +66,16 @@ extension HitherUITestCase {
     func assertNoGhostWords(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let shot = XCUIScreen.main.screenshot()
         guard let field = capsule(around: element(id).frame, in: shot),
-              let ground = colours(in: CGRect(x: (field.maxX - 40).rounded(), y: field.midY.rounded(), width: 1, height: 1), of: shot)?.rgb(0, 0),
+              // The capsule above the words, point by point along it: a wash over the page's glow, it is not one colour.
+              let ground = colours(in: CGRect(x: (field.minX + 24).rounded(), y: (field.minY + 10).rounded(), width: (field.width - 60).rounded(), height: 1), of: shot),
               let band = colours(in: CGRect(x: (field.minX + 24).rounded(), y: (field.midY - 16).rounded(), width: (field.width - 60).rounded(), height: 32), of: shot)
         else { return XCTFail("\(id) not read off the screen", file: file, line: line) }
-        let lift = { (c: (Int, Int, Int)) in max(c.0, c.1, c.2) - max(ground.0, ground.1, ground.2) }
+        let lift = { (x: Int, y: Int) -> Int in
+            let c = band.rgb(x, y), under = ground.rgb(x, 0)
+            return max(c.0, c.1, c.2) - max(under.0, under.1, under.2)
+        }
         var bright = Set<Int>()
-        for y in 0..<band.height { for x in 0..<band.width where lift(band.rgb(x, y)) > 70 { bright.insert(y * band.width + x) } }
+        for y in 0..<band.height { for x in 0..<band.width where lift(x, y) > 70 { bright.insert(y * band.width + x) } }
         let nearBright = { (x: Int, y: Int) in
             for dy in -2...2 { for dx in -2...2 where bright.contains((y + dy) * band.width + x + dx) { return true } }
             return false
@@ -79,44 +83,45 @@ extension HitherUITestCase {
         var dim = 0
         for y in 0..<band.height {
             for x in 0..<band.width {
-                let l = lift(band.rgb(x, y))
+                let l = lift(x, y)
                 if l >= 3, l <= 70, !nearBright(x, y) { dim += 1 }
             }
         }
-        XCTAssertLessThanOrEqual(dim, 20, "\(id): \(dim) dim points on its capsule \(ground), a second copy of its words", file: file, line: line)
+        XCTAssertLessThanOrEqual(dim, 20, "\(id): \(dim) dim points on its capsule, a second copy of its words", file: file, line: line)
     }
 
     /// A step of colour along [capsule]'s row 10 points under its top, between its rounded ends (above a field's words):
-    /// nil when it is one colour there, to 8 in red, green or blue.
+    /// nil when no two points 6 apart differ by more than 8 in red, green or blue. Across the field its colour may drift,
+    /// as a field at rest is a wash over the page's glow.
     func ring(in capsule: CGRect, of shot: XCUIScreenshot) -> String? {
         let row = CGRect(x: (capsule.minX + 36).rounded(), y: (capsule.minY + 10).rounded(), width: (capsule.width - 72).rounded(), height: 1)
         guard let colours = colours(in: row, of: shot) else { return "not read" }
-        let first = colours.rgb(0, 0)
-        for x in 0..<colours.width {
-            let c = colours.rgb(x, 0)
-            if max(abs(c.0 - first.0), abs(c.1 - first.1), abs(c.2 - first.2)) > 8 {
-                return "\(first) at its left, \(c) \(x + 36) points in"
+        for x in 6..<max(6, colours.width) {
+            let c = colours.rgb(x, 0), before = colours.rgb(x - 6, 0)
+            if max(abs(c.0 - before.0), abs(c.1 - before.1), abs(c.2 - before.2)) > 8 {
+                return "\(before), then \(c) \(x + 36) points in"
             }
         }
         return nil
     }
 
     /// What a field's capsule covers on [shot]: along the screen's row through [frame]'s middle, from the first to the last
-    /// point lighter than the black ground within 60 points of it; down the column 40 points in from that row's right
+    /// point lighter than the page's ground (the row's first point, 60 points outside the field) within 60 points of it; down the column 40 points in from that row's right
     /// end, the lit run through the middle.
     func capsule(around frame: CGRect, in shot: XCUIScreenshot) -> CGRect? {
         let across = CGRect(x: (frame.minX - 60).rounded(), y: frame.midY.rounded(), width: (frame.width + 120).rounded(), height: 1)
         guard let row = colours(in: across, of: shot) else { return nil }
-        let lit = (0..<row.width).filter { Self.lit(row.rgb($0, 0)) }
+        let ground = row.rgb(0, 0)
+        let lit = (0..<row.width).filter { Self.lit(row.rgb($0, 0), on: ground) }
         guard let first = lit.first, let last = lit.last else { return nil }
         let left = across.minX + CGFloat(first), right = across.minX + CGFloat(last + 1)
         let down = CGRect(x: (right - 40).rounded(), y: (frame.minY - 40).rounded(), width: 1, height: (frame.height + 80).rounded())
         guard let column = colours(in: down, of: shot) else { return nil }
         let middle = Int((frame.midY - down.minY).rounded())
-        guard middle >= 0, middle < column.height, Self.lit(column.rgb(0, middle)) else { return nil }
+        guard middle >= 0, middle < column.height, Self.lit(column.rgb(0, middle), on: ground) else { return nil }
         var top = middle, bottom = middle
-        while top > 0, Self.lit(column.rgb(0, top - 1)) { top -= 1 }
-        while bottom < column.height - 1, Self.lit(column.rgb(0, bottom + 1)) { bottom += 1 }
+        while top > 0, Self.lit(column.rgb(0, top - 1), on: ground) { top -= 1 }
+        while bottom < column.height - 1, Self.lit(column.rgb(0, bottom + 1), on: ground) { bottom += 1 }
         return CGRect(x: left, y: down.minY + CGFloat(top), width: right - left, height: CGFloat(bottom - top + 1))
     }
 
@@ -133,7 +138,34 @@ extension HitherUITestCase {
         XCTAssertGreaterThanOrEqual(top - foot, room, "\(id): its buttons \(top - foot) points under its words (\(words), \(actions))", file: file, line: line)
     }
 
-    private static func lit(_ colour: (Int, Int, Int)) -> Bool { max(colour.0, colour.1, colour.2) > 12 }
+    /// The focused row [id] is whole on the screen: its light platter rounds off at both ends. The list's own clip cut them
+    /// flat (Tom, 2026-12-20: "the side edges of the highlighted row chip are clipped"), where the platter is as wide 4
+    /// points under its top as through its middle.
+    func assertFocusedRowWhole(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        waitForFocus(id, "\(id) focused", file: file, line: line)
+        Thread.sleep(forTimeInterval: 1)
+        let cell = app.cells.containing(.any, identifier: id).firstMatch
+        let frame = cell.exists ? cell.frame : element(id).frame
+        let room = frame.insetBy(dx: -60, dy: -24).intersection(app.frame).integral
+        guard let shot = colours(in: room) else { return XCTFail("\(id) not read off the screen", file: file, line: line) }
+        let light = { (x: Int, y: Int) -> Bool in let c = shot.rgb(x, y); return min(c.0, c.1, c.2) > 190 }
+        // Every row of points that is mostly platter, with where it starts and ends.
+        var spans: [(y: Int, first: Int, last: Int)] = []
+        for y in 0..<shot.height {
+            let lit = (0..<shot.width).filter { light($0, y) }
+            if let first = lit.first, let last = lit.last, lit.count > shot.width / 2 { spans.append((y, first, last)) }
+        }
+        guard spans.count > 40 else { return XCTFail("\(id): no light platter found in \(room)", file: file, line: line) }
+        let top = spans[min(4, spans.count - 1)], middle = spans[spans.count / 2]
+        XCTAssertGreaterThanOrEqual(top.first - middle.first, 5, "\(id): its left end cut flat: \(top) near its top, \(middle) at its middle", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(middle.last - top.last, 5, "\(id): its right end cut flat: \(top) near its top, \(middle) at its middle", file: file, line: line)
+    }
+
+    /// Lighter than the page's [ground] by more than its glow or a focused field's soft edge is: a field at rest is
+    /// 10% white, about 20 over the page.
+    private static func lit(_ colour: (Int, Int, Int), on ground: (Int, Int, Int)) -> Bool {
+        max(colour.0 - ground.0, colour.1 - ground.1, colour.2 - ground.2) > 10
+    }
 
     /// WCAG's contrast ratio of two colours (1-21).
     static func contrast(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Double {

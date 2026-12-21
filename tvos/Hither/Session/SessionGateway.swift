@@ -35,11 +35,22 @@ enum Restored {
 
 /// What a server offers for signing in (M8), read before any sign-in: its address as called, its title, the ways in
 /// (core's `SignInMethods`: only those are offered) and, for Quick Connect, where its Jellyfin is for people (or nil).
+/// [asked] is the address typed for it (core's `ServerAddress.normalise`), which the one found may differ from
+/// (DECISIONS 400).
 struct ServerOffer {
     let baseUrl: String
     let title: String
     let methods: SignInMethods
     let approveAt: String?
+    var asked: String
+
+    init(baseUrl: String, title: String, methods: SignInMethods, approveAt: String?, asked: String? = nil) {
+        self.baseUrl = baseUrl
+        self.title = title
+        self.methods = methods
+        self.approveAt = approveAt
+        self.asked = asked ?? baseUrl
+    }
 }
 
 /// A code on screen (M8), and what the gateway waits on with it: [code] is all a screen sees; Quick Connect's secret and
@@ -271,6 +282,23 @@ final class SessionGateway {
         )
     }
 
+    /// Finds the server a typed address means (core's `ServerFinder`, DECISIONS 400). Its candidates are asked with no
+    /// failure log of their own: those that are not there are expected; the finder records the one failure it tells.
+    /// The finder makes its clients off the main thread, so what they need is read here, once.
+    private func finder() -> ServerFinder {
+        let tmdb = tmdbImages()
+        return ServerFinder(client: { baseUrl in
+            DarwinKt.darwinSeerrClient(
+                baseUrl: baseUrl, cookies: SessionCookies(baseUrl: baseUrl, vault: MemoryVault()), failures: nil, tmdbImages: tmdb
+            )
+        }, failures: Diagnostics.log)
+    }
+
+    /// The base URL of the server [typed] means, for a sign-in sent before its offer was read.
+    func find(_ typed: String) async throws -> String {
+        try await failing { try await finder().find(typed: typed).baseUrl }
+    }
+
     /// Runs [body], turning every failure but cancellation into a [SignInFailed].
     private func failing<T>(_ body: () async throws -> T) async throws -> T {
         do {
@@ -283,17 +311,23 @@ final class SessionGateway {
         }
     }
 
-    /// What [baseUrl]'s server offers: `settings/public`, and `status` for a Jellyfin server's Quick Connect.
-    func offer(_ baseUrl: String) async throws -> ServerOffer {
-        let seerr = probe(baseUrl)
-        defer { seerr.close() }
-        return try await failing {
-            let settings = try await seerr.publicSettings()
+    /// Finds the server [typed] means (core's `ServerFinder`) and reads what it offers: `settings/public`, and `status`
+    /// for a Jellyfin server's Quick Connect.
+    func offer(_ typed: String) async throws -> ServerOffer {
+        try await failing {
+            let found = try await finder().find(typed: typed)
+            let baseUrl = found.baseUrl, settings = found.settings
             // Read only where it matters (Quick Connect); a server that will not say gets username and password.
-            let version = wantsSeerrVersion(settings: settings) ? await versionOf(seerr) : nil
+            var version: String?
+            if wantsSeerrVersion(settings: settings) {
+                let seerr = probe(baseUrl)
+                defer { seerr.close() }
+                version = await versionOf(seerr)
+            }
             return ServerOffer(
                 baseUrl: baseUrl, title: settings.applicationTitle,
-                methods: signInMethods(settings: settings, seerrVersion: version), approveAt: quickConnectPlace(settings: settings)
+                methods: signInMethods(settings: settings, seerrVersion: version), approveAt: quickConnectPlace(settings: settings),
+                asked: ServerAddress.shared.normalise(typed: typed) ?? baseUrl
             )
         }
     }

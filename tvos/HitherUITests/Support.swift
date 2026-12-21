@@ -188,9 +188,29 @@ class HitherUITestCase: XCTestCase {
         }
     }
 
+    /// tvOS's "Previously-Used Emails" page, while it is up (`passRememberedEmails`).
+    var rememberedEmails: XCUIElement { app.staticTexts["Previously-Used Emails"].firstMatch }
+
+    /// Once an email has been typed on an Apple TV, tvOS opens its own "Previously-Used Emails" page where an email
+    /// field's keyboard would come up (DECISIONS 395). "Enter New…" goes on to the keyboard, as a person with another
+    /// address would. Returns at once when the keyboard is up.
+    private func passRememberedEmails() {
+        let enterNew = app.cells.containing(.staticText, identifier: "Enter New…").firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, !app.keyboards.firstMatch.exists {
+            if rememberedEmails.exists {
+                for _ in 0..<6 where !enterNew.hasFocus { press(.down) }
+                XCTAssertTrue(enterNew.hasFocus, "focus on Enter New…, it is on \(focusedId)")
+                return press(.select)
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
     /// On tvOS's keyboard: types [text], then moves down to the keyboard's own [key] ("next" or "done") and selects
     /// it, as a person would. Next opens the following field's keyboard at once; Done closes it.
     func typeAndReturn(_ text: String, _ key: String) {
+        passRememberedEmails()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard")
         app.typeText(text)
         let button = app.buttons[key]
@@ -420,17 +440,31 @@ extension HitherUITestCase {
 
     /// A `FormSheet`'s title, the system's navigation title over its rows.
     func assertSheetTitle(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        let bar = app.navigationBars.matching(NSPredicate(format: "identifier == %@ OR label == %@", title, title)).firstMatch
-        let words = app.navigationBars.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
-        XCTAssertTrue(bar.waitForExistence(timeout: 10) || words.exists,
-                      "the sheet's navigation title \"\(title)\": \(app.navigationBars.allElementsBoundByIndex.map { "\($0.identifier) \($0.label)" })", file: file, line: line)
+        let words = element("sheet title")
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "the sheet's title", file: file, line: line)
+        XCTAssertEqual(words.label, title, "the sheet's title", file: file, line: line)
     }
 
-    /// Where a `FormSheet` is drawn: from its navigation bar's top to its list's foot, as wide as its list.
+    /// Where a `FormSheet` is drawn: 44 points round its title and its list, the sides and the top it gives them.
     func sheetFrame() -> CGRect {
-        let bar = app.navigationBars.firstMatch.frame
+        let title = element("sheet title").frame
         let form = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch.frame : app.tables.firstMatch.frame
-        return CGRect(x: form.minX, y: bar.minY, width: form.width, height: form.maxY - bar.minY)
+        return CGRect(x: form.minX - 44, y: title.minY - 44, width: form.width + 88, height: form.maxY - title.minY + 44)
+    }
+
+    /// The list of a `FormSheet` lies under its title, whatever is scrolled up (the rows and the title were drawn through
+    /// each other, DECISIONS 396), and its focused row [id] keeps clear of the sheet's sides.
+    func assertSheetRoom(focused id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let title = element("sheet title").frame
+        let form = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch.frame : app.tables.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(form.minY, title.maxY, "the rows under the title: \(form) under \(title)", file: file, line: line)
+        waitForFocus(id, file: file, line: line)
+        // The row's own cell, which its light platter fills: the button inside it is as wide as its words.
+        let row = app.cells.containing(NSPredicate(format: "identifier == %@", id)).firstMatch.frame
+        XCTAssertGreaterThan(row.width, 400, "the focused row's cell: \(row)", file: file, line: line)
+        XCTAssertLessThanOrEqual(row.width, 800 - 2 * 24, "the focused row inside the sheet's sides: \(row)", file: file, line: line)
+        XCTAssertEqual(row.midX, title.midX, accuracy: 20, "the focused row in the sheet's middle: \(row)", file: file, line: line)
+        assertFocusedRowWhole(id, file: file, line: line)
     }
 
     /// Waits for the reading view [id] (`ReadingView`) to have focus: a debug build says so in its value.

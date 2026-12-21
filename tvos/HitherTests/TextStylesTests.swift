@@ -7,7 +7,7 @@ import XCTest
 
 /// Hither's words are in tvOS's text styles, not sizes of its own (Tom's native look, DECISIONS 195): part 4's
 /// `SFProTests` turned round. `HitherType` and its doubled Android sizes are gone; every font in the app is a system text
-/// style (`.title2`, `.headline`, `.body`, `.caption`…), which draws SF Pro at tvOS's own size for the style. Inter
+/// style (`.title2`, `.title3`, `.headline`, `.body`, `.caption`), which draws SF Pro at tvOS's own size for the style. Inter
 /// stays out of the app.
 @MainActor
 final class TextStylesTests: XCTestCase {
@@ -23,7 +23,9 @@ final class TextStylesTests: XCTestCase {
         XCTAssertGreaterThan(files.count, 20, "the app's sources at \(sources.path)")
         let sized = try NSRegularExpression(pattern: #"\.system\(size:|systemFont\(ofSize:|Font\.custom|\.custom\("|UIFont\(name:|HitherType|TextStyle\(size:"#)
         let fontCall = try NSRegularExpression(pattern: #"\.font\(([^)\n]*)"#)
-        let styles = ["largeTitle", "title", "title2", "title3", "headline", "subheadline", "body", "callout", "footnote", "caption", "caption2"]
+        // Five sizes (Tom, 2026-12-20: "font sizes are weird and inconsistent"; DECISIONS 398), and one smaller for the Movie
+        // and Series chip on a poster, and one larger for a sign-in code read across the room.
+        let styles = ["title2", "title3", "headline", "body", "caption"]
         var findings: [String] = []
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
@@ -39,8 +41,10 @@ final class TextStylesTests: XCTestCase {
                     let style = argument.drop { $0 == "." }.prefix { $0.isLetter || $0.isNumber }
                     // `.font(size)`: a Font the caller chose from the text styles (StatusGlyph's).
                     if argument == "size" { continue }
+                    if style == "caption2", name == "Pills.swift" { continue }
+                    if style == "title", name == "MediaSignInViews.swift", argument.hasPrefix(".title.bold(") { continue }
                     if !argument.hasPrefix(".") || !styles.contains(String(style)) {
-                        findings.append("\(name):\(number + 1): not a text style: .font(\(argument))")
+                        findings.append("\(name):\(number + 1): not one of the five text styles: .font(\(argument))")
                     }
                 }
             }

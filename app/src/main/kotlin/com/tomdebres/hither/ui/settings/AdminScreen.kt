@@ -31,6 +31,7 @@ import com.tomdebres.hither.ui.components.PinEntry
 import com.tomdebres.hither.ui.components.liftAboveKeyboard
 import com.tomdebres.hither.ui.components.rememberEntryFieldState
 import com.tomdebres.hither.ui.components.rememberEntryLift
+import com.tomdebres.hither.ui.signin.addressWords
 import com.tomdebres.hither.ui.theme.ConfirmDialog
 import com.tomdebres.hither.ui.theme.EntryColumn
 import com.tomdebres.hither.ui.theme.EntryProblem
@@ -297,7 +298,8 @@ private fun Kept(
 private fun SignInFailure.words(): Int = when (this) {
     SignInFailure.WRONG_CREDENTIALS -> R.string.error_credentials
     SignInFailure.LOCAL_LOGIN_DISABLED -> R.string.error_local_login_off
-    SignInFailure.UNREACHABLE -> R.string.error_unreachable
+    SignInFailure.UNREACHABLE, SignInFailure.NOT_SEERR, SignInFailure.WEB_LOGIN, SignInFailure.BAD_CERTIFICATE, SignInFailure.NEEDS_HTTPS,
+    SignInFailure.ONLY_HTTP, SignInFailure.HTTP_BLOCKED -> addressWords()
     SignInFailure.CSRF_NEEDS_HTTPS -> R.string.error_csrf
     SignInFailure.OTHER -> R.string.error_sign_in
     // The approver signs in with Seerr's own password only (91): none of M8's ways in, so none of their failures.
