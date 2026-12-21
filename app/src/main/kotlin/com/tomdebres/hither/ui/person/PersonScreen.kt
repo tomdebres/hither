@@ -71,6 +71,7 @@ import com.tomdebres.hither.ui.theme.StateKind
 import com.tomdebres.hither.ui.theme.StateView
 import com.tomdebres.hither.ui.theme.TextStop
 import com.tomdebres.hither.ui.theme.Tokens
+import com.tomdebres.hither.ui.theme.mixesKinds
 import com.tomdebres.hither.ui.theme.shelfPlace
 
 // A person's page (A4; tvOS's `PersonView.swift`), in dp on the 960 x 540 dp panel.
@@ -135,7 +136,7 @@ fun PersonScreen(model: PersonModel, onOpen: (TitleCard) -> Unit, onBack: () -> 
         }
     }
     // A pushed page with no title: the person's header is its top.
-    Page(PageKind.Pushed(null)) {
+    Page(PageKind.Pushed(null), glow = false) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides columnPivot) {
             Box(
                 Modifier
@@ -289,12 +290,14 @@ private fun Header(name: String, photo: String?, facts: List<String>) {
 
 /**
  * "Appearances" or "Crew": a shelf of poster lockups, the person's part under each title (A3's), coming back to the
- * lockup left; a move recomposes the two lockups it touches.
+ * lockup left; a move recomposes the two lockups it touches. Each lockup carries its kind where the shelf mixes films and
+ * series (tvOS's `PersonView`; 403).
  */
 @Composable
 private fun CreditsShelf(section: CreditSection, model: PersonModel, entry: FocusRequester, modifier: Modifier, onOpen: (Int, TitleCard) -> Unit) {
     ReportRecomposition("credits ${section.kind}")
     val title = stringResource(if (section.kind == CreditKind.APPEARANCES) R.string.person_appearances else R.string.person_crew)
+    val mixed = remember(section.cards) { mixesKinds(section.cards.map { it.card }) }
     Column(modifier.testTag("credits ${section.kind}")) {
         ShelfTitle(title)
         Shelf(state = model.rowStates.getValue(section.kind), entry = entry) {
@@ -307,6 +310,7 @@ private fun CreditsShelf(section: CreditSection, model: PersonModel, entry: Focu
                     onSelect = { onOpen(index, credit.card) },
                     onFocused = { model.rowIndex[section.kind] = index },
                     subtitle = part,
+                    mixed = mixed,
                     modifier = Modifier.shelfPlace(isEntry, entry, first = index == 0, last = index == section.cards.lastIndex),
                 )
             }

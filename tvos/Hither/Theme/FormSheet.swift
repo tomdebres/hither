@@ -1,64 +1,158 @@
 import SwiftUI
 
-/// A sheet of choices, as tvOS draws its own (the review's X6, F19): the system's navigation title over the system's
+/// A sheet of choices, as tvOS draws its own (the review's X6, F19): its title over the system's
 /// rows in sections (choices, a field), the filter sheet's shape and its `List`: in a `Form` on tvOS 26.5 a focused
-/// button row kept its white words on the light platter, as a switch's did (DECISIONS 270). Its one action is the last row,
+/// button row kept its white words on the light platter, as a switch's did (DECISIONS 270). Its one action is at its foot,
 /// the screen's one prominent button; Menu closes the sheet, so there is no Cancel. A question with no choices is an
 /// alert instead.
 ///
-/// What the sheet is about (the title it asks for or reports on) is the first section's header (`FormHeader`), since
-/// the sheet covers the page that would say it. The system's glass and nothing of Hither's own behind it (F2).
-struct FormSheet<Content: View>: View {
+/// What the sheet is about (the title it asks for or reports on) stands under its title, since the sheet covers the page
+/// that would say it; its action stays at its foot under the rows, whatever is scrolled (as the last row it showed as a
+/// cut-off sliver: Tom, 2026-12-20). On the system's glass, so the page's colour comes through (DECISIONS 398).
+struct FormSheet<Content: View, Foot: View>: View {
     let title: String
+    /// What it is about, under the title, found as [subjectId].
+    var subject: String?
+    var subjectId = "sheet subject"
     let id: String
+    /// Shorter where the choices are few: a sheet half empty looks unfinished.
+    var height: CGFloat = Metrics.sheetHeight
     @ViewBuilder var content: Content
-
-    init(_ title: String, id: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.id = id
-        self.content = content()
-    }
+    @ViewBuilder var foot: Foot
 
     var body: some View {
         NavigationStack {
-            List {
-                content
+            VStack(spacing: 0) {
+                List {
+                    content
+                }
+                .modifier(SheetLook(title: title, subject: subject, subjectId: subjectId, fadesAtFoot: Foot.self == EmptyView.self))
+                foot
             }
-            .navigationTitle(title)
+            .ignoresSafeArea()
         }
+        .frame(width: Metrics.sheetWidth, height: height)
+        .presentationSizing(.fitted)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
     }
 }
 
-/// A `FormSheet`'s action, in a section of its own as the last row: the screen's one prominent button in the app's
-/// indigo (rule 1), standing alone on the sheet's glass rather than inside a row's platter.
+extension FormSheet where Foot == EmptyView {
+    init(_ title: String, id: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, id: id, content: content) { EmptyView() }
+    }
+}
+
+/// What each list in a `FormSheet` shares: its title over the list in Seerr's brand gradient, as its modals' titles are, and
+/// room at the rows' sides. Not the system's navigation title: on tvOS 26 the rows scrolled up under it and the two read
+/// through each other (270's note for Tom's eye), and a focused row ran to the sheet's very edge.
+struct SheetLook: ViewModifier {
+    let title: String
+    var subject: String?
+    var subjectId = "sheet subject"
+    /// The list runs to the sheet's foot, with no action under it: its last line in sight fades there, not cut through.
+    var fadesAtFoot = true
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.title3.bold())
+                    .foregroundStyle(Tokens.brand)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("sheet title")
+                if let subject {
+                    Text(subject)
+                        .font(.body)
+                        .foregroundStyle(Tokens.quiet)
+                        .accessibilityIdentifier(subjectId)
+                }
+            }
+            .lineLimit(1)
+            .padding(.top, 44)
+            .padding(.bottom, 24)
+            .padding(.horizontal, Metrics.sheetSide)
+            content
+                .modifier(RowRoom(foot: fadesAtFoot ? 90 : 0))
+                .padding(.horizontal, Metrics.sheetSide)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea()
+    }
+}
+
+/// Room for a list's focused row, which tvOS draws wider than the list: the list's own clip cut its rounded ends off flat,
+/// in the sheets and in Settings (Tom, 2026-12-20). What scrolls past the list's top or foot fades out instead of being
+/// cut through.
+struct RowRoom: ViewModifier {
+    static let side: CGFloat = 40
+    static let fade: CGFloat = 24
+    /// How much of the list's own foot the fade takes as well.
+    var foot: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .scrollClipDisabled()
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade + foot)
+                }
+                .padding(.horizontal, -Self.side)
+                .padding(.vertical, -Self.fade)
+            }
+    }
+}
+
+/// A `FormSheet`'s foot: a sentence on what the action will do, where there is one, and the action, the screen's one
+/// prominent button in the app's indigo (rule 1), as wide as the rows.
 struct FormAction: View {
     let words: String
     let enabled: Bool
     let id: String
+    var note: String?
+    var noteId = "sheet note"
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(words)
-                .frame(maxWidth: .infinity)
+        VStack(spacing: 20) {
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(Tokens.note)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(noteId)
+            }
+            Button(action: action) {
+                Text(words)
+                    .prominentWords()
+                    .frame(maxWidth: .infinity)
+            }
+            .prominentButton()
+            .disabled(!enabled)
+            .accessibilityIdentifier(id)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Tokens.accent)
-        .disabled(!enabled)
-        .accessibilityIdentifier(id)
-        .listRowBackground(Color.clear)
+        .padding(.top, 24)
+        .padding(.bottom, 44)
+        .padding(.horizontal, Metrics.sheetSide)
     }
 }
 
-/// A form's header in its own words' case: the system's header style sets a section's title in capitals, which suits
-/// a label ("SEASONS") but not a title's name or a sentence.
+/// A list's section header, in its own words' case wherever it is (the system sets them in capitals), with room under it
+/// for a focused first row, which grows over it.
 struct FormHeader: View {
     let words: String
 
     var body: some View {
-        Text(words).textCase(nil)
+        Text(words)
+            .textCase(nil)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Tokens.note)
+            .padding(.bottom, 10)
     }
 }
 
@@ -135,7 +229,8 @@ private struct FormPickList<Value: Hashable>: View {
                 }
             }
         }
-        .navigationTitle(title)
+        .modifier(SheetLook(title: title))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(id) list")
     }
 }

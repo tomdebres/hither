@@ -1,9 +1,8 @@
 # Third-party code and assets
 
-- **Inter** (Inter 4.001): SIL Open Font License 1.1, Rasmus Andersson. Seerr's own typeface. Neither app bundles it
-  now: the tvOS app moved to SF Pro in M7 part 4 (DECISIONS 186), and the Android app to Roboto, Android TV's own, in
-  A1 (DECISIONS 293; `app/src/main/res/font/inter_variable.ttf` went). Both apps' logo sets the word "hither" in it, as
-  outlines (H1), so Inter's shapes ship in the logo only; About names it.
+- **No typeface ships with either app.** Inter (SIL Open Font License 1.1), Seerr's own, left the tvOS app in M7 part 4
+  (DECISIONS 186) and the Android app in A1 (293); the logo's word, set in it from H1, has letters of its own since
+  DECISIONS 399. The apps' words are SF Pro and Roboto, the systems' own.
 - **SeerrTV** (github.com/devmesh-git/seerrtv, MIT, copyright 2024 DevMesh and the Seerr
   Community): where a file here is lifted or adapted from it, the file's header says so, and the
   MIT notice below applies to that code. A read-only checkout for reference lives outside the
@@ -11,20 +10,19 @@
   (`core/model/`), and the Plex deep link's form (`util/PlexDeepLink.kt`, in
   `core/rules/Plex.kt`).
 - **Seerr** (github.com/seerr-team/seerr, MIT, copyright 2020 sct): the API this app talks to (`seerr-api.yml`). No
-  code is copied, and since the Android redesign (A1 to A8) neither app follows its layouts; its colours are used:
-  Seerr's indigo on prominent buttons and its status colours on both apps, its icon's gradient in Hither's logo.
+  code is copied. Its colours are used: Seerr's indigo on prominent buttons, its slate greys (DECISIONS 396, 403) and
+  its status colours, its icon's gradient in Hither's logo; Android's request card puts a title's words, status and
+  poster over its backdrop, as Seerr's does.
   Its rating marks (`src/assets/rt_fresh.svg`, `rt_rotten.svg`, `rt_aud_fresh.svg`, `rt_aud_rotten.svg`,
-  `services/imdb.svg`) are converted unchanged into `app/src/main/res/drawable/rating_*.xml` for the media page's
-  ratings line (M6, DECISIONS 98), under the MIT notice below; the marks themselves are Rotten Tomatoes' and IMDb's,
-  used as Seerr uses them, beside their scores. The tvOS app carries the same marks as SVGs
-  (`tvos/Hither/Assets.xcassets/Ratings/`), converted back from those drawables path for path (M7 part 3).
+  `services/imdb.svg`) are in the tvOS app as SVGs (`tvos/Hither/Assets.xcassets/Ratings/`; M6, DECISIONS 98, M7
+  part 3), under the MIT notice below; the marks themselves are Rotten Tomatoes' and IMDb's, used as Seerr uses them,
+  beside their scores. Android names the scores in words (403) and carries no marks.
 - **Hither's logo** (`docs/brand/hither_*.svg`, H1, DECISIONS 290) is its own: a soft square tile with a dark
   comet cut in it, and the word "hither". No shape or letter of Seerr's logo is used (the app's logo before H1, adapted
   from Seerr's `os_icon.svg` and `logo_full.svg`, is gone). What it keeps of Seerr's is the style: the tile's
   gradient is the two colours of Seerr's icon (`#C395FC` to `#4F65F5`, along the same line), with a white gloss and a
   dark cut with a soft shadow as Seerr's icon draws them; credited in the app's About and under the MIT notice below.
-  The word is set in **Inter** (above), its letters drawn as outlines, so the tvOS app, which does not bundle Inter,
-  carries Inter's shapes only in its logo.
+  The word is drawn for this logo (DECISIONS 399): no font's outline and no letter of Seerr's is in it.
 - **Compose for TV** (`androidx.tv:tv-material`, Apache 2.0, Google; A1, DECISIONS 291) and the **Material icons** it
   brings (`androidx.compose.material:material-icons-core`, Apache 2.0, Google): the Android app's theme, buttons and,
   from A2, its tabs, cards and lists; the states' symbols (`StateView`). Like the other AndroidX libraries, Apache 2.0
@@ -32,6 +30,9 @@
 - **Ktor's Darwin engine** (`io.ktor:ktor-client-darwin`, Apache 2.0, JetBrains; M7): the HTTP engine of
   `core`'s tvOS targets, linked into `HitherCore.xcframework`, as Ktor's core already is. Like the other Kotlin
   libraries (Ktor, kotlinx), it ships under Apache 2.0 with no notice owed in the app.
+- **ZXing** (`com.google.zxing:core`, Apache 2.0, the ZXing authors; DECISIONS 407): makes the QR code on Android's Report a
+  Problem page, and reads it back in the tests. Apache 2.0 with no notice owed in the app. The Apple TV app's code is Core
+  Image's own, tvOS's.
 - **SKIE** (`co.touchlab.skie`, Apache 2.0, Touchlab; M7, DECISIONS 160): a Kotlin compiler plugin that
   shapes `HitherCore.xcframework`'s Swift API, and compiles its own small Swift runtime (the async and flow
   bridges) into the framework, so the tvOS app links that runtime too. A build tool otherwise: its analytics are

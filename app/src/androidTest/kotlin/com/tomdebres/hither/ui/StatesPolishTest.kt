@@ -183,7 +183,8 @@ class StatesPolishTest {
             DpadHost { SettingsScreen("TV", "tv@example.invalid", "Seerr", "http://seerr.test", onAbout = {}, onSignOut = { signOuts++ }) }
         }
         await("about")
-        // Sign Out last (polish 2, item 25), one row under About since Diagnostics moved to About (A7); Down again stays
+        // Sign Out last (polish 2, item 25), under About and Report a Problem (407); Down again stays
+        press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         assertEquals("sign out", focusedTag())
@@ -215,7 +216,7 @@ class StatesPolishTest {
             DpadHost { SettingsScreen("TV", "tv@example.invalid", "Seerr", "http://seerr.test", onAbout = {}, onSignOut = {}) }
         }
         await("about")
-        for (row in listOf("about", "sign out")) {
+        for (row in listOf("about", "report problem", "sign out")) {
             rule.onNode(hasTestTag("icon") and hasAnyAncestor(hasTestTag(row)), useUnmergedTree = true).assertDoesNotExist()
         }
     }

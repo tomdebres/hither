@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes Hither's brand drawables from the SVG masters in docs/brand/ (DECISIONS 290).
 
-  scripts/brand-drawables          rewrite the five drawables and the tvOS app's copies of two masters
+  scripts/brand-drawables          rewrite the five drawables, the tvOS app's copies of two masters, and the ground
+                                   under the banner's and the launcher icon's masters
   scripts/brand-drawables --check  exit 1 if any of them differs from what it would write
 
 The mark is three parts, each a master: the tile (`hither_tile.svg`: the soft square in its gradient and the white
@@ -10,7 +11,13 @@ and the word (`hither_wordmark.svg`, in the full logo's coordinates). A VectorDr
 masks are used, so every path is the masters' own, unchanged, and only the placement is written here, read from the
 composed masters (`hither_full.svg`, `hither_stacked.svg`, `hither_banner.svg`, `hither_adaptive.svg`), which this
 also checks are made of the same parts.
+
+The ground under the banner and the launcher icon is the apps' own (DECISIONS 408): the dark ground with the page's two
+lights behind its top, to scale. `glow.json` holds the lights; this writes them into the two masters that have a ground
+and into the drawables, and checks they are the ones the Android app's page draws (`Ground.kt`), so a tile never keeps
+a glow the app has left. `scripts/tvos-icons` reads the same file.
 """
+import json
 import os
 import re
 import sys
@@ -59,6 +66,75 @@ def parts():
     assert shadow == comet, "hither_comet.svg: the shadow is not the cut's own shape"
     word, = one(r'<path d="([^"]+)" fill="#fff"/>', master("hither_wordmark.svg"), "the word")
     return square, gloss, (dx, dy, comet), word
+
+
+def glow():
+    """The page's lights, from glow.json, checked against the Android page's own."""
+    lights = json.loads(master("glow.json"))["lights"]
+    theme = os.path.join(ROOT, "app", "src", "main", "kotlin", "com", "tomdebres", "hither", "ui", "theme")
+    ground = open(os.path.join(theme, "Ground.kt")).read()
+    tokens = open(os.path.join(theme, "Tokens.kt")).read()
+    drawn = re.findall(rf"light\(Tokens\.(\w+), strength = ({NUMBER})f, x = ({NUMBER})f, y = ({NUMBER})f, reach = ({NUMBER})f\)", ground)
+    app = [(one(rf"val {token} = Color\(0xFF(\w{{6}})\)", tokens, token)[0].upper(), *map(float, rest)) for token, *rest in drawn]
+    ours = [(l["colour"].lstrip("#").upper(), l["strength"], l["x"], l["y"], l["reach"]) for l in lights]
+    assert app == ours, f"docs/brand/glow.json is not the page's glow (Ground.kt): {ours}, the page has {app}"
+    return lights
+
+
+STEPS = 8  # the stops of a light's fade: smooth at both ends (3t² - 2t³), as the pages' own (Fade, Gradient.eased)
+
+
+def lit(w, h, inset=0):
+    """Each light over a ground w by h, [inset] in from the canvas's edges: its colour, centre, radius and (offset, alpha)s."""
+    for light in glow():
+        fade = [(i / STEPS, light["strength"] * (1 - (i / STEPS) ** 2 * (3 - 2 * i / STEPS))) for i in range(STEPS + 1)]
+        yield light, inset + w * light["x"], inset + h * light["y"], w * light["reach"], fade
+
+
+# The two masters with a ground: the canvas, and how far in what is seen starts (an adaptive icon shows its middle 72).
+GROUNDS = {"hither_banner.svg": (320, 180, 0), "hither_adaptive.svg": (108, 108, 18)}
+
+
+def fmt(n):
+    return f"{n:.4f}".rstrip("0").rstrip(".")
+
+
+def svg_ground(name):
+    w, h, inset = GROUNDS[name]
+    defs = rects = ""
+    for light, cx, cy, r, fade in lit(w - 2 * inset, h - 2 * inset, inset):
+        ident = "hlight" + light["name"]
+        stops = "".join(f'<stop offset="{fmt(at)}" stop-color="{light["colour"]}" stop-opacity="{fmt(alpha)}"/>' for at, alpha in fade)
+        defs += f'<radialGradient id="{ident}" cx="{fmt(cx)}" cy="{fmt(cy)}" r="{fmt(r)}" gradientUnits="userSpaceOnUse">{stops}</radialGradient>'
+        rects += f'<rect width="{w}" height="{h}" fill="url(#{ident})"/>'
+    return f'<rect width="{w}" height="{h}" fill="#131928"/><g id="glow"><defs>{defs}</defs>{rects}</g>'
+
+
+def grounded(name):
+    """The master [name] with today's ground under its mark."""
+    w, h, _ = GROUNDS[name]
+    svg, found = re.subn(rf'<rect width="{w}" height="{h}" fill="#131928"/>(<g id="glow">.*?</g>)?', lambda _: svg_ground(name), master(name), count=1)
+    assert found, f"{name}: no ground: update scripts/brand-drawables"
+    return svg
+
+
+def lights(name):
+    """The lights as a VectorDrawable draws them, over the flat ground."""
+    w, h, inset = GROUNDS[name]
+    body = ""
+    for light, cx, cy, r, fade in lit(w - 2 * inset, h - 2 * inset, inset):
+        items = "".join(
+            f'                    <item android:offset="{fmt(at)}" android:color="#{round(alpha * 255):02X}{light["colour"].lstrip("#")}" />\n'
+            for at, alpha in fade)
+        body += (
+            f'        <path android:pathData="M0,0h{w}v{h}h-{w}z">\n'
+            '            <aapt:attr name="android:fillColor">\n'
+            f'                <gradient android:type="radial" android:centerX="{fmt(cx)}" android:centerY="{fmt(cy)}" android:gradientRadius="{fmt(r)}">\n'
+            f'{items}'
+            '                </gradient>\n'
+            '            </aapt:attr>\n'
+            '        </path>\n')
+    return body
 
 
 def number(n):
@@ -140,8 +216,6 @@ def composed():
             assert f'd="{d}"' in svg, f"{name} does not draw the mark's parts as their masters do: rebuild the masters"
         if name in ("hither_full.svg", "hither_stacked.svg", "hither_banner.svg"):
             assert f'd="{wd}"' in svg, f"{name} does not draw the word as hither_wordmark.svg does: rebuild the masters"
-    assert '<rect width="320" height="180" fill="#131928"/>' in master("hither_banner.svg")
-    assert '<rect width="108" height="108" fill="#131928"/>' in master("hither_adaptive.svg")
     place = rf'<g transform="translate\(({NUMBER}) ({NUMBER})\) scale\(({NUMBER})\)">'
     return {
         "adaptive": one(place, master("hither_adaptive.svg"), "hither_adaptive.svg's placement"),
@@ -162,11 +236,11 @@ def drawables():
             "The launcher icon's foreground: the mark, inside the adaptive icon's safe zone.",
             108, 108, group(mark(), atx, aty, ascale)),
         "drawable/ic_launcher_background.xml": vector(
-            "The launcher icon's background: the ground, the cut's own colour.",
-            108, 108, path("M0,0h108v108h-108z", fill=GROUND)),
+            "The launcher icon's background: the ground, with the app's glow behind the top of what is seen.",
+            108, 108, path("M0,0h108v108h-108z", fill=GROUND) + lights("hither_adaptive.svg")),
         "drawable/banner.xml": vector(
-            "The Android TV launcher banner: the full logo on the ground.",
-            320, 180, path("M0,0h320v180h-320z", fill=GROUND) + group(mark() + word(), btx, bty, bscale)),
+            "The Android TV launcher banner: the full logo on the ground, with the app's glow behind its top.",
+            320, 180, path("M0,0h320v180h-320z", fill=GROUND) + lights("hither_banner.svg") + group(mark() + word(), btx, bty, bscale)),
         "drawable/hither_logo_full.xml": vector(
             "The full logo, the mark and the word side by side (Settings > About).",
             322, 96, group(mark() + word())),
@@ -182,6 +256,8 @@ def main():
         sys.exit("usage: scripts/brand-drawables [--check]")
     stale = []
     files = {os.path.join(RES, rel): (rel, text) for rel, text in drawables().items()}
+    for name in GROUNDS:
+        files[os.path.join(BRAND, name)] = ("docs/brand/" + name, grounded(name))
     for rel, name in TVOS_COPIES.items():
         files[os.path.join(TVOS_ASSETS, rel)] = ("tvos/" + rel, master(name))
     for target, (rel, text) in files.items():

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import com.tomdebres.hither.R
+import com.tomdebres.hither.core.ServerAddress
 import com.tomdebres.hither.core.SignInFailure
 import com.tomdebres.hither.core.rules.MediaServerKind
 import com.tomdebres.hither.core.rules.SignInProblem
@@ -144,7 +145,15 @@ fun SignInScreen(
                         }
                     },
                 )
-                if (state.checking) EntryNote(stringResource(R.string.sign_in_checking), "checking")
+                if (state.checking) {
+                    EntryNote(stringResource(R.string.sign_in_checking), "checking")
+                } else {
+                    // Where the password will go, and whether it goes in the clear, before it is typed (DECISIONS 400).
+                    state.offer?.let { found ->
+                        val words = if (ServerAddress.isUnencrypted(found.baseUrl)) R.string.sign_in_found_http else R.string.sign_in_found
+                        EntryNote(stringResource(words, ServerAddress.shown(found.baseUrl)), "found")
+                    }
+                }
                 if (local) {
                     EntryField(
                         value = email,
@@ -190,6 +199,17 @@ fun SignInScreen(
 /** The least width of a way in's button, so a short name ("Plex") is still a button to aim at. */
 private val MethodWidth = 160.dp
 
+/** The words for a failure that is about the server's address (core's `isAboutTheAddress`). */
+internal fun SignInFailure.addressWords(): Int = when (this) {
+    SignInFailure.NOT_SEERR -> R.string.error_not_seerr
+    SignInFailure.WEB_LOGIN -> R.string.error_web_login
+    SignInFailure.BAD_CERTIFICATE -> R.string.error_certificate
+    SignInFailure.NEEDS_HTTPS -> R.string.error_needs_https
+    SignInFailure.ONLY_HTTP -> R.string.error_only_http
+    SignInFailure.HTTP_BLOCKED -> R.string.error_http_blocked
+    else -> R.string.error_unreachable
+}
+
 /** The form's words for a failure; [server] names the media server in those about it. */
 @Composable
 internal fun SignInFailure.message(server: MediaServerKind?): String {
@@ -197,7 +217,8 @@ internal fun SignInFailure.message(server: MediaServerKind?): String {
     return when (this) {
         SignInFailure.WRONG_CREDENTIALS -> stringResource(R.string.error_credentials)
         SignInFailure.LOCAL_LOGIN_DISABLED -> stringResource(R.string.error_local_login_off)
-        SignInFailure.UNREACHABLE -> stringResource(R.string.error_unreachable)
+        SignInFailure.UNREACHABLE, SignInFailure.NOT_SEERR, SignInFailure.WEB_LOGIN, SignInFailure.BAD_CERTIFICATE, SignInFailure.NEEDS_HTTPS,
+        SignInFailure.ONLY_HTTP, SignInFailure.HTTP_BLOCKED -> stringResource(addressWords())
         SignInFailure.CSRF_NEEDS_HTTPS -> stringResource(R.string.error_csrf)
         SignInFailure.OTHER -> stringResource(R.string.error_sign_in)
         SignInFailure.NOT_IMPORTED ->

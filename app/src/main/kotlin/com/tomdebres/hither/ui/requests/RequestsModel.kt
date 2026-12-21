@@ -216,6 +216,9 @@ class RequestsModel(
             val onTop = focusedIndex == 0
             rows = updated
             totalPages = pagesOf(fresh)
+            // A later page had failed, and the list has since shrunk to the pages read: nothing is left to try again for,
+            // and Try Again would read "Trying…" for a page never asked for.
+            if (pages >= totalPages) failed = false
             if (onTop) {
                 if (updated.firstOrNull()?.key != focusedKey) newTop++
                 focusedIndex = 0

@@ -32,7 +32,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.tomdebres.hither.R
 import com.tomdebres.hither.core.rules.RequestRow
 import com.tomdebres.hither.core.rules.TitleCard
@@ -42,14 +41,12 @@ import com.tomdebres.hither.ui.components.showsFocus
 import com.tomdebres.hither.ui.requests.RequestsBody
 import com.tomdebres.hither.ui.requests.RequestsModel
 import com.tomdebres.hither.ui.requests.TitleState
-import com.tomdebres.hither.ui.theme.BackdropLockup
-import com.tomdebres.hither.ui.theme.BackdropLockupHeight
 import com.tomdebres.hither.ui.theme.Metrics
-import com.tomdebres.hither.ui.theme.PlaceholderLockup
-import com.tomdebres.hither.ui.theme.RequesterLine
+import com.tomdebres.hither.ui.theme.PlaceholderRequestCard
+import com.tomdebres.hither.ui.theme.LockupStatus
+import com.tomdebres.hither.ui.theme.RequestCard
 import com.tomdebres.hither.ui.theme.Shelf
 import com.tomdebres.hither.ui.theme.ShelfTitle
-import com.tomdebres.hither.ui.theme.StatusLabel
 
 /** How many requests the row shows: Seerr's `take=10`. */
 const val RECENT_TAKE = 10
@@ -69,18 +66,10 @@ fun recentBody(requests: RequestsModel): RecentBody = when {
 }
 
 /**
- * Seerr's Recent Requests, heading Discover (`docs/design/seerr-reference.md`, 2.6 and 2.10; Tom's
- * call, DECISIONS 80): the ten newest requests as Seerr's slider asks for them, everyone's where the
- * account may see them and its own otherwise, each card naming who asked where Seerr's would (Tom,
- * 2026-11-13, DECISIONS 118). A row as the others: its title, then cards moving under a still focus,
- * fenced at both ends, coming back to the card left. Select opens the title's page with the card a
- * Discover row would draw. While loading, one target holds focus and hands it to the first card.
- */
-/**
  * Seerr's Recent Requests, heading Discover (`docs/design/seerr-reference.md`, 2.6 and 2.10; Tom's call, DECISIONS 80):
  * the ten newest requests as Seerr's slider asks for them, everyone's where the account may see them and its own
- * otherwise. Since A3 (DECISIONS 320) a shelf of backdrop lockups as tvOS's: the title's backdrop, its name under it, and
- * who asked (where Seerr's card would say, Tom, DECISIONS 118) beside the request's glyph and word. A row as the others:
+ * otherwise. Since 403 a shelf of request cards (`RequestCard`): the title's backdrop under a shade, its year and name,
+ * who asked (where the account may see it, Tom, DECISIONS 118), the status as a pill, and the poster. A row as the others:
  * its header, lockups moving under a still focus, fenced at both ends, coming back to the lockup left. Select opens the
  * title's page with the card a Discover row would draw. While loading, one target holds focus and hands it to the first
  * lockup.
@@ -123,7 +112,7 @@ internal fun RecentRow(
     Column(
         modifier
             .fillMaxWidth()
-            .height(Metrics.ShelfHeader + BackdropLockupHeight)
+            .height(Metrics.ShelfHeader + Metrics.RequestCardHeight)
             .onFocusChanged { onFocus(it.hasFocus) }
             .testTag("recent requests"),
     ) {
@@ -133,8 +122,11 @@ internal fun RecentRow(
         Box {
             if (body == RecentBody.CARDS) {
                 val rows = requests.rows.take(RECENT_TAKE)
+                // Back from a title's page: the row opens on the card left, however far along, so the card with focus's
+                // requester is laid out to take it (the row's own state went with the page).
+                val shelf = rememberLazyListState(initialFirstVisibleItemIndex = model.recentIndex.coerceIn(0, rows.lastIndex))
                 CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
-                    Shelf(state = rememberLazyListState(), entry = entry, height = BackdropLockupHeight) {
+                    Shelf(state = shelf, entry = entry, height = Metrics.RequestCardHeight) {
                         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                             ReportRecomposition("recent item ${row.key}")
                             val isEntry by remember(index) { derivedStateOf { index == model.recentIndex.coerceAtMost(rows.lastIndex) } }
@@ -162,7 +154,7 @@ internal fun RecentRow(
                 Row(
                     Modifier
                         .padding(start = Metrics.SideMargin)
-                        .height(BackdropLockupHeight)
+                        .height(Metrics.RequestCardHeight)
                         .then(if (body != RecentBody.CARDS) Modifier.focusRequester(entry) else Modifier)
                         .onFocusChanged {
                             holderFocused = it.isFocused
@@ -181,7 +173,7 @@ internal fun RecentRow(
                     verticalAlignment = Alignment.Top,
                 ) {
                     repeat(3) {
-                        PlaceholderLockup(width = Metrics.BackdropWidth, height = Metrics.BackdropHeight, focused = holderFocused && it == 0)
+                        PlaceholderRequestCard(focused = holderFocused && it == 0)
                     }
                 }
             }
@@ -190,9 +182,8 @@ internal fun RecentRow(
 }
 
 /**
- * One request as a backdrop lockup (tvOS's `RequestCardView`): the title's backdrop, its name under it (a placeholder
- * bar until the list has it, "Unknown Title" if it could not be read), then who asked ([requester], where the account may
- * see it) and the request's glyph and word. Tagged `recent <key>`.
+ * One request as its card: the title's name is a placeholder bar until the list has it, "Unknown Title" if it could not be
+ * read; [requester] where the account may see who asked. Tagged `recent <key>`.
  */
 @Composable
 private fun RequestLockup(
@@ -209,19 +200,17 @@ private fun RequestLockup(
         TitleState.Failed -> stringResource(R.string.unknown_title)
         else -> null
     }
-    BackdropLockup(
-        picture = ready?.backdrop,
+    RequestCard(
+        backdrop = ready?.backdrop,
+        poster = ready?.poster,
+        year = ready?.year,
         title = name,
-        description = name ?: "",
+        requester = requester,
+        status = row.badge?.let { LockupStatus(it) },
         onSelect = { onSelect(requestCard(row, ready)) },
         tag = "recent ${row.key}",
         modifier = modifier,
         onFocused = onFocused,
         titleTag = "recent title",
-    ) {
-        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (requester != null) RequesterLine(requester)
-            row.badge?.let { StatusLabel(it) }
-        }
-    }
+    )
 }

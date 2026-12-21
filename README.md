@@ -18,9 +18,17 @@ server that you or someone you know runs, through Seerr's public API, and has no
 - **On the home screen:** Android TV's "Ready to watch" channel and Watch Next; the Apple TV's Top Shelf.
 - **Sign-in:** a Seerr account, a Jellyfin or Emby account, Jellyfin's Quick Connect, or Plex by code.
 
-The Android app follows the Apple TV app's design, built from Compose for TV's components. The two apps share one
-engine, `core` (Kotlin Multiplatform): the Seerr client, the models and the request rules. Each platform's screens are
-its own.
+Each app has its own look: the Apple TV app is built from Apple's own controls, the Android app from Compose for TV's.
+The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the models and the request rules.
+
+## Which servers work
+
+- **Seerr 3.0 and later.** Jellyfin's Quick Connect came with Seerr 3.4; on an older server, sign in with a username and
+  password.
+- **Jellyseerr 2.7.3**, the last release before it became Seerr: everything but Quick Connect.
+- **Older Jellyseerr releases, and Overseerr,** have not been tested.
+
+Tested with Jellyfin on Jellyseerr 2.7.3 and on Seerr 3.0.0, 3.3.0 and 3.5.2.
 
 ## Building
 
@@ -30,7 +38,8 @@ its own.
 ./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/
 ```
 
-**Apple TV** (tvOS 18 or later): a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+**Apple TV** (tvOS 26 or later): a Mac with Xcode 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+`scripts/xcode.sh` says where the scripts look for Xcode; with it somewhere else, set `DEVELOPER_DIR`.
 
 ```sh
 ./gradlew :core:assembleHitherCoreReleaseXCFramework   # the shared engine, for tvOS
@@ -40,7 +49,8 @@ scripts/tvos-app build                                  # the app, for the simul
 **Tests:** `./verify --fast` runs the unit tests and the repository's own checks (about a minute); `./verify` adds the
 builds, lint and, on a Mac, the tvOS app's tests. The Android device tests run on an Android TV emulator with
 `./gradlew connectedDebugAndroidTest`. The tests run against `scripts/fake-seerr`, a scripted stand-in for a Seerr
-server, never a real one.
+server, never a real one, but for `RealServerTest`: it makes every call the apps make on a throwaway server you name, and
+is skipped when you name none.
 
 ## Privacy and credits
 
@@ -54,7 +64,8 @@ server, never a real one.
 
 ## Development
 
-Hither is developed in a private repository; this one receives a copy with each release. Issues are welcome here.
+Hither is developed in a private repository; this one receives a copy with each release. Issues are welcome here:
+in the app, Settings › Report a Problem with Hither shows a QR code that opens the form with your version filled in.
 Pull requests are welcome too: they are carried over into the private repository by hand, and land here with the
 next release. Comments in the code that cite a numbered decision ("DECISIONS 365") refer to the maintainers' design
 log, which is not published.

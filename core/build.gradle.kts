@@ -137,6 +137,8 @@ skie {
 tasks.named<Test>("jvmTest") {
     // FakeSeerrTest runs scripts/fake-seerr: a change to the fake alone must run the tests again.
     inputs.file(rootProject.file("scripts/fake-seerr")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // ProblemFormTest reads the form Report a Problem opens.
+    inputs.file(rootProject.file(".github/ISSUE_TEMPLATE/problem.yml")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 /**

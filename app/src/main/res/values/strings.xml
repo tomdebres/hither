@@ -24,7 +24,16 @@
     <string name="error_sign_in">Signing in did not work. Try again.</string>
     <!-- Hither's own: Seerr's web form is already on its server and has no words for these. -->
     <string name="error_server">Enter the server\'s address.</string>
-    <string name="error_unreachable">No Seerr server answered at that address.</string>
+    <string name="error_unreachable">Nothing answered at that address. Check it, and that the server is on.</string>
+    <!-- The address (DECISIONS 400): what stands there instead of a Seerr, and what to do about it. -->
+    <string name="error_not_seerr">Something answered at that address, but it is not Seerr.</string>
+    <string name="error_web_login">A web login stands in front of this server, and a TV app cannot pass it. At home, use the server\'s own address, like 192.168.1.10:5055.</string>
+    <string name="error_certificate">This server\'s certificate is not valid, so Hither will not send it a password. Its owner can renew it.</string>
+    <string name="error_needs_https">This server answers only over https. Type https:// in front of its address.</string>
+    <string name="error_only_http">This server answers only without encryption. To use it anyway, type http:// in front of its address.</string>
+    <string name="error_http_blocked">This TV opens an http address only for an IP address or a name ending in .local. Use one of those, or https.</string>
+    <string name="sign_in_found">Found at %1$s</string>
+    <string name="sign_in_found_http">Found at %1$s · Not encrypted</string>
     <string name="error_local_login_off">Password sign-in is switched off on this server.</string>
     <!-- The server's CSRF protection is on and it is reached over http (DECISIONS 70). -->
     <!-- M8: sign-in through the media server, in plain words. %1$s is Plex, Jellyfin or Emby. -->
@@ -124,7 +133,7 @@
     <string name="unofficial">Hither is an independent client for Seerr servers, not made by, affiliated with or endorsed by the Seerr project.</string>
     <!-- TMDB's terms of use, section 3, word for word (docs/attribution.md). -->
     <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
-    <string name="credits">API and colours adapted from Seerr (MIT); the logo\'s gradient is Seerr\'s icon\'s. Some code adapted from SeerrTV (MIT). The logo\'s word is set in Inter (SIL Open Font License 1.1).</string>
+    <string name="credits">API and colours adapted from Seerr (MIT); the logo\'s gradient is Seerr\'s icon\'s. Some code adapted from SeerrTV (MIT).</string>
     <string name="tmdb">TMDB</string>
 
     <!-- The media page (docs/design/seerr-reference.md 2.8). Seerr's words where it has them. -->
@@ -134,6 +143,9 @@
     <string name="more">More</string>
     <string name="cast_and_crew">Cast &amp; Crew</string>
     <string name="collection">Collection</string>
+    <!-- 403: the scores on a title's first screen, Rotten Tomatoes' two (IMDb and TMDB are names) -->
+    <string name="score_critics">Critics</string>
+    <string name="score_audience">Audience</string>
     <string name="view_collection">View Collection</string>
     <string name="keywords">Keywords</string>
     <string name="information">Information</string>
@@ -309,6 +321,17 @@
     <string name="diagnostics">Diagnostics</string>
     <string name="diagnostics_about">The last %1$d problems Hither recovered from since it started, newest first: what, when, and the call. Never the server\'s address, a search, or anything the server sent.</string>
     <string name="diagnostics_none">Nothing has gone wrong since Hither started.</string>
+    <!-- Report a Problem with Hither (DECISIONS 407): about the app itself. An issue is Seerr's, about a title. -->
+    <string name="report_problem">Report a Problem with Hither</string>
+    <string name="report_scan">Scan with your phone\'s camera</string>
+    <string name="report_code">QR code that opens the report form</string>
+    <string name="report_filled_in">Filled in on the form</string>
+    <string name="report_device">Device</string>
+    <string name="report_system">System</string>
+    <string name="report_public">Your phone opens a form on GitHub, where anyone can read reports. Leave out server addresses and passwords.</string>
+    <string name="report_no_account">No GitHub account? Tell the person who gave you Hither.</string>
+    <string name="report_titles">For a film or series that is wrong or won\'t play, tell whoever runs your server: Report an Issue, on its own page, goes to them.</string>
+    <string name="done">Done</string>
     <!-- M6: requests (DECISIONS 101) -->
     <string name="cancel_request">Cancel Request</string>
     <string name="cancelling_request">Cancelling…</string>

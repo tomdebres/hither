@@ -477,9 +477,10 @@ final class ApprovalsModelTests: XCTestCase {
         XCTAssertEqual(reads, 1, "read once")
     }
 
-    /// Twelve pending requests, ten a page; a later page fails while [failLater], and an ask waits while [held]. Each
-    /// ask's skip is kept.
+    /// The [pending] requests (twelve), ten a page; a later page fails while [failLater], and a later page's ask waits
+    /// while [held]. Each ask's skip is kept. Every decision meets Seerr's 409: someone else decided it first.
     private final class Script {
+        var pending = Array(1...12)
         var skips: [Int32] = []
         var failLater = false
         var held = false
@@ -490,12 +491,12 @@ final class ApprovalsModelTests: XCTestCase {
             me: { self.approver },
             page: { _, skip, take in
                 script.skips.append(skip)
-                while script.held { try await Task.sleep(for: .milliseconds(10)) }
+                while skip > 0, script.held { try await Task.sleep(for: .milliseconds(10)) }
                 if skip > 0, script.failLater { throw URLError(.timedOut) }
-                return self.page(Array(Array(1...12).dropFirst(Int(skip)).prefix(Int(take))), total: 12)
+                return self.page(Array(script.pending.dropFirst(Int(skip)).prefix(Int(take))), total: script.pending.count)
             },
             title: { _, id in RequestTitle(title: "Title \(id)", year: nil, poster: nil, backdrop: nil) },
-            decide: { _, _ in throw CancellationError() }
+            decide: { _, _ in throw SeerrException.NotPending(serverMessage: nil).asError() }
         ))
     }
 
@@ -555,6 +556,58 @@ final class ApprovalsModelTests: XCTestCase {
         try await waitFor("the page after the rows") { model.rows.count == 12 }
         XCTAssertFalse(model.moreFailed, "gone with its page")
         XCTAssertFalse(model.retryingMore)
+    }
+
+    /// The #89 reviewer's Nit (Android's too): someone else deciding a request first reads the queue again (`reread`),
+    /// which drops a Try Again page that is out. Before, its "Trying…" stayed (the dropped answer never cleared it) and the
+    /// next press read the queue from its top; now Try Again is offered again, for the page after the rows.
+    func testAReadAgainUnderTryAgainOffersItAgainForThePageAfterTheRows() async throws {
+        let script = Script()
+        defer { script.held = false }
+        let model = try await tryAgainOutWhenSomeoneElseDecides(script, decidedElsewhere: 1)
+        XCTAssertFalse(model.retryingMore, "\"Trying…\" does not stay after the read drops its page")
+        XCTAssertTrue(model.moreFailed, "Try Again is offered again: a page is left to ask for")
+        script.held = false
+        try await Task.sleep(for: .milliseconds(100))
+        model.retry()
+        try await waitFor("the page after the rows") { model.rows.count == 11 }
+        XCTAssertEqual(script.skips.last, 10, "Try Again asks for the page after the rows")
+        XCTAssertEqual(model.rows.map(\.id), Array(2...12))
+        XCTAssertFalse(model.moreFailed)
+    }
+
+    /// The same, when the read leaves no page to ask for: Try Again goes, rather than reading "Trying…" for good.
+    func testAReadAgainUnderTryAgainThatLeavesNoPageEndsTryAgain() async throws {
+        let script = Script()
+        defer { script.held = false }
+        let model = try await tryAgainOutWhenSomeoneElseDecides(script, decidedElsewhere: 2)
+        XCTAssertEqual(model.rows.map(\.id), Array(3...12))
+        XCTAssertFalse(model.retryingMore, "\"Trying…\" does not stay after the read drops its page")
+        XCTAssertFalse(model.moreFailed, "no Try Again: no page is left to ask for")
+        script.held = false
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(model.rows.map(\.id), Array(3...12), "the dropped page changes nothing")
+    }
+
+    /// Twelve pending, the second page failed and Try Again's page out (held), when deciding request 1 meets Seerr's 409:
+    /// the first [decidedElsewhere] were decided by someone else, and the queue is read again.
+    private func tryAgainOutWhenSomeoneElseDecides(_ script: Script, decidedElsewhere: Int) async throws -> ApprovalsModel {
+        let model = queue(script)
+        model.open()
+        try await waitFor("the first page and the rights") { model.rows.count == 10 && model.approver != nil }
+        script.failLater = true
+        model.focused(6)
+        try await waitFor("the second page's failure") { model.moreFailed && !model.loading }
+        script.failLater = false
+        script.held = true
+        model.retry()
+        XCTAssertTrue(model.retryingMore, "Try Again's page is out")
+        script.pending.removeFirst(decidedElsewhere)
+        model.decide(1, approve: true)
+        try await waitFor("the 409, and the queue read again") { model.problem != nil && !model.loading }
+        XCTAssertEqual(model.problem?.title, "Request Not Approved", "Seerr's 409, said")
+        XCTAssertEqual(script.skips.last, 0, "read again from the top")
+        return model
     }
 
     /// Without Manage Requests, read live, no row offers a decision.

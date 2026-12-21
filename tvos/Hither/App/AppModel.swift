@@ -182,8 +182,13 @@ final class AppModel {
         form.failure = nil
         guard let request = checked.first else { return }
         form.submitting = true
+        let typed = form.server
         do {
-            await signedIn(try await gateway.signIn(request))
+            // The password goes to the address the form has shown as found, or to the one found now (DECISIONS 400).
+            let found: String
+            if let offer = form.offer, offer.asked == request.baseUrl { found = offer.baseUrl } else { found = try await gateway.find(typed) }
+            let sent = SignInRequest(baseUrl: found, email: request.email, password: request.password)
+            await signedIn(try await gateway.signIn(sent))
         } catch let failed as SignInFailed {
             form.submitting = false
             form.failure = failed.failure
@@ -217,29 +222,30 @@ final class AppModel {
             offerFor = nil
             form.checking = false
         }
-        if let offer = form.offer, typed != offer.baseUrl { form.offer = nil }
+        if let offer = form.offer, typed != offer.asked { form.offer = nil }
     }
 
     /// The server field is done with (its keyboard's Next, or focus moving off it): read what the server offers, once
     /// per address. The password form stays as it is meanwhile; the offer adds the other ways in under it.
     func serverDone() {
-        guard screen == .signIn, let baseUrl = ServerAddress.shared.normalise(typed: form.server) else { return }
-        if form.offer?.baseUrl == baseUrl || (form.checking && offerFor == baseUrl) { return }
-        offerFor = baseUrl
+        let typed = form.server
+        guard screen == .signIn, let asked = ServerAddress.shared.normalise(typed: typed) else { return }
+        if form.offer?.asked == asked || (form.checking && offerFor == asked) { return }
+        offerFor = asked
         offerTask?.cancel()
         form.checking = true
         offerTask = Task { [gateway] in
             let offer: ServerOffer
             do {
-                offer = try await gateway.offer(baseUrl)
+                offer = try await gateway.offer(typed)
             } catch {
-                guard !Task.isCancelled, offerFor == baseUrl, screen == .signIn else { return }
+                guard !Task.isCancelled, offerFor == asked, screen == .signIn else { return }
                 form.checking = false
                 form.offer = nil
                 form.failure = (error as? SignInFailed)?.failure ?? .other
                 return
             }
-            guard !Task.isCancelled, offerFor == baseUrl, screen == .signIn else { return }
+            guard !Task.isCancelled, offerFor == asked, screen == .signIn else { return }
             // A failed read's own complaint goes; any other reason (a session that ended) stays to be read. After a
             // session that ended (Plex, Quick Connect), focus goes to the media server's button: the way back in.
             if form.failure == .sessionEnded {
@@ -248,7 +254,7 @@ final class AppModel {
             form.checking = false
             form.offer = offer
             form.serverTitle = offer.title
-            if form.failure == .unreachable { form.failure = nil }
+            if let failure = form.failure, SeerrErrorKt.isAboutTheAddress(failure: failure) { form.failure = nil }
         }
     }
 

@@ -284,7 +284,10 @@ class ApprovalsModel(
     /**
      * The list again as far as it was read (after someone else decided a request first). It supersedes a
      * page that may be out, so that page's answer is dropped and it no longer counts as loading (the
-     * reviewer's Nit on #39: a stranded `loading` stopped paging and Try Again for good).
+     * reviewer's Nit on #39: a stranded `loading` stopped paging and Try Again for good). A Try Again page
+     * it drops (or a Try Again standing before it) is offered again while a page after the rows is left to
+     * ask for, and goes if none is: before, the dropped page's "Trying…" stayed, and the next press read
+     * the list from its top (the #89 reviewer's Nit, on both platforms).
      */
     private fun reread() {
         // A filter chosen meanwhile is reading its first page: that read is the fresh list, so it is
@@ -303,10 +306,15 @@ class ApprovalsModel(
             }
             if (this@ApprovalsModel.generation != generation) return@launch
             loading = false
-            if (fresh == null) return@launch
-            requests = fresh.results
-            totalPages = (fresh.pageInfo.results + TAKE - 1) / TAKE
-            fetchTitles()
+            if (fresh != null) {
+                requests = fresh.results
+                totalPages = (fresh.pageInfo.results + TAKE - 1) / TAKE
+                fetchTitles()
+            }
+            if (retryingMore || failed) {
+                retryingMore = false
+                failed = pages < totalPages
+            }
         }
     }
 

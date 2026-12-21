@@ -5,8 +5,11 @@ import com.tomdebres.hither.core.PlexSignIn
 import com.tomdebres.hither.core.PlexTv
 import com.tomdebres.hither.core.PollPace
 import com.tomdebres.hither.core.QuickConnectSignIn
+import com.tomdebres.hither.core.FailureLog
 import com.tomdebres.hither.core.SeerrClient
 import com.tomdebres.hither.core.SeerrException
+import com.tomdebres.hither.core.ServerAddress
+import com.tomdebres.hither.core.ServerFinder
 import com.tomdebres.hither.core.SignInCode
 import com.tomdebres.hither.core.SignInFailure
 import com.tomdebres.hither.core.model.PublicSettings
@@ -71,8 +74,15 @@ class SignInFailed(val failure: SignInFailure, val serverTitle: String?) : Excep
 /**
  * What a server offers for signing in (M8), read before any sign-in: its address as called, its title, the ways in
  * ([SignInMethods]: only those are offered) and, for Quick Connect, where its Jellyfin is for people (or null).
+ * [asked] is the address typed for it (`ServerAddress.normalise`), which the one found may differ from (DECISIONS 400).
  */
-data class ServerOffer(val baseUrl: String, val title: String, val methods: SignInMethods, val approveAt: String? = null)
+data class ServerOffer(
+    val baseUrl: String,
+    val title: String,
+    val methods: SignInMethods,
+    val approveAt: String? = null,
+    val asked: String = baseUrl,
+)
 
 /** A code on screen (M8), and what the gateway waits on with it; [code] is all a screen sees. */
 class PendingCode(val code: String, internal val inner: SignInCode? = null) {
@@ -118,8 +128,14 @@ interface SessionGateway {
     // Each throws [SignInFailed] and nothing else (cancellation apart); each sign-in stores the account only on success,
     // as [signIn] does. The defaults refuse, for gateways that predate them.
 
-    /** What [baseUrl]'s server offers: `settings/public`, and `status` for a Jellyfin server's Quick Connect. */
-    suspend fun offer(baseUrl: String): ServerOffer = throw SignInFailed(SignInFailure.OTHER, null)
+    /**
+     * Finds the server [typed] means (core's `ServerFinder`) and reads what it offers: `settings/public`, and `status` for a
+     * Jellyfin server's Quick Connect.
+     */
+    suspend fun offer(typed: String): ServerOffer = throw SignInFailed(SignInFailure.OTHER, null)
+
+    /** The base URL of the server [typed] means, for a sign-in sent before its offer was read. */
+    suspend fun find(typed: String): String = ServerAddress.normalise(typed) ?: typed
 
     /** A Jellyfin or Emby username ([SignInRequest.email]) and password, through Seerr's `/auth/jellyfin`. */
     suspend fun signInWithMediaServer(request: SignInRequest): Session = throw SignInFailed(SignInFailure.OTHER, null)
@@ -366,7 +382,11 @@ class SeerrSessionGateway(
     // ---- M8 ----------------------------------------------------------------------------------------------------
 
     /** A client of its own for reading a server before signing in, or for Quick Connect's waiting: no session, no store. */
-    private fun probe(baseUrl: String) = SeerrClient(engine(), baseUrl, AcceptAllCookiesStorage(), Diagnostics.log)
+    private fun probe(baseUrl: String, failures: FailureLog? = Diagnostics.log) = SeerrClient(engine(), baseUrl, AcceptAllCookiesStorage(), failures)
+
+    private val finder = ServerFinder({ probe(it, failures = null) }, Diagnostics.log)
+
+    override suspend fun find(typed: String): String = failing { finder.find(typed).baseUrl }
 
     /** Runs [block], turning every failure but cancellation into a [SignInFailed]. */
     private suspend fun <T> failing(title: String? = null, block: suspend () -> T): T = try {
@@ -379,18 +399,19 @@ class SeerrSessionGateway(
         throw SignInFailed(signInFailure(e), title)
     }
 
-    override suspend fun offer(baseUrl: String): ServerOffer {
-        val seerr = probe(baseUrl)
-        try {
-            return failing {
-                val settings = seerr.publicSettings()
-                // Read only where it matters (Quick Connect); a server that will not say gets username and password.
-                val version = if (wantsSeerrVersion(settings)) versionOf(seerr) else null
-                ServerOffer(baseUrl, settings.applicationTitle, signInMethods(settings, version), quickConnectPlace(settings))
-            }
-        } finally {
-            seerr.close()
+    override suspend fun offer(typed: String): ServerOffer = failing {
+        val (baseUrl, settings) = finder.find(typed)
+        // Read only where it matters (Quick Connect); a server that will not say gets username and password.
+        val version = if (wantsSeerrVersion(settings)) {
+            val seerr = probe(baseUrl)
+            try { versionOf(seerr) } finally { seerr.close() }
+        } else {
+            null
         }
+        ServerOffer(
+            baseUrl, settings.applicationTitle, signInMethods(settings, version), quickConnectPlace(settings),
+            asked = ServerAddress.normalise(typed) ?: baseUrl,
+        )
     }
 
     /** The server's Seerr version, or null when it will not say: then Quick Connect is not offered (DECISIONS 234). */

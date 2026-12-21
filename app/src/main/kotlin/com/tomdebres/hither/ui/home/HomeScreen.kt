@@ -92,6 +92,7 @@ import com.tomdebres.hither.ui.search.SearchScreen
 import com.tomdebres.hither.ui.search.seerrSearch
 import com.tomdebres.hither.ui.settings.AboutScreen
 import com.tomdebres.hither.ui.settings.PrivacyScreen
+import com.tomdebres.hither.ui.settings.ReportScreen
 import com.tomdebres.hither.ui.settings.SettingsScreen
 import com.tomdebres.hither.ui.settings.AdminScreen
 import com.tomdebres.hither.ui.settings.AdminSetup
@@ -161,8 +162,11 @@ private sealed interface Place {
      */
     class RowGrid(val row: DiscoverRow) : Place
 
-    /** Settings; [fromAdmin]: back from that page, focus on its row. */
-    data class Settings(val fromAdmin: Boolean = false) : Place
+    /** Settings; [fromAdmin], [fromReport]: back from that page, focus on its row. */
+    data class Settings(val fromAdmin: Boolean = false, val fromReport: Boolean = false) : Place
+
+    /** Report a Problem with Hither (407), behind Settings. */
+    data object Report : Place
 
     /** About › Diagnostics (M6, DECISIONS 107; under About since A7, as on tvOS). */
     data object Diagnostics : Place
@@ -421,7 +425,10 @@ fun HomeScreen(
     // A home-screen card's title: its page, over whatever was showing.
     LaunchedEffect(link) {
         if (link != null) {
-            place = Place.Media(link, leaves = true)
+            // The poster was kept by an earlier look, maybe from before the server's Image Caching switch changed: drawn
+            // only from where the server's pictures come from now (382), else the placeholder until the page brings its own.
+            val images = runCatching { access.call { client -> client.images } }.getOrNull()
+            place = Place.Media(if (images?.made(link.poster) == true) link else link.copy(poster = null), leaves = true)
             onLinkTaken()
         }
     }
@@ -572,6 +579,8 @@ fun HomeScreen(
                     onSignOut = onSignOut,
                     onAdmin = admin?.let { { place = Place.Admin } },
                     backFromAdmin = current.fromAdmin,
+                    onReport = { place = Place.Report },
+                    backFromReport = current.fromReport,
                     switchBackTo = activeAdmin?.let { state.displayName },
                     activeAs = activeAdmin?.displayName,
                     onSwitchBack = { admin?.back() },
@@ -608,6 +617,11 @@ fun HomeScreen(
                 val pageScope = rememberCoroutineScope()
                 val setup = remember(admin) { admin?.let { AdminSetup(it, state.session.user, state.session.baseUrl, pageScope) } }
                 if (setup != null) AdminScreen(setup, onBack = { place = Place.Settings(fromAdmin = true) })
+            }
+            Place.Report -> {
+                val back = { place = Place.Settings(fromReport = true) }
+                BackHandler(onBack = back)
+                ReportScreen(onDone = back)
             }
             Place.Diagnostics -> {
                 BackHandler { place = Place.About(fromDiagnostics = true) }
@@ -649,11 +663,11 @@ fun HomeScreen(
                 AdminBadge(activeAdmin.displayName)
             }
         }
-        // The notices' banner top right in the safe area, beside the centred bar (A2; tvOS's `NoticeBanner`), under the
+        // The notices' banner top right in the safe area, under the bar, which runs the whole width (403; tvOS's `NoticeBanner`), under the
         // admin's badge where that shows. It takes no focus (DECISIONS 79). Notices only: no outcome is a toast (A5).
         Notices(
             alerts,
-            banner = Modifier.align(Alignment.TopEnd).padding(top = if (badgeShows) Metrics.BarFoot else Metrics.TopMargin, end = Metrics.SideMargin),
+            banner = Modifier.align(Alignment.TopEnd).padding(top = if (badgeShows || tabOf(place) != null) Metrics.BarFoot else Metrics.TopMargin, end = Metrics.SideMargin),
         )
     }
 }

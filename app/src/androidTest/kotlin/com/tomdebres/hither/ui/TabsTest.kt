@@ -1,5 +1,6 @@
 package com.tomdebres.hither.ui
 
+import com.tomdebres.hither.ui.theme.Metrics
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -271,7 +272,7 @@ class TabsTest {
         press(Key.DirectionRight)
         assertFocused("request request:6")
         press(Key.DirectionDown)
-        assertFocused("request request:2")
+        assertFocused("request request:4")
         back()
         assertFocused("nav Requests", "Back from Requests' lockups: ")
         assertShows("Requests", "Back from Requests' lockups")
@@ -342,7 +343,7 @@ class TabsTest {
         assertFocused("request request:6")
         assertEquals("on Requests' top line, the bar still there", top, barTop(), 1.5f)
         press(Key.DirectionDown)
-        assertFocused("request request:2")
+        assertFocused("request request:4")
         assertTrue("after a Down from Requests' top line, the bar ends at ${barBottom()} dp", barBottom() <= 0f)
         press(Key.DirectionUp)
         assertFocused("request request:6")
@@ -351,13 +352,20 @@ class TabsTest {
 
     private fun lit(map: PixelMap, x: Int, y: Int): Boolean = map[x, y].let { it.red + it.green + it.blue > 0.3f }
 
+    /** Whether the tab at [box] has the bar's quiet pill behind it (403): lighter than the page just left of it. */
+    private fun quietPill(map: PixelMap, box: Rect): Boolean {
+        val y = box.center.y.roundToInt()
+        val inside = map[(box.left + 4 * rule.density.density).roundToInt(), y]
+        val page = map[(box.left - 3 * rule.density.density).roundToInt(), y]
+        return inside.red - page.red > 0.06f && inside.green - page.green > 0.06f
+    }
+
     /**
-     * Rule 3: the current page's tab is said by its words, never a fill. tv-material's `TabRow` draws a pill behind the
-     * selected tab, which `ThemeRulesTest` cannot see in the sources; here, with focus in each page, nothing but the
-     * words is drawn in the current tab's box. With focus on the tab, the pill is white (focus fills, nothing else).
+     * Rule 3 (403): with focus in each page, the current tab has white words on the bar's quiet pill, no other tab has a
+     * pill, and no white is drawn round its words. With focus on the tab, the pill is white (that fill says focus only).
      */
     @Test
-    fun theCurrentTabIsNotAFill() {
+    fun theCurrentTabHasAQuietPillAndWhiteMeansFocus() {
         show()
         for (tab in listOf("Discover", "Requests", "Issues")) {
             if (tab != "Discover") {
@@ -374,22 +382,21 @@ class TabsTest {
             val map = rule.onRoot().captureToImage().toPixelMap()
             val box = px("nav $tab")
             val words = rule.onNode(hasText(tab) and hasAnyAncestor(hasTestTag("nav $tab")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            var filled = 0
+            var whiteFill = 0
             var white = 0
             for (x in box.left.roundToInt() until box.right.roundToInt()) for (y in box.top.roundToInt() until box.bottom.roundToInt()) {
                 val c = map[x, y]
+                if (!(c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f)) continue
                 val inWords = x >= words.left - 1 && x <= words.right + 1 && y >= words.top - 1 && y <= words.bottom + 1
-                if (inWords) {
-                    if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) white++
-                } else if (c.red + c.green + c.blue > 0.06f) {
-                    filled++
-                }
+                if (inWords) white++ else whiteFill++
             }
-            assertTrue("$tab, current, focus in the page: $filled pixels drawn round its words (a fill)", filled == 0)
+            assertEquals("$tab, current, focus in the page: white pixels round its words (the focus's pill)", 0, whiteFill)
             assertTrue("$tab, current: its words are white ($white pixels)", white > 20)
+            assertTrue("$tab, current: no quiet pill behind its words", quietPill(map, box))
             // the other tabs' words grey, not white
             for (other in pages.keys - tab) {
                 if (!shows("nav $other")) continue
+                assertTrue("$tab current: $other has a pill too", !quietPill(map, px("nav $other")))
                 val o = rule.onNode(hasText(other) and hasAnyAncestor(hasTestTag("nav $other")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 val whiteThere = (o.left.roundToInt() until o.right.roundToInt()).sumOf { x -> (o.top.roundToInt() until o.bottom.roundToInt()).count { y -> map[x, y].let { it.red > 0.9f && it.green > 0.9f && it.blue > 0.9f } } }
                 assertTrue("$tab current: $other's words are white ($whiteThere pixels)", whiteThere <= 2)
@@ -430,7 +437,7 @@ class TabsTest {
         assertFocused("request request:6")
         // from a lower line, Up walks the lines first
         press(Key.DirectionDown)
-        assertFocused("request request:2")
+        assertFocused("request request:4")
         press(Key.DirectionUp, 2)
         assertFocused("nav Requests", "Up from Requests' second line, twice: ")
         toTab("Issues")
@@ -447,21 +454,24 @@ class TabsTest {
         assertFocused("nav Issues", "Up from Issues' filters: ")
     }
 
-    /** Centred, in Tom's order (151), 8 dp apart; Left and Right walk it from end to end. */
+    /**
+     * Across the page (403): the logo at the left margin, the tabs after it in Tom's order (151), the search box and the
+     * account at the right margin; in the same places on every tab. Left and Right walk it from end to end.
+     */
     @Test
-    fun theBarIsCentredAndReadsDiscoverRequestsIssuesSearchAccountOnEveryTabPage() {
+    fun theBarSpansThePageAndReadsDiscoverRequestsIssuesSearchAccountOnEveryTabPage() {
         show()
         val order = listOf("nav Discover", "nav Requests", "nav Issues", "search", "avatar")
         for (tab in listOf("Discover", "Requests", "Issues")) {
             if (tab != "Discover") toTab(tab)
             val box = order.associateWith { px(it) }
             assertEquals("$tab: the bar, left to right", order, order.sortedBy { box.getValue(it).left })
-            val left = box.getValue("nav Discover").left
-            val right = box.getValue("avatar").right
             val width = rule.onRoot().fetchSemanticsNode().size.width
-            assertEquals("$tab: the bar centred, its middle in dp", dp(width / 2f), dp((left + right) / 2f), 1.5f)
-            assertEquals("$tab: from Issues to search, in dp", 8f, dp(box.getValue("search").left - box.getValue("nav Issues").right), 1f)
-            assertEquals("$tab: from search to the account, in dp", 8f, dp(box.getValue("avatar").left - box.getValue("search").right), 1f)
+            assertEquals("$tab: the logo's left margin, in dp", 48f, dp(px("bar logo").left), 1f)
+            assertEquals("$tab: from the logo to the tabs, in dp", 24f, dp(box.getValue("nav Discover").left - px("bar logo").right), 1f)
+            assertEquals("$tab: the account's right margin, in dp", 48f, dp(width - box.getValue("avatar").right), 1f)
+            assertTrue("$tab: the search box is clear of Issues", box.getValue("search").left > box.getValue("nav Issues").right)
+            assertEquals("$tab: from search to the account, in dp", 24f, dp(box.getValue("avatar").left - box.getValue("search").right), 1f)
         }
         upToTheBar()
         assertFocused("nav Issues")
@@ -485,12 +495,12 @@ class TabsTest {
         val order = listOf("nav Discover", "nav Requests", "search", "avatar")
         val box = order.associateWith { px(it) }
         assertEquals("the bar, left to right", order, order.sortedBy { box.getValue(it).left })
-        assertEquals("from Requests to search, in dp", 8f, dp(box.getValue("search").left - box.getValue("nav Requests").right), 1f)
+        assertEquals("the search box keeps its place at the right, in dp", 24f, dp(box.getValue("avatar").left - box.getValue("search").right), 1f)
     }
 
-    /** No icon in any tab, words only (Tom, 2026-11-14, DECISIONS 150), starting 16 dp in; search and the account are icons. */
+    /** No icon in any tab, words only (Tom, 2026-11-14, DECISIONS 150), starting 16 dp in; search is a box with words in it (403), the account an icon. */
     @Test
-    fun theTabsAreWordsAndSearchAndTheAccountAreIcons() {
+    fun theTabsAreWordsSearchIsABoxAndTheAccountAnIcon() {
         show()
         for (page in listOf("Discover", "Requests", "Issues")) {
             if (page != "Discover") toTab(page)
@@ -499,10 +509,10 @@ class TabsTest {
                 val words = rule.onNode(hasText(tab) and hasAnyAncestor(hasTestTag("nav $tab")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 assertEquals("$page: from $tab's start to its words, in dp", 16f, dp(words.left - box.left), 0.5f)
             }
-            for (icon in listOf("search", "avatar")) {
-                assertEquals("$page: $icon has words", 0, rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag(icon)), useUnmergedTree = true).fetchSemanticsNodes().size)
-                assertEquals("$page: $icon is a circle, in dp", dp(px(icon).height), dp(px(icon).width), 0.5f)
-            }
+            assertEquals("$page: the search box's width, in dp", Metrics.BarSearchWidth.value, dp(px("search").width), 0.5f)
+            rule.onNode(hasTestTag("search words") and hasAnyAncestor(hasTestTag("search")), useUnmergedTree = true).assertExists()
+            assertEquals("$page: the account has words", 0, rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag("avatar")), useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertEquals("$page: the account is a circle, in dp", dp(px("avatar").height), dp(px("avatar").width), 0.5f)
         }
         rule.onNode(hasTestTag("user glyph") and hasAnyAncestor(hasTestTag("avatar")), useUnmergedTree = true).fetchSemanticsNode()
     }

@@ -12,10 +12,10 @@ final class SettingsUITests: HitherUITestCase {
         launchSignedOut()
         signIn()
         openSettings()
-        let order = ["signed in as", "server address", "about", "admin account", "sign out"]
+        let order = ["signed in as", "server address", "about", "admin account", "report problem", "sign out"]
         let frames = order.map { element($0).frame.minY }
         XCTAssertTrue(order.allSatisfy { element($0).exists }, "every row: \(order.map { "\($0) \(element($0).exists)" })")
-        XCTAssertEqual(frames, frames.sorted(), "Android's order: the account, the server, About, Admin Account, Sign Out")
+        XCTAssertEqual(frames, frames.sorted(), "Android's order: the account, the server, About, Admin Account, Report a Problem, Sign Out")
         XCTAssertTrue(element("signed in as").label.contains("User 8"), element("signed in as").label)
         // The server by its name, its address without the scheme (the review's F37: "Seerr · http://localhost:55735").
         let server = element("server address").label
@@ -29,13 +29,14 @@ final class SettingsUITests: HitherUITestCase {
         assertUnderTheBar(element("account header"), "the Account section's header, the page's first line")
         // Rows of words, as tvOS's Settings draws them: no symbol before the words, only the system's chevron after them
         // (the review's F13: each row's symbol had its own width, so the words started at three places).
-        for id in ["about", "admin account"] {
+        for id in ["about", "admin account", "report problem"] {
             let symbols = element(id).descendants(matching: .image).matching(NSPredicate(format: "identifier != 'chevron.forward'"))
             XCTAssertEqual(symbols.count, 0, "\(id): words, no symbol: \(symbols.allElementsBoundByIndex.map(\.identifier))")
         }
-        assertSettingsLayout("page Settings", rows: ["about", "admin account", "sign out"], mark: "settings mark")
+        assertSettingsLayout("page Settings", rows: ["about", "admin account", "report problem", "sign out"], mark: "settings mark")
         press(.down)
         waitForFocus("about", "focus arrives on About, the first row that does something")
+        assertFocusedRowWhole("about")
         shoot("tvos-settings")
     }
 
@@ -126,6 +127,53 @@ final class SettingsUITests: HitherUITestCase {
         waitForFocus("about")
     }
 
+    /// Report a Problem with Hither (DECISIONS 407): the code on the screen, read off a screenshot by the system's own QR
+    /// reader, opens the public repository's form with the three values the screen shows, and carries nothing else.
+    func testReportAProblemsCodeCarriesWhatTheScreenShows() throws {
+        launchSignedOut()
+        signIn()
+        openSettings()
+        press(.down)
+        waitForFocus("about")
+        pressUntilFocus(.down, "report problem")
+        assertFocusedRowWhole("report problem")
+        press(.select)
+        let title = assertPageTitle("Report a Problem with Hither", in: "page Report")
+        waitForFocus("report done", "focus on Done, the one thing here that does something")
+        XCTAssertEqual(element("report titles").label, "For a film or series that is wrong or won't play, tell whoever runs your server: Report an Issue, on its own page, goes to them.")
+        XCTAssertTrue(element("report public").label.contains("anyone can read"), element("report public").label)
+        for id in ["problem code", "problem code caption", "report titles"] {
+            let frame = element(id, in: "page Report").frame
+            XCTAssertGreaterThan(frame.minY, title.maxY, "\(id) under the title: \(frame)")
+            XCTAssertLessThanOrEqual(frame.maxY, 1020, "\(id) on the screen: \(frame)")
+        }
+        XCTAssertLessThan(element("problem code").frame.maxX, element("report version").frame.minX, "the code left of the list")
+        shoot("tvos-report")
+
+        let shot = try XCTUnwrap(CIImage(image: XCUIScreen.main.screenshot().image))
+        let reader = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let codes = reader.features(in: shot).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        XCTAssertEqual(codes.count, 1, "one code on the screen: \(codes)")
+        let link = try XCTUnwrap(codes.first.flatMap { URLComponents(string: $0.replacingOccurrences(of: "+", with: "%20")) })
+        XCTAssertEqual("\(link.scheme ?? "")://\(link.host ?? "")\(link.path)", "https://github.com/tomdebres/hither/issues/new")
+        let sent = Dictionary(uniqueKeysWithValues: (link.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(Set(sent.keys), ["template", "version", "device", "system", "tab"], "nothing about the TV the screen does not show")
+        XCTAssertEqual(sent["template"], "problem.yml")
+        XCTAssertEqual(sent["tab"], "1", "kept out of GitHub's own app")
+        for (field, row) in ["version": "report version", "device": "report device", "system": "report system"] {
+            let value = sent[field] ?? ""
+            XCTAssertFalse(value.isEmpty, "\(field) filled in")
+            XCTAssertTrue(element(row).label.hasSuffix(value), "\(field): the link says \(value), the screen \(element(row).label)")
+        }
+
+        press(.select)
+        waitForFocus("report problem", "Done goes back to the row it came from")
+        press(.select)
+        waitForFocus("report done")
+        press(.menu)
+        waitForFocus("report problem", "Menu too")
+    }
+
     func testDiagnosticsListsWhatHitherRecoveredFrom() {
         // Popular Series answers 500: Discover shows the row's failure and Hither records it.
         Fake.set("/fake/rows?fail=tv")
@@ -157,6 +205,7 @@ extension HitherUITestCase {
     /// the 900 points left of the list. Rows measured at rest (a focused row grows).
     func assertSettingsLayout(_ page: String, rows: [String], mark: String, under: CGRect? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element(page).waitForExistence(timeout: 10), page, file: file, line: line)
+        var heights: [CGFloat] = []
         for id in rows {
             let row = element(id, in: page)
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(page): \(id)", file: file, line: line)
@@ -166,10 +215,21 @@ extension HitherUITestCase {
             let frame = cell.exists ? cell.frame : row.frame
             XCTAssertEqual(frame.minX, 1060, accuracy: 24, "\(id) in the list at the right: \(frame)", file: file, line: line)
             XCTAssertEqual(frame.maxX, 1840, accuracy: 24, "\(id) to the safe edge: \(frame)", file: file, line: line)
+            heights.append(frame.height)
             if let under { XCTAssertGreaterThan(frame.minY, under.maxY, "\(id) under the title \(under): \(frame)", file: file, line: line) }
+        }
+        // Rows that do something are one height, with a chevron or without.
+        if let low = heights.min(), let high = heights.max() {
+            XCTAssertLessThanOrEqual(high - low, 2, "\(rows) of one height: \(heights)", file: file, line: line)
         }
         let picture = element(mark, in: page)
         XCTAssertTrue(picture.exists, "\(page): the picture \(mark)", file: file, line: line)
         XCTAssertEqual(picture.frame.midX, 530, accuracy: 24, "\(mark) centred in the left: \(picture.frame)", file: file, line: line)
+        // Level with the list's first line, a section's header or a row (Tom, 2026-12-20: the logo "has some weird alignment").
+        let lines = app.staticTexts.allElementsBoundByIndex.map(\.frame) + app.cells.allElementsBoundByIndex.map(\.frame)
+        let list = lines.filter { $0.minX >= 1000 && $0.height > 0 && $0.minY > (under?.maxY ?? 150) }
+        if let first = list.map(\.minY).min() {
+            XCTAssertEqual(picture.frame.minY, first, accuracy: 24, "\(mark) \(picture.frame) level with the list's first line at \(first)", file: file, line: line)
+        }
     }
 }

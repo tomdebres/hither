@@ -307,6 +307,26 @@ class RequestsModelTest {
     }
 
     @Test
+    fun `Try Again at the end goes when a refresh finds the list is no longer that long`() = runTest {
+        val requests = model()
+        requests.open()
+        runCurrent()
+        script.pageAt(0).complete(page((20 downTo 11).map { request(it) }, total = 12))
+        advanceUntilIdle()
+        requests.focused(7)
+        runCurrent()
+        script.pageAt(10).completeExceptionally(SeerrException.Http(500, null))
+        advanceUntilIdle()
+        assertTrue(requests.moreFailed)
+        requests.refresh()
+        runCurrent()
+        script.pageAt(0, take = 10).complete(page((20 downTo 13).map { request(it) }))
+        advanceUntilIdle()
+        assertEquals(8, requests.rows.size)
+        assertFalse(requests.moreFailed)
+    }
+
+    @Test
     fun `a title whose details failed is asked for again at the next refresh`() = runTest {
         val requests = model()
         requests.open()

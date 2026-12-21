@@ -74,17 +74,23 @@ fun signInMethods(settings: PublicSettings, seerrVersion: String?): SignInMethod
     )
 }
 
+/**
+ * What Seerr 3.0.0 calls itself: the release went out with a development build's version number, so its `/status` names
+ * its commit (seen on its own image, `ghcr.io/seerr-team/seerr:v3.0.0`). 3.0.1 says "3.0.1".
+ */
+private const val SEERR_3_0_0 = "develop-8b0831cd9af7ce5c2cc955aeba47863abd41f092"
+
 /** Whether Seerr's methods want its version read first: only a Jellyfin server's, for Quick Connect. */
 fun wantsSeerrVersion(settings: PublicSettings): Boolean =
     settings.mediaServerLogin && MediaServerKind.of(settings.mediaServerType) == MediaServerKind.JELLYFIN
 
 /**
  * Whether a Seerr of [version] has Quick Connect: 3.4.0 and later. A development build ("develop-<sha>") is newer
- * than every release, so yes; anything that does not read as a version, no.
+ * than every release, so yes, but for [SEERR_3_0_0]; anything that does not read as a version, no.
  */
 fun hasQuickConnect(version: String): Boolean {
     val text = version.trim().removePrefix("v")
-    if (text.startsWith("develop")) return true
+    if (text.startsWith("develop")) return text != SEERR_3_0_0
     val parts = text.substringBefore('-').split('.')
     if (parts.size < 2) return false
     val numbers = parts.take(3).map { it.toIntOrNull() ?: return false }

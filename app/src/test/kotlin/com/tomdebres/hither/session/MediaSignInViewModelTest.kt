@@ -31,11 +31,13 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaSignInViewModelTest {
     private val dispatcher = StandardTestDispatcher()
+    /** The server typed, as every test types it, and where the gateway found it. */
+    private val typed = "seerr.test:5055"
     private val base = "http://seerr.test:5055"
     private val session = Session(User(id = 14, displayName = "Plex Member"), PublicSettings(applicationTitle = "Seerr"), base)
 
     private fun offer(local: Boolean = true, plex: Boolean = false, password: Boolean = false, quickConnect: Boolean = false, kind: MediaServerKind = MediaServerKind.PLEX) =
-        ServerOffer(base, "Seerr", SignInMethods(local, plex, password, quickConnect, kind), approveAt = null)
+        ServerOffer(base, "Seerr", SignInMethods(local, plex, password, quickConnect, kind), approveAt = null, asked = "https://seerr.test:5055")
 
     /** A gateway whose every answer a test hands over by hand. */
     private class Fake(var restored: Restored = Restored.NoAccount) : SessionGateway {
@@ -52,10 +54,20 @@ class MediaSignInViewModelTest {
         override val stuck: Flow<SignInFailure> = Channel<SignInFailure>().receiveAsFlow()
 
         override suspend fun restore(): Restored = restored
-        override suspend fun signIn(request: SignInRequest): Session = error("not here")
+        val signIns = mutableListOf<SignInRequest>()
+        override suspend fun signIn(request: SignInRequest): Session {
+            signIns += request
+            return waitAnswer.await()
+        }
+        val finds = mutableListOf<String>()
+        var findAnswer: () -> String = { error("not here") }
+        override suspend fun find(typed: String): String {
+            finds += typed
+            return findAnswer()
+        }
         override suspend fun signOut() = Unit
-        override suspend fun offer(baseUrl: String): ServerOffer {
-            offers += baseUrl
+        override suspend fun offer(typed: String): ServerOffer {
+            offers += typed
             return offerAnswer.await()
         }
         override suspend fun signInWithMediaServer(request: SignInRequest): Session {
@@ -112,7 +124,7 @@ class MediaSignInViewModelTest {
         vm.onServerDone()
         gateway.offerAnswer.complete(offer(plex = true))
         advanceUntilIdle()
-        assertEquals(listOf(base), gateway.offers)
+        assertEquals(listOf(typed), gateway.offers)
         assertEquals(offer(plex = true), vm.form.offer)
         assertFalse(vm.form.checking)
         assertEquals("Seerr", vm.form.serverTitle)
@@ -151,7 +163,7 @@ class MediaSignInViewModelTest {
         vm.onServer("seerr.test:5055")
         vm.onServerDone()
         advanceUntilIdle()
-        assertEquals(listOf(base), gateway.offers)
+        assertEquals(listOf(typed), gateway.offers)
         assertTrue(vm.form.checking)
         vm.onServer("")
         assertFalse(vm.form.checking)
@@ -164,7 +176,7 @@ class MediaSignInViewModelTest {
         vm.onServer("seerr.test:5055")
         vm.onServerDone()
         advanceUntilIdle()
-        assertEquals(listOf(base, base), gateway.offers)
+        assertEquals(listOf(typed, typed), gateway.offers)
         assertEquals(offer(plex = true), vm.form.offer)
     }
 
@@ -180,6 +192,56 @@ class MediaSignInViewModelTest {
         assertEquals(SignInFailure.UNREACHABLE, vm.form.failure)
         assertNull(vm.form.offer)
         assertFalse(vm.form.checking)
+    }
+
+    // ---- the address found (DECISIONS 400) ------------------------------------------------------------------
+
+    private fun SessionViewModel.fill() {
+        onServer(typed)
+        onEmail("tv@example.invalid")
+        onPassword("secret")
+    }
+
+    @Test
+    fun `the password goes to the address that was found - and no other is asked for`() = runTest(dispatcher) {
+        val gateway = Fake()
+        val vm = offered(gateway, offer())
+        vm.fill()
+        assertEquals("the offer stays while the text is the same address", offer(), vm.form.offer)
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(listOf(SignInRequest(base, "tv@example.invalid", "secret")), gateway.signIns)
+        assertTrue(gateway.finds.isEmpty())
+    }
+
+    @Test
+    fun `a sign-in sent before the server was read finds it first`() = runTest(dispatcher) {
+        val gateway = Fake().apply { findAnswer = { base } }
+        val vm = SessionViewModel(gateway)
+        advanceUntilIdle()
+        vm.fill()
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals(listOf(typed), gateway.finds)
+        assertEquals(base, gateway.signIns.single().baseUrl)
+    }
+
+    @Test
+    fun `a server that is not found is said - and no password is sent`() = runTest(dispatcher) {
+        val gateway = Fake().apply { findAnswer = { throw SignInFailed(SignInFailure.WEB_LOGIN, null) } }
+        val vm = SessionViewModel(gateway)
+        advanceUntilIdle()
+        vm.fill()
+        vm.submit()
+        advanceUntilIdle()
+        assertTrue(gateway.signIns.isEmpty())
+        assertEquals(SignInFailure.WEB_LOGIN, vm.form.failure)
+        assertFalse(vm.form.submitting)
+        // Read again and found: what was said about the address goes.
+        vm.onServerDone()
+        gateway.offerAnswer.complete(offer())
+        advanceUntilIdle()
+        assertNull(vm.form.failure)
     }
 
     // ---- Plex -----------------------------------------------------------------------------------------------

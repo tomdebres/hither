@@ -80,6 +80,7 @@ class WordsParityTest {
         "TalkBack's words for Android's own admin mark" to listOf("admin_mark_said"),
         "Android's Switch with no name to hand (tvOS always has one)" to listOf("admin_switch_in"),
         "built in code on tvOS: the code spelt out, the wait as minutes and seconds" to listOf("code_described", "switch_wait"),
+        "the scores as words on a title's first screen (403); tvOS draws each source's mark" to listOf("score_critics", "score_audience"),
         "the empty person page's line, a stop for focus (A5; A4's follow-up): tvOS's page shows its header alone" to listOf("person_empty"),
     )
 

@@ -1,20 +1,28 @@
 package com.tomdebres.hither.ui
 
-import com.tomdebres.hither.core.rules.ImageSource
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tomdebres.hither.core.Permission
 import com.tomdebres.hither.core.model.MediaInfo
@@ -27,6 +35,7 @@ import com.tomdebres.hither.core.model.PublicSettings
 import com.tomdebres.hither.core.model.RequestPage
 import com.tomdebres.hither.core.model.RequestStatus
 import com.tomdebres.hither.core.model.User
+import com.tomdebres.hither.core.rules.ImageSource
 import com.tomdebres.hither.core.rules.RequestTitle
 import com.tomdebres.hither.core.rules.discoverPlan
 import com.tomdebres.hither.session.Session
@@ -118,7 +127,7 @@ class RecentRequestersTest {
         assertEquals("cards naming who asked", 3, named())
         for ((id, name) in listOf(3 to "Robin", 2 to "Sasha", 1 to "TV")) {
             val card = rule.onNode(hasTestTag("recent request:$id")).fetchSemanticsNode().boundsInRoot
-            // since A3 the name is in the lockup's caption, under its backdrop (DECISIONS 320)
+            // on the card, under its title (403; in a caption under the backdrop from A3 until then)
             val title = rule.onNode(hasTestTag("recent title") and hasAnyAncestor(hasTestTag("lockup recent request:$id")), useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
             val line = rule.onNode(hasTestTag("recent requester") and hasAnyAncestor(hasTestTag("lockup recent request:$id")), useUnmergedTree = true)
@@ -126,8 +135,40 @@ class RecentRequestersTest {
             rule.onNode(hasText(name) and hasAnyAncestor(hasTestTag("recent requester")) and hasAnyAncestor(hasTestTag("lockup recent request:$id")), useUnmergedTree = true)
                 .assertExists("card $id names $name")
             assertTrue("card $id: the name is under the title ($line, title $title)", line.top >= title.bottom - 1f)
-            assertTrue("card $id: the name is under the backdrop, at its left ($line, picture $card)", line.top >= card.bottom && line.left >= card.left - 1f)
+            assertTrue("card $id: the name is inside the card ($line, card $card)", line.top >= card.top && line.bottom <= card.bottom && line.left >= card.left && line.right <= card.right)
         }
+    }
+
+    /** A title opened from the tenth card, and Back: the row is on that card, with focus (it opened at its start until 403). */
+    @Test
+    fun backFromTheLastCardsTitleReturnsToIt() {
+        val session = Session(User(id = 8, displayName = "TV", permissions = Permission.REQUEST), PublicSettings(applicationTitle = "Seerr", localLogin = true))
+        var open by mutableStateOf(false)
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val model = remember { DiscoverModel(rows, session, scope, plans = PlanSource { discoverPlan(null, Permission.REQUEST) }) }
+            val recent = remember { RequestsModel(Requests((9 downTo 0).map { request(it + 1, tv) }), scope) }
+            LaunchedEffect(recent) { recent.open() }
+            DpadHost { if (!open) DiscoverScreen(model, onOpen = { open = true }, recent = recent) }
+        }
+        awaitCards(10)
+        awaitFocus("recent request:10")
+        repeat(9) {
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            rule.waitForIdle()
+        }
+        awaitFocus("recent request:1")
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertTrue("Select opened no title", open)
+        rule.runOnIdle { open = false }
+        awaitFocus("recent request:1")
+    }
+
+    private fun awaitFocus(tag: String) {
+        val on = { rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrElseNullable(SemanticsProperties.TestTag) { null } }
+        runCatching { rule.waitUntil(5_000) { on() == tag } }
+        assertEquals("focus", tag, on())
     }
 
     @Test

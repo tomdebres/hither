@@ -283,7 +283,7 @@ private struct FilterSheet: View {
     }
 
     private func header(_ text: String) -> some View {
-        Text(text)
+        FormHeader(words: text)
     }
 }
 
@@ -300,7 +300,8 @@ private struct LanguageList: View {
                 row(language.englishName, code: language.code, id: language.code)
             }
         }
-        .navigationTitle(Words.originalLanguage)
+        .modifier(SheetLook(title: Words.originalLanguage))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("language list")
     }
 

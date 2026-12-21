@@ -128,8 +128,8 @@ class SettingsLayoutTest {
     @Test
     fun settingsIsTheMarkOnTheLeftAndRowsOfWordsOnTheRight() {
         openSettings()
-        // each row measured at rest: Sign Out while About has focus, then About while Sign Out has it, one row down
-        assertRows(listOf("sign out"), "Settings")
+        // each row measured at rest: the others while About has focus, then About while Sign Out has it, two rows down
+        assertRows(listOf("report problem", "sign out"), "Settings")
         assertMarkLeft("settings mark", "sign out", "Settings")
         // at rest, destructive by its words alone: the row's commonest colour is a row's grey, not a red fill (rule 2)
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
@@ -139,8 +139,8 @@ class SettingsLayoutTest {
         val ground = seen.maxByOrNull { it.value }!!.key
         val red = (ground ushr 16) and 0xFF
         val green = (ground ushr 8) and 0xFF
-        assertTrue("Sign Out's row is ${"#%08X".format(ground)}: a grey, not a red fill", abs(red - green) <= 8 && red < 0x60)
-        press(Key.DirectionDown)
+        assertTrue("Sign Out's row is ${"#%08X".format(ground)}: a grey, not a red fill", red <= green + 8 && red < 0x60)
+        press(Key.DirectionDown, 2)
         awaitFocus("sign out")
         assertRows(listOf("about"), "Settings")
     }

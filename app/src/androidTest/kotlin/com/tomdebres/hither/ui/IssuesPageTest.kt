@@ -492,9 +492,9 @@ class IssuesPageTest {
         press(Key.DirectionRight)
         assertFocused("issue:1", "Right from the filters: ")
         assertEquals(listOf("open"), listed.toList())
-        // each lockup: the title, Open as a glyph and its word, and what and when under it (tvOS's)
+        // each card (403): the title, what and when under it, and Open as a pill
         rule.onAllNodesWithTag("issue status Open", useUnmergedTree = true).assertCountEquals(2)
-        assertEquals("Film 1", words("card title", under = "lockup issue:1"))
+        assertEquals("Film 1", words("request title", under = "lockup issue:1"))
         assertEquals("Audio", words("card line", under = "lockup issue:1"))
         assertEquals("Subtitle", words("card line", under = "lockup issue:3"))
         // the two lockups side by side, the caption under the picture
@@ -502,6 +502,10 @@ class IssuesPageTest {
         val three = rule.onNode(hasTestTag("lockup issue:3"), useUnmergedTree = true).getBoundsInRoot()
         assertEquals("one line: the same top", one.top.value, three.top.value, 1f)
         assertTrue("side by side", three.left >= one.right)
+        assertTrue("a card, wider than tall (403): ${one.right - one.left} x ${one.bottom - one.top}", one.right - one.left > one.bottom - one.top)
+        val pill = rule.onNode(hasTestTag("issue status Open") and hasAnyAncestor(hasTestTag("lockup issue:1")), useUnmergedTree = true).getBoundsInRoot()
+        val line = rule.onNode(hasTestTag("card line") and hasAnyAncestor(hasTestTag("lockup issue:1")), useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("the pill under the card's line, inside the card", pill.top >= line.bottom && pill.bottom <= one.bottom)
         // Left back to the chosen filter; Down to Resolved, Select chooses it and focus stays there
         press(Key.DirectionLeft)
         assertFocused("issue filter open", "Left from the grid: ")

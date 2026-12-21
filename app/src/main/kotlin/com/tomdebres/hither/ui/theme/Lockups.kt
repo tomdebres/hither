@@ -11,9 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,42 +36,45 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
-import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardContainerDefaults
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Constraints
-import com.tomdebres.hither.core.rules.BadgeKind
-import com.tomdebres.hither.ui.components.HitherIcons
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.tomdebres.hither.core.rules.BadgeKind
 import com.tomdebres.hither.core.rules.StatusBadge
 import com.tomdebres.hither.core.rules.TitleCard
 import com.tomdebres.hither.core.rules.chip
+import com.tomdebres.hither.ui.components.HitherIcons
 import com.tomdebres.hither.ui.components.LocalDrawProbe
 import com.tomdebres.hither.ui.components.ReportRecomposition
 import com.tomdebres.hither.ui.components.focusScale
@@ -90,8 +94,12 @@ import com.tomdebres.hither.ui.components.focusScale
  * ([LockupCard]). A3 measured both (DECISIONS 321).
  */
 @Composable
-private fun rememberLockupClick(onSelect: () -> Unit, busy: Boolean = false, onLongClick: (() -> Unit)? = null): TvClick =
-    rememberTvClick(onSelect, busy = busy, scale = Metrics.FocusScale, onLongClick = onLongClick)
+private fun rememberLockupClick(
+    onSelect: () -> Unit,
+    busy: Boolean = false,
+    scale: Float = Metrics.FocusScale,
+    onLongClick: (() -> Unit)? = null,
+): TvClick = rememberTvClick(onSelect, busy = busy, scale = scale, onLongClick = onLongClick)
 
 /** A lockup picture's corners (tvOS's 12 points). */
 private val ImageShape = RoundedCornerShape(Metrics.ImageRadius)
@@ -99,8 +107,19 @@ private val ImageShape = RoundedCornerShape(Metrics.ImageRadius)
 /** A poster lockup's whole height: the picture and its caption. A shelf of them is this tall. */
 val PosterLockupHeight: Dp = Metrics.PosterHeight + Metrics.CaptionHeight
 
-/** A backdrop lockup's whole height (Recent Requests). */
+/** A backdrop lockup's whole height (a collection). */
 val BackdropLockupHeight: Dp = Metrics.BackdropHeight + Metrics.CaptionHeight
+
+/** A request card's corners, and its poster's. */
+private val RequestShape = RoundedCornerShape(Metrics.RequestCardRadius)
+private val RequestPosterShape = RoundedCornerShape(6.dp)
+
+/**
+ * The shade over a request's backdrop: the picture through it behind the words, gone to slate behind the poster, so the
+ * poster stands clear. The words are white on it: [REQUEST_SHADE] holds them over a white picture (`ThemeColoursTest`).
+ */
+internal const val REQUEST_SHADE = 0.68f
+private val RequestShade = easedAcross(Tokens.Placeholder, Fade(from = REQUEST_SHADE, to = 0.96f))
 
 /** A portrait lockup's caption: the name on up to two lines and the part under it. */
 private val PortraitCaption = Metrics.CaptionGap + 20.dp * 2 + 16.dp
@@ -116,6 +135,10 @@ private const val POSTER_WIDTH_PX = 240
 private const val POSTER_HEIGHT_PX = 360
 private const val BACKDROP_WIDTH_PX = 410
 private const val BACKDROP_HEIGHT_PX = 230
+private const val CARD_BACKDROP_WIDTH_PX = 528
+private const val CARD_BACKDROP_HEIGHT_PX = 297
+private const val CARD_POSTER_WIDTH_PX = 154
+private const val CARD_POSTER_HEIGHT_PX = 232
 private const val PORTRAIT_PX = 200
 
 /**
@@ -142,11 +165,7 @@ class LockupStatus private constructor(
     }
 }
 
-/** What a poster lockup says under its title: the year, and the kind of title where its row mixes films and series. */
-fun lockupSubtitle(card: TitleCard, mixed: Boolean): String? =
-    listOfNotNull(card.year, if (mixed) card.type.chip else null).takeIf { it.isNotEmpty() }?.joinToString(Formats.Separator)
-
-/** Whether [cards] mix films and series: their lockups then say which each is (Seerr's MOVIE and SERIES chips, as words). */
+/** Whether [cards] mix films and series: their posters then say which each is, as a pill ([KindPill]). */
 fun mixesKinds(cards: Iterable<TitleCard>): Boolean = cards.mapTo(HashSet()) { it.type }.size > 1
 
 /**
@@ -263,34 +282,18 @@ private fun LockupCaption(
 }
 
 /**
- * An issue's status as its glyph and words (tvOS's `IssueStatusLabel`): Seerr's warning yellow with an alert for Open,
- * its green with a tick for Resolved, drawn as every status glyph is (rule 4). Tagged `issue status <words>`.
- */
-@Composable
-private fun IssueStatusLabel(open: Boolean, words: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier.testTag("issue status $words"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Glyph(if (open) HitherIcons.AlertCircle else HitherIcons.Check, if (open) BadgeKind.WARNING else BadgeKind.SUCCESS)
-        BasicText(words, style = HitherType.Caption.copy(color = Tokens.Text), maxLines = 1, modifier = Modifier.padding(end = 2.dp))
-    }
-}
-
-/**
  * A caption's line that falls back to its most useful part (tvOS's `ViewThatFits`): [text] where it fits the caption's
  * width, else [short] ("2 days ago" for "2 days ago by User 1"), cut where even that does not fit (a long issue kind on a
  * narrow poster): `ViewThatFits` takes its last choice when none fits. Measured, never recomposed for it.
  * Tagged [tag] with the whole line as its words, whichever is drawn, so TalkBack and the tests read the whole.
  */
 @Composable
-private fun FittingLine(text: String, short: String?, tag: String) {
+private fun FittingLine(text: String, short: String?, tag: String, colour: Color = Tokens.TextSecondary) {
+    val style = HitherType.Caption.copy(color = colour)
     if (short == null || short == text) {
-        CaptionLine(text, tag)
+        BasicText(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
         return
     }
-    val style = HitherType.Caption.copy(color = Tokens.TextSecondary)
     Layout(
         contents = listOf(
             { BasicText(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -322,9 +325,9 @@ private fun CaptionLine(text: String, tag: String, centred: Boolean = false) {
 private fun captionColours() = CardContainerDefaults.contentColor(contentColor = Tokens.TextSecondary, focusedContentColor = Tokens.Text)
 
 /**
- * A title as a poster lockup (tvOS's `TitleCardView`): the poster with the title's status glyph in its corner, the title
- * and the year under it, and the kind of title where the row mixes films and series ([mixed]). Select opens the title;
- * TalkBack reads the title, then the overview (the focused card's overview went, Tom's Q4). [subtitle] replaces the year
+ * A title as a poster lockup (tvOS's `TitleCardView`): the poster with the title's status glyph in its right corner, and
+ * in its left the kind of title where the row mixes films and series ([mixed]; 403), the title and the year under it.
+ * Select opens the title; TalkBack reads the title, then its kind where that shows, then the overview. [subtitle] replaces the year
  * (a person's part in a credit). A list's lockup ([status], A6) has the status's glyph and word under the title instead,
  * and no glyph on the poster. Tagged `card <key>` on the card that takes focus ([tag] where the key is not unique).
  */
@@ -353,7 +356,7 @@ fun PosterLockup(
                 click = click,
                 tag = tag,
                 description = card.title,
-                state = card.overview,
+                state = listOfNotNull(card.type.chip.takeIf { mixed }, card.overview).joinToString(". ").ifEmpty { null },
                 modifier = modifier,
                 width = Metrics.PosterWidth,
                 height = Metrics.PosterHeight,
@@ -361,6 +364,7 @@ fun PosterLockup(
                 picture = poster,
                 onFocused = onFocused,
             ) {
+                if (mixed) KindPill(card.type, Modifier.align(Alignment.TopStart).padding(GlyphInset))
                 if (status == null) card.badge?.let { StatusGlyph(it, Modifier.align(Alignment.TopEnd).padding(GlyphInset)) }
             }
         },
@@ -369,10 +373,10 @@ fun PosterLockup(
                 when {
                     status != null -> {
                         val badge = status.badge
-                        if (badge != null) StatusLabel(badge, Modifier.padding(top = 2.dp)) else IssueStatusLabel(status.open, status.words, Modifier.padding(top = 2.dp))
+                        if (badge != null) StatusLabel(badge, Modifier.padding(top = 2.dp)) else IssuePill(status.open, status.words, Modifier.padding(top = 2.dp))
                         status.line?.let { FittingLine(it, status.short, "card line") }
                     }
-                    else -> (subtitle ?: lockupSubtitle(card, mixed))?.let { CaptionLine(it, "card subtitle") }
+                    else -> (subtitle ?: card.year)?.let { CaptionLine(it, "card subtitle") }
                 }
             }
         },
@@ -387,7 +391,105 @@ fun PosterLockup(
 private val GlyphInset = 6.dp
 
 /**
- * A 16:9 lockup (tvOS's backdrop lockups: Recent Requests, a collection): the picture, the title under it, and [line]
+ * A request or an issue as a card (403; Discover's Recent Requests, My Requests, Issues): the title's [backdrop] under a
+ * slate shade; at the left the [year], the [title] on up to two lines, who asked ([requester], Discover's) or the
+ * [status]'s line (when, who moved it on, an issue's kind), and the status as a pill; at the right the [poster].
+ * Everything is on the card, so nothing is under it. Focus as a lockup's (the white edge, its scale in the layer phase),
+ * gentler as the card is wide. [title] null draws a placeholder bar where it will be (a list reads names after the
+ * list). Tagged [tag] on the card that takes focus, its title [titleTag]. [width] is a list's column's ([listCardWidth]).
+ */
+@Composable
+fun RequestCard(
+    backdrop: String?,
+    poster: String?,
+    year: String?,
+    title: String?,
+    requester: String?,
+    status: LockupStatus?,
+    onSelect: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+    titleTag: String = "request title",
+    width: Dp = Metrics.RequestCardWidth,
+    onLongClick: (() -> Unit)? = null,
+) {
+    ReportRecomposition("request card view $tag")
+    val click = rememberLockupClick(onSelect, scale = Metrics.WideFocusScale, onLongClick = onLongClick)
+    val context = LocalContext.current
+    val picture = remember(backdrop, context) {
+        backdrop?.let { ImageRequest.Builder(context).data(it).size(CARD_BACKDROP_WIDTH_PX, CARD_BACKDROP_HEIGHT_PX).build() }
+    }
+    val cover = remember(poster, context) {
+        poster?.let { ImageRequest.Builder(context).data(it).size(CARD_POSTER_WIDTH_PX, CARD_POSTER_HEIGHT_PX).build() }
+    }
+    // the whole card, for the tests, as a lockup's
+    Box(Modifier.testTag("lockup $tag")) {
+        LockupCard(
+            click = click,
+            tag = tag,
+            description = title.orEmpty(),
+            modifier = modifier,
+            width = width,
+            height = Metrics.RequestCardHeight,
+            shape = RequestShape,
+            picture = picture,
+            onFocused = onFocused,
+            state = listOfNotNull(requester, status?.words, status?.line).joinToString(". ").ifEmpty { null },
+        ) {
+            if (picture != null) Box(Modifier.matchParentSize().background(RequestShade))
+            Row(Modifier.matchParentSize().padding(Metrics.RequestCardInset), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val room = requestCardRoom(LocalDensity.current, line = requester != null || status?.line != null, pill = status != null)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    if (year != null && room.year) BasicText(year, style = HitherType.Caption.copy(color = Tokens.Text), maxLines = 1)
+                    if (title != null) {
+                        BasicText(
+                            title,
+                            style = HitherType.Heading.copy(color = Tokens.Text),
+                            maxLines = room.titleLines,
+                            overflow = TextOverflow.Ellipsis,
+                            // measured last, in what the line and the pill under it leave: they keep their places
+                            modifier = Modifier.weight(1f, fill = false).testTag(titleTag),
+                        )
+                    } else {
+                        Box(Modifier.size(width * 0.45f, 14.dp).clip(CircleShape).background(Tokens.Surface))
+                    }
+                    if (requester != null) RequesterLine(requester, Modifier.padding(top = 4.dp))
+                    status?.line?.let { line ->
+                        Box(Modifier.padding(top = 4.dp)) { FittingLine(line, status.short, "card line", Tokens.Text) }
+                    }
+                    when {
+                        status?.badge != null -> StatusPill(status.badge, Modifier.padding(top = 8.dp))
+                        status != null -> IssuePill(status.open, status.words, Modifier.padding(top = 8.dp))
+                    }
+                }
+                Box(Modifier.width(Metrics.RequestCardPosterWidth).fillMaxHeight().clip(RequestPosterShape).background(Tokens.Surface)) {
+                    if (cover != null) AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+/** What a request card has room for over its line and its pill: the title's lines, and whether the year is over it. */
+internal data class RequestCardRoom(val titleLines: Int, val year: Boolean)
+
+/**
+ * The card's height is fixed (its poster's, and its place in a shelf or a grid), and the system's text size is not: larger
+ * words take the year's place, then the title's second line, and never the status, which is what the card is for. At
+ * Android's usual size everything fits.
+ */
+internal fun requestCardRoom(density: Density, line: Boolean, pill: Boolean): RequestCardRoom = with(density) {
+    val caption = HitherType.Caption.lineHeight.toDp()
+    val heading = HitherType.Heading.lineHeight.toDp()
+    val under = (if (line) caption + 4.dp else 0.dp) + (if (pill) HitherType.Label.lineHeight.toDp() + 12.dp else 0.dp)
+    val left = Metrics.RequestCardHeight - Metrics.RequestCardInset * 2 - under
+    listOf(RequestCardRoom(2, true), RequestCardRoom(2, false), RequestCardRoom(1, true))
+        .firstOrNull { heading * it.titleLines + (if (it.year) caption else 0.dp) <= left } ?: RequestCardRoom(1, false)
+}
+
+/**
+ * A 16:9 lockup (tvOS's backdrop lockups: a collection): the picture, the title under it, and [line]
  * under the title. [title] null draws a placeholder bar where the title will be (a list reads names after the list).
  */
 @Composable
@@ -516,21 +618,31 @@ fun PlaceholderLockup(
     shape: Shape = ImageShape,
 ) {
     Column(modifier.width(width)) {
-        Box(
-            Modifier
-                .focusScale(focused, scale = Metrics.FocusScale)
-                .size(width, height)
-                .clip(shape)
-                .background(Tokens.Placeholder)
-                .then(if (focused) Modifier.border(Metrics.LockupEdge, Tokens.Text, shape) else Modifier),
-        )
+        PlaceholderPicture(width, height, focused, shape, Metrics.FocusScale)
         Spacer(Modifier.height(Metrics.CaptionGap + 3.dp))
         Box(Modifier.size(width * 0.6f, 14.dp).clip(CircleShape).background(Tokens.Placeholder))
     }
 }
 
+/** A request card's place while its shelf loads, as [PlaceholderLockup]: the card has no caption under it. */
+@Composable
+fun PlaceholderRequestCard(focused: Boolean = false, width: Dp = Metrics.RequestCardWidth) =
+    PlaceholderPicture(width, Metrics.RequestCardHeight, focused, RequestShape, Metrics.WideFocusScale)
+
+@Composable
+private fun PlaceholderPicture(width: Dp, height: Dp, focused: Boolean, shape: Shape, scale: Float) {
+    Box(
+        Modifier
+            .focusScale(focused, scale = scale)
+            .size(width, height)
+            .clip(shape)
+            .background(Tokens.Placeholder)
+            .then(if (focused) Modifier.border(Metrics.LockupEdge, Tokens.Text, shape) else Modifier),
+    )
+}
+
 /**
- * A shelf's header (tvOS's `ShelfTitle`): titleMedium, in the words Seerr gives the row, with [Metrics.AboveShelf] over it
+ * A shelf's header (tvOS's `ShelfTitle`): `HitherType.Heading`, in the words Seerr gives the row, with [Metrics.AboveShelf] over it
  * and [Metrics.BelowShelfTitle] under it, so a lifted lockup clears it (tvOS's F31). [Metrics.ShelfHeader] tall.
  */
 @Composable
@@ -539,7 +651,7 @@ fun ShelfTitle(title: String, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(Metrics.AboveShelf))
         Text(
             title,
-            style = HitherType.Subtitle,
+            style = HitherType.Heading,
             color = Tokens.Text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -605,10 +717,12 @@ fun LockupButton(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
     busy: Boolean = false,
+    width: Dp = Metrics.PosterWidth,
+    height: Dp = Metrics.PosterHeight,
     face: @Composable BoxScope.() -> Unit,
 ) {
     ReportRecomposition("lockup button $tag")
-    val click = rememberLockupClick(onSelect, busy = busy)
+    val click = rememberLockupClick(onSelect, busy = busy, scale = if (width > Metrics.PosterWidth) Metrics.WideFocusScale else Metrics.FocusScale)
     StandardCardContainer(
         imageCard = {
             LockupCard(
@@ -616,15 +730,15 @@ fun LockupButton(
                 tag = tag,
                 description = description,
                 modifier = modifier,
-                width = Metrics.PosterWidth,
-                height = Metrics.PosterHeight,
-                shape = ImageShape,
+                width = width,
+                height = height,
+                shape = if (width > Metrics.PosterWidth) RequestShape else ImageShape,
                 picture = null,
                 onFocused = onFocused,
                 content = face,
             )
         },
-        title = { if (caption != null) LockupCaption(caption, Metrics.PosterWidth, "lockup caption $tag") },
+        title = { if (caption != null) LockupCaption(caption, width, "lockup caption $tag") },
         contentColor = captionColours(),
         // the whole lockup, picture and caption, for the tests
         modifier = Modifier.testTag("lockup $tag"),
@@ -678,6 +792,6 @@ fun Modifier.bringIntoViewAtRest(): Modifier = then(BringIntoViewAtRest)
 fun RequesterLine(name: String, modifier: Modifier = Modifier) {
     Row(modifier.testTag("recent requester"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         com.tomdebres.hither.ui.components.UserGlyph(Modifier.size(12.dp))
-        BasicText(name, style = HitherType.Caption.copy(color = Tokens.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(name, style = HitherType.Caption.copy(color = Tokens.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

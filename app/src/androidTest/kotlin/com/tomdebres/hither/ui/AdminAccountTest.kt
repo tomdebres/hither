@@ -272,8 +272,10 @@ class AdminAccountTest {
         assertEquals(1, opened)
         press(Key.DirectionUp)
         awaitFocus("about")
-        // the admin's row, then Sign Out last (polish 2, item 25; Diagnostics is About's since A7)
+        // the admin's row, Report a Problem (407), then Sign Out last (polish 2, item 25; Diagnostics is About's since A7)
         press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        awaitFocus("report problem")
         press(Key.DirectionDown)
         awaitFocus("sign out")
     }

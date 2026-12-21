@@ -6,7 +6,7 @@ import SwiftUI
 /// the library, "All" first; the one season chosen when it is alone, core's `issueDraft`), Seerr's four types (F16: no
 /// longer a row of pills with the chosen one prominent), each a row as tvOS's Settings draws a choice (`FormPick`: its
 /// name left, the choice right, Select opens the list with a tick and a pick goes back), the words (required, typed with
-/// tvOS's keyboard; S23: no red asterisk), then Submit Issue as the last row. One press, one report ("Submitting…" while
+/// tvOS's keyboard; S23: no red asterisk), then Submit Issue at the foot. One press, one report ("Submitting…" while
 /// out). Menu closes it, and focus goes back to the button. A report that fails keeps the form, and its alert says why.
 struct IssueSheet: View {
     let model: TitleModel
@@ -19,7 +19,11 @@ struct IssueSheet: View {
         let seasons = IssuesKt.issueSeasons(page: page).map(\.int32Value)
         let episodes = draft.season > 0 ? IssuesKt.issueEpisodes(page: page, season: draft.season) : 0
         let words = !draft.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        FormSheet(Words.reportIssue, id: "issue modal") {
+        FormSheet(
+            title: Words.reportIssue, subject: page.title, subjectId: "issue subject", id: "issue modal",
+            // The type and the words, and for a series its season and episode.
+            height: Metrics.sheetHeight(rows: seasons.isEmpty ? 3 : 5)
+        ) {
             Section {
                 if !seasons.isEmpty {
                     FormPick(
@@ -42,9 +46,6 @@ struct IssueSheet: View {
                     selection: draft.type, id: "issue type"
                 ) { type in edit(type: type) }
                 .focused($focus, equals: "issue type")
-            } header: {
-                FormHeader(words: page.title)
-                    .accessibilityIdentifier("issue subject")
             }
             Section {
                 // The field's own capsule alone, not inside a row's (the review's F8: a capsule in a capsule).
@@ -55,13 +56,12 @@ struct IssueSheet: View {
             } header: {
                 FormHeader(words: Words.whatsWrong)
             }
-            Section {
-                // While the report is out it keeps focus but does nothing (one press, one report).
-                FormAction(words: model.reporting ? Words.submittingIssue : Words.submitIssue, enabled: words || model.reporting, id: "issue submit") {
-                    model.sendIssue()
-                }
-                .focused($focus, equals: "issue submit")
+        } foot: {
+            // While the report is out it keeps focus but does nothing (one press, one report).
+            FormAction(words: model.reporting ? Words.submittingIssue : Words.submitIssue, enabled: words || model.reporting, id: "issue submit") {
+                model.sendIssue()
             }
+            .focused($focus, equals: "issue submit")
         }
         .problemAlert(model.issueProblem) { model.issueProblemSeen() }
         .task {

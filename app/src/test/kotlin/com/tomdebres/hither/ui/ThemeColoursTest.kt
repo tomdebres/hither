@@ -1,15 +1,20 @@
 package com.tomdebres.hither.ui
 
 import androidx.compose.ui.graphics.Color
+import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.BadgeKind
+import com.tomdebres.hither.ui.media.backdropShade
 import com.tomdebres.hither.ui.theme.HitherColors
+import com.tomdebres.hither.ui.theme.Metrics
+import com.tomdebres.hither.ui.theme.REQUEST_SHADE
 import com.tomdebres.hither.ui.theme.Tokens
 import com.tomdebres.hither.ui.theme.colour
 import com.tomdebres.hither.ui.theme.mark
+import com.tomdebres.hither.ui.theme.pill
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.pow
 
 /**
  * The palette's rules that are numbers (A1, DECISIONS 292), computed from the colours themselves: what must read reads,
@@ -34,6 +39,10 @@ class ThemeColoursTest {
         val pairs = listOf(
             Triple("white words on the prominent button's indigo", Color.White, Tokens.Accent),
             Triple("secondary words on a surface", Tokens.TextSecondary, Tokens.Surface),
+            Triple("secondary words on the page", Tokens.TextSecondary, Tokens.Background),
+            // the brightest the light behind a page's top gets: both colours at their full strength, one over the other
+            Triple("secondary words on the page's light", Tokens.TextSecondary, Tokens.GlowPurple.copy(alpha = 0.30f).over(Tokens.GlowIndigo.copy(alpha = 0.42f).over(Tokens.Background))),
+            Triple("a request card's words over a white picture", Tokens.Text, Tokens.Placeholder.copy(alpha = REQUEST_SHADE).over(Color.White)),
             Triple("an error's words on a surface", Tokens.ErrorText, Tokens.Surface),
             Triple("a destructive button's words at rest", Tokens.Destructive, Tokens.Surface),
             Triple("a destructive button's words with focus, on the focused white", Tokens.DestructiveFocused, HitherColors.onSurface),
@@ -48,9 +57,40 @@ class ThemeColoursTest {
         }
     }
 
+    /** A pill's words read on its fill, 4.5:1 at least (rule 4, 403): the statuses' and the two kinds of title. */
+    @Test
+    fun pillWordsReadOnTheirFills() {
+        val pills = BadgeKind.entries.associate { "$it" to it.pill } + MediaType.entries.associate { "$it" to it.pill }
+        for ((what, pill) in pills) {
+            val ratio = contrast(pill.words, pill.fill)
+            assertTrue("$what's words on its pill: ${"%.1f".format(ratio)}:1", ratio >= 4.5)
+        }
+    }
+
+    /**
+     * The words over a title's backdrop read when it is white behind them (403): the metadata line's grey ones from its
+     * left end to the furthest it runs ([Metrics.HeroLine]), 4.5:1; the title's white ones across all of [Metrics.HeroWords],
+     * 3:1, WCAG's for words this size. The heights are the title's first line's top and the metadata's, dp.
+     */
+    @Test
+    fun wordsOverAWhiteBackdropRead() {
+        val left = (Metrics.SideMargin + Metrics.HeroPosterWidth + Metrics.HeroPosterGap).value
+        fun worst(words: Color, wide: Float, from: Float): Double = (0..20).minOf { step ->
+            val x = left + wide * step / 20
+            (from.toInt()..Metrics.TitleBackdropHeight.value.toInt() step 4).minOf { y ->
+                contrast(words, Tokens.Background.copy(alpha = backdropShade(x / 960f, y / Metrics.TitleBackdropHeight.value)).over(Color.White))
+            }
+        }
+        val metadata = worst(Tokens.TextSecondary, Metrics.HeroLine.value, from = 178f)
+        val title = worst(Tokens.Text, Metrics.HeroWords.value, from = 140f)
+        assertTrue("the metadata line over a white backdrop: ${"%.1f".format(metadata)}:1", metadata >= 4.5)
+        assertTrue("the title over a white backdrop: ${"%.1f".format(title)}:1", title >= 3.0)
+    }
+
     /**
      * Rule 1 and 3 through tv-material: its tabs, tab indicator, switches, checkboxes and chips read `primary`,
-     * `secondary` and their containers, so those are greys (no hue), and a focused card's edge (`border`) is white.
+     * `secondary` and their containers, so those are slate's greys at most (403: a faint blue, where indigo's channels are
+     * 0.6 apart), and a focused card's edge (`border`) is white.
      */
     @Test
     fun theSchemeIsNeutralWhereTvMaterialReadsSelection() {
@@ -67,11 +107,18 @@ class ThemeColoursTest {
             "inverseSurface" to HitherColors.inverseSurface,
             "border" to HitherColors.border,
         )
-        val hued = roles.filterValues { it.red != it.green || it.green != it.blue }.keys
-        assertEquals("roles with a hue", emptySet<String>(), hued)
+        val hued = roles.filterValues { maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) > 0.12f }.keys
+        assertEquals("roles with more of a hue than slate", emptySet<String>(), hued)
         assertEquals("a focused card's edge", Color.White, HitherColors.border)
-        assertEquals("the page", Color.Black, HitherColors.background)
+        assertEquals("the page", Color(0xFF111827), HitherColors.background)
     }
+
+    /** This see-through colour over an opaque [ground], channel by channel as the screen blends them. */
+    private fun Color.over(ground: Color) = Color(
+        red = red * alpha + ground.red * (1 - alpha),
+        green = green * alpha + ground.green * (1 - alpha),
+        blue = blue * alpha + ground.blue * (1 - alpha),
+    )
 
     /** WCAG's contrast ratio between two opaque sRGB colours. */
     private fun contrast(a: Color, b: Color): Double {

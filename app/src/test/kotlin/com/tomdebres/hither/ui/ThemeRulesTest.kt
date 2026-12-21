@@ -46,7 +46,7 @@ class ThemeRulesTest {
 
     // ---- rules 2 and 4: no status colour as a fill, destructive by red words -------------------------------------
 
-    /** Seerr's danger, success and warning fills gone: the status colours reach the screen through `Glyph` only. */
+    /** Seerr's danger, success and warning fills gone: the bright status colours reach the screen through `Glyph` only. */
     @Test
     fun statusColoursOnGlyphsOnly() {
         val status = Regex("""\bTokens\.(Danger|Success|Warning|Primary)\b|\b(DangerLook|SuccessLook|WarningLook)\b""")
@@ -57,11 +57,34 @@ class ThemeRulesTest {
         )
     }
 
+    /** The pills' colours reach the screen through `Pills.kt` only (403): a status or a kind of title, never a control. */
+    @Test
+    fun pillColoursOnPillsOnly() {
+        val pill = Regex("""\bTokens\.Pill[A-Z]""")
+        assertEquals(
+            "a pill's colour off a pill (ui/theme/Pills.kt)",
+            emptyList<String>(),
+            findings({ it == "ui/theme/Pills.kt" || it == "ui/theme/Tokens.kt" }) { pill.containsMatchIn(it) },
+        )
+    }
+
+    /** The two brand colours light the page's ground and nothing else (403): rule 1 keeps indigo off everything but its button. */
+    @Test
+    fun theGlowsColoursAreTheGroundsAlone() {
+        val glow = Regex("""\bTokens\.Glow[A-Z]""")
+        assertEquals(
+            "a colour of the glow off the ground (ui/theme/Ground.kt)",
+            emptyList<String>(),
+            findings({ it == "ui/theme/Ground.kt" || it == "ui/theme/Tokens.kt" }) { glow.containsMatchIn(it) },
+        )
+    }
+
     // ---- rule 3: selection is never a fill ------------------------------------------------------------------------
 
     /**
      * What is chosen is said by a tick or its words, never by filling it: no fill whose colour depends on whether a
-     * thing is current, on or selected (the bar's current tab, the filter pills, a chip, a provider, a radio row).
+     * thing is current, on or selected (the filter pills, a chip, a provider, a radio row). The one exception is the bar's
+     * current tab, on its quiet pill while focus is elsewhere ([theQuietPillIsTheBarsAlone]).
      */
     @Test
     fun selectionIsNeverAFill() {
@@ -81,6 +104,14 @@ class ThemeRulesTest {
             }
         }.sorted()
         assertEquals("a fill that says what is chosen", emptyList<String>(), found)
+    }
+
+    /** Rule 3's one exception stays one (403): the current tab's quiet pill is drawn on the bar and nowhere else. */
+    @Test
+    fun theQuietPillIsTheBarsAlone() {
+        val quiet = Regex("""\bTokens\.CurrentTab\b""")
+        assertEquals("the current tab's pill off the bar", emptyList<String>(), findings({ it == "ui/bar/TopBar.kt" || it == "ui/theme/Tokens.kt" }) { quiet.containsMatchIn(it) })
+        assertTrue("the bar draws it", files.getValue("ui/bar/TopBar.kt").any { quiet.containsMatchIn(it) })
     }
 
     // ---- the type: tv-material's, in one face --------------------------------------------------------------------
@@ -130,7 +161,7 @@ class ThemeRulesTest {
         assertEquals("a screen-sized fill outside ui/theme", emptyList<String>(), found)
     }
 
-    /** Every screen goes through `Page`: the black ground, the margins and a pushed page's title, set once. */
+    /** Every screen goes through `Page`: the ground, the margins and a pushed page's title, set once. */
     @Test
     fun everyScreenThroughPage() {
         val screens = files.filterKeys { it.startsWith("ui/") && it.endsWith("Screen.kt") }

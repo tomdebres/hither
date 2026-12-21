@@ -289,16 +289,12 @@ struct TitleBackdrop: View {
                     .accessibilityIdentifier("title poster")
             }
             LinearGradient(
-                stops: [.init(color: Tokens.scrim.opacity(0.75), location: 0), .init(color: Tokens.scrim.opacity(0), location: 0.7)],
+                gradient: .eased(Tokens.scrim, from: 0.85, between: 0...0.85),
                 startPoint: .leading,
                 endPoint: .trailing
             )
             LinearGradient(
-                stops: [
-                    .init(color: Tokens.scrim.opacity(0), location: 0.35),
-                    .init(color: Tokens.scrim.opacity(0.6), location: 0.75),
-                    .init(color: Tokens.scrim, location: 1),
-                ],
+                gradient: .eased(Tokens.scrim, from: 0, to: 1, between: 0.25...1),
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -329,7 +325,7 @@ private struct TitleHero: View {
             if let page {
                 MetadataLine(page: page).padding(.top, 16)
             } else if let year = card.year {
-                Text(year).font(.callout).foregroundStyle(.secondary).padding(.top, 16)
+                Text(year).font(.body).foregroundStyle(Tokens.quiet).padding(.top, 16)
             }
             let badges = page?.badges ?? (card.badge.map { [$0] } ?? [])
             if !badges.isEmpty {
@@ -344,7 +340,7 @@ private struct TitleHero: View {
             }
         }
         .frame(width: TitleMetrics.heroWords, alignment: .leading)
-        .frame(height: TitleMetrics.heroHeight, alignment: .bottomLeading)
+        .frame(minHeight: TitleMetrics.heroHeight, alignment: .bottomLeading)
         .padding(.leading, Metrics.sideMargin)
     }
 }
@@ -365,12 +361,13 @@ private struct MetadataLine: View {
                     .lineLimit(1)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary, lineWidth: 2))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.quiet, lineWidth: 2))
                     .accessibilityIdentifier("title certification")
             }
         }
-        .font(.callout)
-        .foregroundStyle(.secondary)
+        .font(.body)
+        // Not the system's secondary: see-through, it went with a bright backdrop (Tom, 2026-12-20).
+        .foregroundStyle(Tokens.quiet)
     }
 }
 
@@ -387,13 +384,13 @@ private struct StatusLine: View {
                     StatusLabel(badge: badge)
                     if let words = badge.progress.flatMap({ downloadEstimate($0, now: now) }) {
                         Text(words)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tokens.note)
                             .accessibilityIdentifier("download estimate")
                     }
                 }
             }
         }
-        .font(.callout)
+        .font(.body)
         .foregroundStyle(.white)
     }
 }
@@ -463,6 +460,7 @@ private struct Actions: View {
                         .accessibilityIdentifier("action report issue")
                     }
                 }
+                .glassButton()
                 .focusSection()
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("title actions")
@@ -490,7 +488,7 @@ private struct RequestActionButton: View {
     var body: some View {
         let label = Label(sending ? Words.requesting : button.text, systemImage: button.action == .requestMore ? "plus.circle" : "arrow.down.circle")
         if prominent {
-            Button(action: action) { label }.buttonStyle(.borderedProminent).tint(Tokens.accent)
+            Button(action: action) { label }.prominentButton()
         } else {
             Button(action: action) { label }
         }
@@ -519,6 +517,8 @@ private struct LoadingButton: View {
                 .frame(width: 240, height: 66)
         }
         .buttonStyle(.borderless)
+        // The highlight the placeholder's capsule, not tvOS's rounded square.
+        .buttonBorderShape(.capsule)
         .accessibilityIdentifier("loading")
     }
 }
@@ -534,7 +534,7 @@ private struct OverviewStop: View {
         TextStop(text: page.overview ?? Words.overviewUnavailable, id: "overview", textId: "overview text", onSelect: onSelect) {
             if let tagline = page.tagline {
                 Text(tagline)
-                    .font(.callout.italic())
+                    .font(.body.italic())
                     .lineLimit(1)
                     .accessibilityIdentifier("tagline")
             }

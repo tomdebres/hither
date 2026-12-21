@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -45,7 +44,10 @@ import com.tomdebres.hither.ui.theme.ConfirmDialog
 import com.tomdebres.hither.ui.theme.Problem
 import com.tomdebres.hither.ui.theme.ProblemAlert
 import com.tomdebres.hither.ui.theme.Formats
-import com.tomdebres.hither.ui.theme.LIST_COLUMNS
+import com.tomdebres.hither.ui.theme.PlaceholderRequestCard
+import com.tomdebres.hither.ui.theme.RequestCard
+import com.tomdebres.hither.ui.theme.listCardWidth
+import com.tomdebres.hither.ui.theme.CARD_COLUMNS
 import com.tomdebres.hither.ui.theme.LibrarySplit
 import com.tomdebres.hither.ui.theme.LockupAction
 import com.tomdebres.hither.ui.theme.EndRetry
@@ -59,15 +61,12 @@ import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.OwedFocus
 import com.tomdebres.hither.ui.theme.Page
 import com.tomdebres.hither.ui.theme.PageKind
-import com.tomdebres.hither.ui.theme.PlaceholderLockup
 import com.tomdebres.hither.ui.theme.PlainButton
-import com.tomdebres.hither.ui.theme.PosterLockup
 import com.tomdebres.hither.ui.theme.ProminentButton
 import com.tomdebres.hither.ui.theme.SideRow
 import com.tomdebres.hither.ui.theme.SplitFocus
 import com.tomdebres.hither.ui.theme.StateKind
 import com.tomdebres.hither.ui.theme.StateView
-import com.tomdebres.hither.ui.theme.StatusLockupHeight
 import com.tomdebres.hither.ui.theme.lockupPlace
 import com.tomdebres.hither.ui.theme.scrolledFromTop
 import com.tomdebres.hither.ui.theme.settleFocus
@@ -81,8 +80,8 @@ internal val ListTop = Metrics.BarFoot + Metrics.LiftRoom
 /**
  * My Requests as tvOS's Library (H2's A6, DECISIONS 338; tvOS's `RequestsView`): under the bar with Requests as the
  * current tab (DECISIONS 149), a side list of My Requests (ticked: the page's one category) and, while the right is read,
- * Waiting for Approval with its count (DECISIONS 339); and the user's own requests, newest first, as poster lockups four
- * across, each with its status and when under the title ("Pending", "2 days ago by User 1"). The bar scrolls away with
+ * Waiting for Approval with its count (DECISIONS 339); and the user's own requests, newest first, as request cards two
+ * across (403), each with its status as a pill and when ("2 days ago by User 1"). The bar scrolls away with
  * the grid (A2).
  *
  * - **Focus:** Down from the bar lands on My Requests, as on the Library's categories; Right goes into the grid, on the
@@ -172,9 +171,12 @@ fun RequestsScreen(
         settleFocus { entry }
     }
     // Back from the page: the bar's Requests (A2), the grid at its top. Back on the bar: the home's, or this page's own.
-    BackHandler(enabled = !frame.barHasFocus) {
+    val toTop = {
         model.focusedIndex = 0
         if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) scope.launch { grid.animateScrollToItem(0) }
+    }
+    BackHandler(enabled = !frame.barHasFocus) {
+        toTop()
         runCatching { barFocus.requests.requestFocus() }
     }
     BackHandler(enabled = frame.barHasFocus && !bar.hosted) { onBack() }
@@ -182,7 +184,7 @@ fun RequestsScreen(
     TabPage(
         frame,
         down = { mine },
-        scrolled = remember(model, grid) { { if (model.body == RequestsBody.ROWS) grid.scrolledFromTop() else 0 } },
+        scrolled = remember(model, grid) { { if (model.body == RequestsBody.ROWS) grid.scrolledFromTop(CARD_COLUMNS) else 0 } },
     )
     // A menu, a question or a problem over the page: the bar goes with the page under it.
     var problemShown by remember { mutableStateOf(false) }
@@ -197,6 +199,7 @@ fun RequestsScreen(
             top = ListTop,
             sideEntry = mine,
             contentEntry = { contentTarget(model.body, entry, retry, empty) },
+            onUp = { toTop() },
             side = {
                 // The page's one category, so always the chosen one; Select goes into its lockups, as Right does.
                 SideRow(
@@ -380,7 +383,7 @@ private fun contentTarget(body: RequestsBody, entry: FocusRequester, retry: Focu
 
 
 /**
- * The lockups, newest first, four across. A move recomposes the lockup it leaves and the one it reaches (DECISIONS 57).
+ * The request cards, newest first, two across (403). A move recomposes the lockup it leaves and the one it reaches (DECISIONS 57).
  * More load as focus nears the end; a later page that fails ends the grid with Try Again, which keeps focus while its
  * page is out and then hands it to the first new lockup.
  */
@@ -406,11 +409,16 @@ private fun RequestGrid(
     val unknown = stringResource(R.string.unknown_title)
     val cancellingWords = stringResource(R.string.cancelling_request)
     val more = model.loadingMore || retryAtEnd
+    val width = listCardWidth()
     LockupGrid(
         grid,
         top = ListTop,
         tag = "requests",
         modifier = Modifier.onFocusChanged { if (!it.hasFocus) model.left() },
+        columns = CARD_COLUMNS,
+        itemWidth = width,
+        itemHeight = Metrics.RequestCardHeight,
+        rowGap = Metrics.LockupGap,
     ) {
         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
             ReportRecomposition("request item ${row.key}")
@@ -418,24 +426,33 @@ private fun RequestGrid(
             val isEntry by remember(index) { derivedStateOf { index == model.focusedIndex } }
             val state = model.titles[row.titleKey]
             val title = (state as? TitleState.Ready)?.title
-            val card = requestCard(row, title).let { if (state == TitleState.Failed) it.copy(title = unknown) else it }
+            val name = when (state) {
+                is TitleState.Ready -> title?.title
+                TitleState.Failed -> unknown
+                else -> null
+            }
             val line = when {
                 model.cancelling == row.id -> cancellingWords
                 else -> requestLine(row, now)
             }
-            PosterLockup(
-                card = card,
+            RequestCard(
+                backdrop = title?.backdrop,
+                poster = title?.poster,
+                year = title?.year,
+                title = name,
+                requester = null,
+                status = row.badge?.let { LockupStatus(it, line, short = if (line == cancellingWords) null else requestWhen(row, now)) },
                 onSelect = {
                     model.returnToRow = true
                     onOpen(requestCard(row, model.title(row)))
                 },
-                modifier = Modifier.lockupPlace(index, rows.size, lockups.of(row.key), isEntry, entry, up = up, more = more),
+                modifier = Modifier.lockupPlace(index, rows.size, lockups.of(row.key), isEntry, entry, up = up, more = more, columns = CARD_COLUMNS),
                 onFocused = {
                     onFocused(row.key)
                     model.focused(index)
                 },
-                status = row.badge?.let { LockupStatus(it, line, short = if (line == cancellingWords) null else requestWhen(row, now)) },
                 tag = "request ${row.key}",
+                width = width,
                 onLongClick = if (canCancel(row)) {
                     { onMenu(row) }
                 } else {
@@ -443,7 +460,7 @@ private fun RequestGrid(
                 },
             )
         }
-        listEnd(loadingMore = model.loadingMore, failed = retryAtEnd, retrying = model.retryingMore, onRetry = model::retry, retry = retry)
+        listEnd(loadingMore = model.loadingMore, failed = retryAtEnd, retrying = model.retryingMore, onRetry = model::retry, retry = retry, card = width)
     }
 }
 
@@ -464,14 +481,15 @@ private fun requestLine(row: RequestRow, now: Long): String? {
 /** When alone, for a line that does not fit a poster's width: when it was moved on, else asked for. */
 private fun requestWhen(row: RequestRow, now: Long): String? = Formats.relative(if (row.modifiedBy == null) row.requestedAt else row.modifiedAt, now)
 
-/** The first line's places, still, while the first page comes (tvOS's placeholders): the shape of what is coming. */
+/** The first line's places, still, while the first page comes (tvOS's placeholders): the cards' shape (403). */
 @Composable
 internal fun LoadingLine() {
     Row(
         Modifier.padding(top = ListTop).testTag("loading"),
         horizontalArrangement = Arrangement.spacedBy(Metrics.LockupGap),
     ) {
-        repeat(LIST_COLUMNS) { PlaceholderLockup(Modifier.height(StatusLockupHeight)) }
+        val width = listCardWidth()
+        repeat(CARD_COLUMNS) { PlaceholderRequestCard(width = width) }
     }
 }
 

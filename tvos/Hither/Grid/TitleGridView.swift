@@ -172,6 +172,7 @@ struct CardGrid: View {
     let model: TitleGridModel
     var onTitle: (TitleCard) -> Void
     @FocusState private var focus: String?
+    @Environment(\.textRoom) private var room
 
     /// Between the six columns: what the width leaves between the margins.
     static let gap = (1920 - 2 * Metrics.sideMargin - CGFloat(TitleGridModel.columns) * Metrics.posterWidth) / CGFloat(TitleGridModel.columns - 1)
@@ -210,7 +211,7 @@ struct CardGrid: View {
                     }
                     .padding(.horizontal, Metrics.sideMargin)
                     .padding(.top, 48)
-                    .padding(.bottom, 1080 - 48 - Metrics.posterHeight - Metrics.captionHeight)
+                    .padding(.bottom, 1080 - 48 - room.lockupHeight)
                     .listEndHandOff($focus, failed: model.moreFailed, keys: model.cards.map(\.key))
                 }
                 .scrollIndicators(.hidden)

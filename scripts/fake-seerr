@@ -131,6 +131,9 @@ Not served, since no M6 item reads them: service/radarr|sonarr, discover/watchli
 discover/genreslider, studio/{id}, network/{id} (their details alone), avatarproxy, issue comments
 and the issue status routes.
 
+HITHER_REAL_PICTURES=<folder> in its environment serves the titles' real pictures through /imageproxy, fetched from
+TMDB's public image server once and kept in that folder: for looking at a design, never for a test (off unless set).
+
 Switches, from the Mac; the app never calls these (they skip the CSRF check):
 
     curl -X POST 'localhost:5056/fake/cookies?life=20'  new sessions' cookies expire in 20 s:
@@ -148,7 +151,8 @@ Switches, from the Mac; the app never calls these (they skip the CSRF check):
     curl -X POST 'localhost:5056/fake/issues?others=12&morefail=1'   twelve made-up open issues by
                                                        another user, newer than the recorded one (seen
                                                        with View Issues); morefail=1: the issues list's
-                                                       second page on fails (500)
+                                                       second page on fails (500); delay=5: it answers
+                                                       5 s late (the rest of the server at once)
     curl -X POST localhost:5056/fake/issues           the issues list as recorded again
     curl -X POST 'localhost:5056/fake/account?autoapprove=0'   the account's requests wait for an
                                                        approver (1: approved at once, the default)
@@ -227,7 +231,7 @@ named trending, movies, tv and upcoming. Listens on localhost only, unless an ad
 into a scripted run: use this, not a household's server, while a screen is built, and never
 request from a household's server to prove a request.
 """
-import base64, calendar, copy, hashlib, hmac, json, math, os, re, secrets, struct, sys, threading, time, zlib
+import base64, calendar, copy, hashlib, hmac, json, math, os, re, secrets, struct, subprocess, sys, threading, time, zlib
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -291,7 +295,7 @@ forbid = [False]  # a reverse proxy refusing every API call but settings/public
 cookie_life = [COOKIE_LIFE]
 rows = {'fail': set(), 'empty': set(), 'slow': set(), 'delay': 0.0, 'morefail': False}
 listing = {'fail': False, 'empty': False, 'morefail': False, 'others': 0, 'household': False}  # the requests list
-issuing = {'others': 0, 'morefail': False}  # the issues list (/fake/issues)
+issuing = {'others': 0, 'morefail': False, 'delay': 0.0}  # the issues list (/fake/issues)
 account = {}   # 'autoapprove': bool, 'fourk': one of FOURK
 server = {}    # settings/public keys the switches override
 switches = {}  # 'csrf': bool, 'strict': bool
@@ -350,7 +354,7 @@ def reset():
     forbid[0] = False
     rows.update(fail=set(), empty=set(), slow=set(), delay=0.0, morefail=False)
     listing.update(fail=False, empty=False, morefail=False, others=0, household=False)
-    issuing.update(others=0, morefail=False)
+    issuing.update(others=0, morefail=False, delay=0.0)
     account.clear()
     account.update(autoapprove=True, fourk='movie', view=False, manage=False, approver='manage',
                    recent=False, createissues=False, viewissues=False,
@@ -1852,6 +1856,22 @@ def size_of(segment):
     return 300, 450
 
 
+def real_picture(size, name):
+    """The title's real picture from TMDB, kept in $HITHER_REAL_PICTURES (see the docstring); None without it or on a miss."""
+    kept = os.environ.get('HITHER_REAL_PICTURES')
+    if not kept or not re.fullmatch(r'[A-Za-z0-9_-]+\.[a-z]+', name) or not re.fullmatch(r'[a-z0-9_]+', size):
+        return None
+    path = os.path.join(kept, f'{size}-{name}')
+    if os.path.exists(path):
+        with open(path, 'rb') as f:
+            return f.read() or None
+    got = subprocess.run(['curl', '-sf', '-m', '20', f'https://image.tmdb.org/t/p/{size}/{name}'], capture_output=True)
+    data = got.stdout if got.returncode == 0 else b''
+    with open(path, 'wb') as f:
+        f.write(data)
+    return data or None
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -1995,6 +2015,12 @@ class H(BaseHTTPRequestHandler):
                 answer = quota_route(int(m.group(1)), self.who)
             return self._send(*answer)
         if path == '/api/v1/issue':
+            # /fake/issues?delay=N: a later page answers N s late, waiting outside the lock so the rest of the server
+            # answers meanwhile.
+            with lock:
+                late = issuing['delay'] if (query.get('skip') or ['0'])[0] not in ('', '0') else 0
+            if late:
+                time.sleep(late)
             with lock:
                 answer = issue_list(query, self.who)
             return self._send(*answer)
@@ -2067,10 +2093,10 @@ class H(BaseHTTPRequestHandler):
         with lock:
             data = images.get(key)
         if data is None:
-            data = png(width, height, name)
+            data = real_picture(size, name) or png(width, height, name)
             with lock:
                 images[key] = data
-        self._send(200, data, content_type='image/png')
+        self._send(200, data, content_type='image/jpeg' if data[:2] == b'\xff\xd8' else 'image/png')
 
     def _switch(self, path, query):
         """The fake's own switches (see the docstring); None for any other path."""
@@ -2096,7 +2122,7 @@ class H(BaseHTTPRequestHandler):
                                household=on('household'))
                 return 200, dict(listing)
             if path == '/fake/issues':
-                issuing.update(others=int(arg('others') or 0), morefail=on('morefail'))
+                issuing.update(others=int(arg('others') or 0), morefail=on('morefail'), delay=float(arg('delay') or 0))
                 return 200, dict(issuing)
             if path == '/fake/account':
                 if 'fourk' in query and arg('fourk') not in FOURK:

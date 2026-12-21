@@ -158,7 +158,7 @@ class BarLookTest {
     @Test
     fun theCurrentTabIsSaidByItsWords() {
         show()
-        // At rest: Discover, the current page, in white words (no fill: rule 3); Requests and Issues grey.
+        // At rest: Discover, the current page, in white words on its quiet pill (403); Requests and Issues grey.
         var map = rule.onRoot().captureToImage().toPixelMap()
         for ((pill, colour) in listOf("Discover" to Tokens.Text, "Requests" to Tokens.TextSecondary, "Issues" to Tokens.TextSecondary)) {
             assertColour("$pill's words at rest", colour, brightest(map, wordsPx(pill)))

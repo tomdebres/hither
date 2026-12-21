@@ -6,12 +6,15 @@ enum SettingsPlace: Hashable {
     case about, privacy, diagnostics
     /// The TV's admin account (M5, DECISIONS 92).
     case admin
+    /// Report a Problem with Hither (DECISIONS 407).
+    case report
 }
 
 /// Settings, the account's tab at the bar's end (DECISIONS 181), as tvOS's Settings app draws its own
 /// (`SettingsScaffold`, the review's X4): Hither's mark on the left; on the right, Android's rows in Android's order
 /// (`SettingsScreen`): who is signed in and on which server (its name, its address without the scheme: the review's
-/// F37); About (the version, the privacy text, Diagnostics, TMDB's notice) and Admin Account; then Sign Out, red words
+/// F37); About (the version, the privacy text, Diagnostics, TMDB's notice), Admin Account and Report a Problem with Hither
+/// (407: named in full, as Issues on the bar are Seerr's, about a title); then Sign Out, red words
 /// by its role, which asks first in the system's alert (Android's `ConfirmSignOut`), Cancel first. While the admin is
 /// active, "Switch Back to {family}" comes first and takes focus, one Select from the account's tab, and the account
 /// shown is the approver's, as Seerr shows whoever is signed in (93, 109).
@@ -46,31 +49,27 @@ struct SettingsView: View {
                         .accessibilityIdentifier("switch back")
                     } footer: {
                         Text(Words.adminActiveAs(active.displayName))
+                            .foregroundStyle(Tokens.note)
                     }
                 }
                 Section {
                     LabeledContent(Words.signedInAs) {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text(active?.displayName ?? session.user.displayName)
-                            if active == nil, let email = session.user.email, !email.isEmpty, email != session.user.displayName {
-                                Text(email).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        Text(active?.displayName ?? session.user.displayName)
+                            .lineLimit(1)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("signed in as")
-                    // The server by its name, its address under it without the scheme: "http://" is the repository's
-                    // word, not the family's (the review's F37).
+                    // The server by its name and its address without the scheme: "http://" is the repository's word, not the
+                    // family's (the review's F37). On one line, so every row is one height (Tom, 2026-12-20).
                     LabeledContent(Words.server) {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text(session.settings.applicationTitle)
-                            Text(Self.address(session.baseUrl)).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(Formats.join([session.settings.applicationTitle, Self.address(session.baseUrl)]) ?? "")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("server address")
                 } header: {
-                    Text(Words.account)
+                    FormHeader(words: Words.account)
                         .accessibilityIdentifier("account header")
                 }
                 // Rows of words, as tvOS's Settings draws them: each symbol had its own width, so no two labels lined up
@@ -85,6 +84,10 @@ struct SettingsView: View {
                         Text(Words.adminAccount)
                     }
                     .accessibilityIdentifier("admin account")
+                    NavigationLink(value: SettingsPlace.report) {
+                        Text(Words.reportProblem)
+                    }
+                    .accessibilityIdentifier("report problem")
                 }
                 Section {
                     Button(Words.signOut, role: .destructive) { confirming = true }
@@ -117,7 +120,7 @@ struct SettingsPage: View {
     let place: SettingsPlace
     let session: Session
     let admin: AdminGateway
-    /// Takes the page away (the admin page's Cancel, and Menu on an empty PIN pad).
+    /// Takes the page away (the admin page's Cancel, Menu on an empty PIN pad, and Report a Problem's Done).
     var onBack: () -> Void
 
     var body: some View {
@@ -126,6 +129,7 @@ struct SettingsPage: View {
         case .privacy: PrivacyView()
         case .diagnostics: DiagnosticsView(log: Diagnostics.log)
         case .admin: AdminView(setup: AdminSetup(admin: admin, family: session.user, baseUrl: session.baseUrl), onBack: onBack)
+        case .report: ReportView(onDone: onBack)
         }
     }
 }
@@ -138,7 +142,7 @@ struct SettingsPage: View {
 struct AboutView: View {
     var body: some View {
         PageScaffold(.pushed(Words.about), id: "page About") {
-            SettingsScaffold(markId: "about wordmark") {
+            SettingsScaffold(markId: "about wordmark", headed: false) {
                 Section {
                     LabeledContent(Words.versionLabel, value: Self.version)
                         .accessibilityElement(children: .combine)
@@ -154,6 +158,7 @@ struct AboutView: View {
                     .accessibilityIdentifier("diagnostics")
                 } footer: {
                     Text(Words.unofficial)
+                        .foregroundStyle(Tokens.note)
                         .accessibilityIdentifier("unofficial")
                 }
                 Section {
@@ -166,14 +171,15 @@ struct AboutView: View {
                             .accessibilityLabel(Words.tmdb)
                             .accessibilityIdentifier("tmdb logo")
                         Text(Words.tmdbNotice)
-                            .font(.callout)
+                            .font(.body)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("tmdb notice")
                     }
                 } header: {
-                    Text(Words.acknowledgements)
+                    FormHeader(words: Words.acknowledgements)
                 } footer: {
                     Text(Words.credits)
+                        .foregroundStyle(Tokens.note)
                         .accessibilityIdentifier("credits")
                 }
             }
@@ -252,8 +258,7 @@ struct DiagnosticsView: View {
                     }
                 } header: {
                     // A sentence, not a label: kept in its own case (the header style shouts it in capitals).
-                    Text(Words.diagnosticsAbout(DiagnosticsKt.DIAGNOSTICS_KEPT))
-                        .textCase(nil)
+                    FormHeader(words: Words.diagnosticsAbout(DiagnosticsKt.DIAGNOSTICS_KEPT))
                         .accessibilityIdentifier("diagnostics about")
                 }
             }
@@ -267,10 +272,10 @@ struct DiagnosticsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(failure.what).fontWeight(.semibold)
                 Spacer(minLength: 24)
-                Text(Self.time(failure.atMillis)).font(.callout).foregroundStyle(.secondary)
+                Text(Self.time(failure.atMillis)).font(.body).foregroundStyle(.secondary)
             }
             Text("\(failure.method) \(failure.path)")
-                .font(.callout)
+                .font(.body)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }

@@ -187,6 +187,58 @@ class ApprovalsModelTest {
         assertEquals("paging goes on", 12, model.rows.size)
     }
 
+    /**
+     * The #89 reviewer's Nit, on both platforms: someone else deciding a request first reads the list again, which drops
+     * a Try Again page that is out. Before, its "Trying…" stayed (the dropped answer never cleared it) and the next press
+     * read the list from its top; now Try Again is offered again, for the page after the rows.
+     */
+    @Test
+    fun aReReadUnderTryAgainOffersItAgainForThePageAfterTheRows() = runTest(UnconfinedTestDispatcher()) {
+        val model = tryAgainOutWhenSomeoneElseDecides(decidedElsewhere = 1)
+        assertFalse("\"Trying…\" does not stay after the read drops its page", model.retryingMore)
+        assertTrue("Try Again is offered again: a page is left to ask for", model.moreFailed)
+        source.pageGate!!.complete(Unit)
+        source.pageGate = null
+        model.retry()
+        assertEquals("Try Again asks for the page after the rows", 10, source.skips.last())
+        assertEquals((2..12).toList(), model.rows.map { it.id })
+        assertFalse(model.moreFailed)
+    }
+
+    /** The same, when the read leaves no page to ask for: Try Again goes, rather than reading "Trying…" for good. */
+    @Test
+    fun aReReadUnderTryAgainThatLeavesNoPageEndsTryAgain() = runTest(UnconfinedTestDispatcher()) {
+        val model = tryAgainOutWhenSomeoneElseDecides(decidedElsewhere = 2)
+        assertEquals((3..12).toList(), model.rows.map { it.id })
+        assertFalse("\"Trying…\" does not stay after the read drops its page", model.retryingMore)
+        assertFalse("no Try Again: no page is left to ask for", model.moreFailed)
+        source.pageGate!!.complete(Unit)
+        assertEquals("the dropped page changes nothing", (3..12).toList(), model.rows.map { it.id })
+    }
+
+    /**
+     * Twelve pending, the second page failed and Try Again's page out (held), when deciding request 1 meets Seerr's 409:
+     * the first [decidedElsewhere] requests were decided by someone else, and the list is read again.
+     */
+    private fun TestScope.tryAgainOutWhenSomeoneElseDecides(decidedElsewhere: Int): ApprovalsModel {
+        source.requests = (1..12).map { film(it) }.toMutableList()
+        val model = model()
+        source.pagesFail = true
+        model.focused(6)
+        assertTrue("Try Again ends the rows", model.moreFailed)
+        source.pagesFail = false
+        source.pageGate = CompletableDeferred()
+        model.retry()
+        assertTrue("Try Again's page is out", model.retryingMore)
+        for (i in 0 until decidedElsewhere) source.requests[i] = film(i + 1, RequestStatus.APPROVED)
+        source.failure = SeerrException.NotPending("Only pending requests can be approved or declined.")
+        model.decide(1, approve = true)
+        assertEquals(listOf<Decided>(Decided.NotPending("Film 10")), outcomes)
+        assertEquals("read again from the top", 0, source.skips.last())
+        assertFalse(model.loading)
+        return model
+    }
+
     @Test
     fun aNotPendingAnswerAfterANewFilterLeavesThatFiltersFirstPageAlone() = runTest(UnconfinedTestDispatcher()) {
         source.gate = CompletableDeferred()

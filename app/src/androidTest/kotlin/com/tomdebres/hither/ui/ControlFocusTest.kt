@@ -25,6 +25,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,9 +66,9 @@ import kotlin.math.max
  * - the one prominent button is indigo, and with focus keeps it and gains a white edge; a plain button is grey at rest
  *   and white with focus (tv-material's own);
  * - a focus move between two buttons scales them in the layer phase, and recomposes each at most once each way;
- * - the bar's current tab says so by its words, never a fill: at rest there is nothing behind it;
- * - the bar's search pill and the search page's field are a field's dark grey at rest and the focused white with
- *   focus, and grow 1.03 (a wide thing, 2.3); the avatar fills a lighter grey with a light ring.
+ * - the bar's current tab has a quiet pill behind its words at rest (403), and the white one with focus;
+ * - the bar's search box and the search page's field are a field's slate at rest and the focused white with focus, and
+ *   keep their size (wide things); the account is the same slate, and grows 1.1.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -83,6 +85,8 @@ class ControlFocusTest {
         rule.mainClock.advanceTimeBy(ms)
         rule.waitForIdle()
     }
+
+    private fun focusOn(tag: String): Boolean = rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
 
     private fun press(key: Key) {
         rule.onRoot().performKeyInput { pressKey(key) }
@@ -192,43 +196,52 @@ class ControlFocusTest {
     }
 
     @Test
-    fun theCurrentTabSaysSoByItsWordsNotAFill() {
+    fun theCurrentTabHasAQuietPillAtRestAndTheWhiteOneWithFocus() {
         showBar()
         val tab = bounds("nav Discover")
         val at = { px: PixelMap -> px[(tab.left + 4).toInt(), tab.center.y.toInt()] }
+        // the page just left of the pill: it has light behind it (403)
+        val page = { px: PixelMap -> px[(tab.left - 6).toInt(), tab.center.y.toInt()] }
         val focused = at(screen())
-        press(Key.DirectionRight)
+        // on to the search box: while focus is on a tab, the pill is that tab's
+        repeat(4) { if (!focusOn("search")) press(Key.DirectionRight) }
+        assertTrue("focus is on the search box", focusOn("search"))
         settle()
-        val rest = at(screen())
-        assertNear("the current tab at rest, focus on the next tab: nothing behind it (rule 3)", Tokens.Background, rest, tolerance = 0.03f)
+        val pxRest = screen()
+        assertNear("the current tab at rest, focus on the search box: its quiet pill over the page (403)", Tokens.CurrentTab.compositeOver(page(pxRest)), at(pxRest), tolerance = 0.03f)
+        assertTrue("the quiet pill shows against the page", distance(page(pxRest), at(pxRest)) > 0.05f)
         assertNear("the current tab with focus: tv-material's white pill behind it (A2)", Tokens.Text, focused, tolerance = 0.05f)
     }
 
-    /** Search and the account are tv-material icon buttons (A2): nothing behind the glyph at rest, white with focus, 1.1. */
+    /**
+     * The search box and the account (403) sit on slate at rest and turn white with focus; the account grows 1.1, the wide
+     * box does not.
+     */
     @Test
-    fun theSearchAndAccountIconsShowFocus() {
+    fun theSearchBoxAndTheAccountShowFocus() {
         showBar()
         // to Requests (on a page shown on its own the bar's tabs change nothing)
         press(Key.DirectionRight)
         settle()
         val searchRest = bounds("search")
         val pxRest = screen()
-        assertNear("the search icon at rest: nothing behind it", Tokens.Background, pxRest[(searchRest.left + 3).toInt(), searchRest.center.y.toInt()], tolerance = 0.03f)
+        assertNear("the search box at rest: slate", Tokens.Field, pxRest[(searchRest.left + 6).toInt(), searchRest.center.y.toInt()], tolerance = 0.03f)
         val avatarRest = bounds("avatar")
-        assertNear("the account icon at rest: nothing behind it", Tokens.Background, pxRest[(avatarRest.left + 3).toInt(), avatarRest.center.y.toInt()], tolerance = 0.03f)
+        assertNear("the account at rest: slate", Tokens.Field, pxRest[(avatarRest.left + 6).toInt(), avatarRest.center.y.toInt()], tolerance = 0.03f)
 
         press(Key.DirectionRight)
         settle()
         val search = bounds("search")
         val px = screen()
-        assertNear("the focused search icon: white behind the glass", Tokens.Text, px[(search.left + 4).toInt(), search.center.y.toInt()], tolerance = 0.05f)
-        val grew = search.width / searchRest.width
-        assertTrue("the search icon grows 1.1 with focus, grew $grew", grew in 1.08f..1.12f)
+        assertNear("the focused search box: white behind the glass", Tokens.Text, px[(search.left + 4).toInt(), search.center.y.toInt()], tolerance = 0.05f)
+        assertEquals("the search box keeps its size with focus", searchRest.width, search.width, 1f)
 
         press(Key.DirectionRight)
         settle()
         val avatar = bounds("avatar")
         val pxAvatar = screen()
+        val grew = avatar.width / avatarRest.width
+        assertTrue("the account grows 1.1 with focus, grew $grew", grew in 1.08f..1.12f)
         assertNear("the focused account: white behind the person", Tokens.Text, pxAvatar[(avatar.left + 4).toInt(), avatar.center.y.toInt()], tolerance = 0.05f)
     }
 

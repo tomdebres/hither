@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tomdebres.hither.R
-import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.IssueFilter
 import com.tomdebres.hither.core.rules.IssueRow
 import com.tomdebres.hither.core.rules.TitleCard
@@ -40,12 +39,15 @@ import com.tomdebres.hither.ui.theme.Formats
 import com.tomdebres.hither.ui.theme.LibrarySplit
 import com.tomdebres.hither.ui.theme.LockupFocus
 import com.tomdebres.hither.ui.theme.LockupGrid
+import com.tomdebres.hither.ui.theme.Metrics
+import com.tomdebres.hither.ui.theme.RequestCard
+import com.tomdebres.hither.ui.theme.listCardWidth
+import com.tomdebres.hither.ui.theme.CARD_COLUMNS
 import com.tomdebres.hither.ui.theme.LockupStatus
 import com.tomdebres.hither.ui.theme.OwedFocus
 import com.tomdebres.hither.ui.theme.Page
 import com.tomdebres.hither.ui.theme.PageKind
 import com.tomdebres.hither.ui.theme.PlainButton
-import com.tomdebres.hither.ui.theme.PosterLockup
 import com.tomdebres.hither.ui.theme.ProminentButton
 import com.tomdebres.hither.ui.theme.SideRow
 import com.tomdebres.hither.ui.theme.SplitFocus
@@ -59,8 +61,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Seerr's Issues page (M6, DECISIONS 106), the Issues tab's, as tvOS's Library (H2's A6, DECISIONS 338; tvOS's
- * `IssuesView`): Seerr's filters (Open, Resolved, All) as the side list, the chosen one ticked; and the issues as poster
- * lockups four across, each with Open or Resolved under the title and a line of what and when ("Subtitle · 3 days ago").
+ * `IssuesView`): Seerr's filters (Open, Resolved, All) as the side list, the chosen one ticked; and the issues as cards two
+ * across (403, as My Requests'), each with what and when ("Subtitle · 3 days ago") and Open or Resolved as a pill.
  * Its own fixed filters went, so the page takes the bar as the other tab pages do: the bar scrolls away with the grid.
  *
  * - **Select** on a filter chooses it, and focus stays there (each choice is read from the server); on the chosen one it
@@ -99,8 +101,12 @@ fun IssuesScreen(
     val body = model.body
 
     // Back from the page: the bar's Issues (A2), the grid at its top. Back on the bar: the home's, or this page's own.
-    BackHandler(enabled = !frame.barHasFocus) {
+    val toTop = {
+        model.toTop()
         if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) scope.launch { grid.animateScrollToItem(0) }
+    }
+    BackHandler(enabled = !frame.barHasFocus) {
+        toTop()
         runCatching { barFocus.issues.requestFocus() }
     }
     BackHandler(enabled = frame.barHasFocus && !bar.hosted) { onBack() }
@@ -121,7 +127,7 @@ fun IssuesScreen(
     TabPage(
         frame,
         down = { filterFocus.of(model.filter) },
-        scrolled = remember(model, grid) { { if (model.body == IssuesBody.ROWS) grid.scrolledFromTop() else 0 } },
+        scrolled = remember(model, grid) { { if (model.body == IssuesBody.ROWS) grid.scrolledFromTop(CARD_COLUMNS) else 0 } },
     )
 
     Page(PageKind.Tab, modifier = Modifier.testTag("issues page")) {
@@ -129,6 +135,7 @@ fun IssuesScreen(
             top = ListTop,
             sideEntry = chosen,
             contentEntry = { contentTarget(model, entry, retry, showAll) },
+            onUp = { toTop() },
             side = {
                 IssueFilter.entries.forEachIndexed { index, filter ->
                     val isChosen = filter == model.filter
@@ -205,7 +212,7 @@ private fun contentTarget(model: IssuesModel, entry: FocusRequester, retry: Focu
         IssuesBody.LOADING, IssuesBody.NO_RIGHT -> null
     }
 
-/** The issues as lockups, newest first, four across; a move recomposes the two lockups it touches (DECISIONS 57). */
+/** The issues as cards, newest first, two across (403); a move recomposes the two cards it touches (DECISIONS 57). */
 @Composable
 private fun IssueGrid(
     model: IssuesModel,
@@ -225,25 +232,30 @@ private fun IssueGrid(
         settleFocus { entry }
     }
     val more = model.loadingMore || retryAtEnd
-    LockupGrid(grid, top = ListTop, tag = "issues list") {
+    val width = listCardWidth()
+    LockupGrid(grid, top = ListTop, tag = "issues list", columns = CARD_COLUMNS, itemWidth = width, itemHeight = Metrics.RequestCardHeight, rowGap = Metrics.LockupGap) {
         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
             ReportRecomposition("issue item ${row.key}")
             val isEntry by remember(index) { derivedStateOf { index == model.focusedIndex } }
             val state = row.titleKey?.let { model.titles[it] }
             val ready = (state as? TitleState.Ready)?.title
-            val name = ready?.title ?: if (state == TitleState.Failed || row.titleKey == null) unknown else ""
-            val card = TitleCard(row.titleKey ?: row.key, row.tmdbId, row.type ?: MediaType.MOVIE, name, ready?.year, ready?.poster, badge = null)
-            PosterLockup(
-                card = card,
-                onSelect = { open(model, row, onOpen) },
-                modifier = Modifier.lockupPlace(index, rows.size, lockups.of(row.key), isEntry, entry, up = up, more = more),
-                onFocused = { model.focused(index) },
-                // Open or Resolved, then what and when ("Subtitle · 3 days ago"); the type alone where that does not fit
+            val name = ready?.title ?: if (state == TitleState.Failed || row.titleKey == null) unknown else null
+            RequestCard(
+                backdrop = ready?.backdrop,
+                poster = ready?.poster,
+                year = ready?.year,
+                title = name,
+                requester = null,
+                // what and when ("Subtitle · 3 days ago"), the type alone where that does not fit; Open or Resolved
                 status = LockupStatus.issue(row.open, row.status, line = Formats.join(listOf(row.kind, Formats.relative(row.createdAt))), short = row.kind),
+                onSelect = { open(model, row, onOpen) },
+                modifier = Modifier.lockupPlace(index, rows.size, lockups.of(row.key), isEntry, entry, up = up, more = more, columns = CARD_COLUMNS),
+                onFocused = { model.focused(index) },
                 tag = row.key,
+                width = width,
             )
         }
-        listEnd(loadingMore = model.loadingMore, failed = retryAtEnd, retrying = model.retryingMore, onRetry = model::retry, retry = retry)
+        listEnd(loadingMore = model.loadingMore, failed = retryAtEnd, retrying = model.retryingMore, onRetry = model::retry, retry = retry, card = width)
     }
 }
 

@@ -41,6 +41,7 @@ import io.ktor.http.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import kotlin.math.roundToInt
+import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.Tokens
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
@@ -224,7 +225,7 @@ class AlertsTest {
         val box = rule.onNodeWithTag("notice").fetchSemanticsNode().boundsInRoot
         val d = rule.density.density
         assertEquals("its right edge on the safe area's, in dp", 48f, (root.right - box.right) / d, 1f)
-        assertEquals("its top on the safe area's, in dp", 27f, box.top / d, 1f)
+        assertEquals("its top under the bar, on a tab's page (403), in dp", Metrics.BarFoot.value, box.top / d, 1f)
         assertTrue("sized to its words: ${box.width / d} dp wide", box.width / d < 200f)
         val words = rule.onNodeWithTag("notice word", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("the words inside it", words.left >= box.left && words.right <= box.right)
@@ -235,7 +236,7 @@ class AlertsTest {
         assertEquals("the surface inside its padding", Tokens.Surface.blue, inside.blue, 0.02f)
         // a capsule: its corner is the ground, the middle of its end the surface
         val corner = map[(box.right - 1.5f * d).roundToInt(), (box.top + 1.5f * d).roundToInt()]
-        assertTrue("the capsule's corner is round, was $corner", corner.red < 0.1f)
+        assertTrue("the capsule's corner is round, was $corner", corner.red < Tokens.Surface.red - 0.04f)
         assertFocused("card movie:1")
     }
 

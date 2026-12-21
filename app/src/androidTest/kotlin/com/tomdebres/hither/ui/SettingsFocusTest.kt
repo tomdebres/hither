@@ -125,9 +125,11 @@ class SettingsFocusTest {
     }
 
     @Test
-    fun signOutIsOneRowDownAndSignsOutOncePerPress() {
+    fun signOutIsTheLastRowAndSignsOutOncePerPress() {
         openSettings()
-        // Sign Out last, as Seerr's menu ends (the polish 2 audit's item 25); Diagnostics is About's since A7
+        // Sign Out last, as Seerr's menu ends (the polish 2 audit's item 25), under Report a Problem (407)
+        press(Key.DirectionDown)
+        assertFocused("report problem")
         press(Key.DirectionDown)
         assertFocused("sign out")
         press(Key.DirectionDown)

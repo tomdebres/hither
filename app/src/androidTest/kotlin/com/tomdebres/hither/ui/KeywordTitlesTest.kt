@@ -171,8 +171,9 @@ class KeywordTitlesTest {
         for (x in 0 until heading.width) for (y in 0 until heading.height) {
             val c = heading[x, y]
             if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) white++
-            if (maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) > 0.1f) hued++
-            if (c.red > 0.5f && c.red < 0.75f && kotlin.math.abs(c.red - c.blue) < 0.05f) grey++
+            // the words' own pixels: the page behind them has light in it, and slate's grey a little blue (403)
+            if (c.red > 0.65f && maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) > 0.1f) hued++
+            if (c.red > 0.5f && c.red < 0.75f && kotlin.math.abs(c.red - c.blue) < 0.1f) grey++
         }
         assertEquals("white pixels in the title", 0, white)
         assertEquals("pixels with a hue in the title", 0, hued)

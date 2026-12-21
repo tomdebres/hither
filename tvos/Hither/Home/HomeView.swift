@@ -167,6 +167,7 @@ struct HomeView: View {
                 AccountTabLabel(displayName: session.user.displayName, admin: admin.active?.displayName)
             }
         }
+        .modifier(BarReturn())
         // The notices on returning, top right on every page (DECISIONS 211; Tom's D4: the one banner left).
         .overlay { NoticeBanner(notices: notices) }
         // The PIN on tvOS's own digit entry, full screen (DECISIONS 93; polish part 4); Menu closes it.

@@ -55,37 +55,38 @@ extension HitherUITestCase {
     }
 
     /// The Library's split (the review's F15, DECISIONS 259): the side list [side] at the left margin and the lockups
-    /// [lockups] (identifiers, in reading order) in a grid beside it, four to a line, the first line level with the
-    /// side column's top ([top]: the list itself, or what heads it) and each lockup a poster's width. A lifted
+    /// [lockups] (identifiers, in reading order; measured by their pictures, or with [cards] by the request card's button, all of it) in a grid beside it, [across] to a line (four posters, or two request cards: DECISIONS 397), the first line level
+    /// with the side column's top ([top]: the list itself, or what heads it) and each lockup [width] wide. A lifted
     /// lockup's picture reads bigger: measure with focus off them, or on the first one.
-    func assertLibrarySplit(side: String, lockups: [String], top: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    func assertLibrarySplit(side: String, lockups: [String], top: String? = nil, across: Int = 4, width: CGFloat = 250, cards: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let list = element(side).frame
         let columnTop = top.map { element($0).frame.minY } ?? list.minY
         XCTAssertEqual(list.minX, 80, accuracy: 4, "the side list at tvOS's left margin", file: file, line: line)
         // Each lockup's picture at rest; a lifted one (focus on it) is left out of the measures.
         let frames: [CGRect?] = lockups.map { id in
-            hasFocus(id) ? nil : element(id).descendants(matching: .any).matching(identifier: "card image").firstMatch.frame
+            if hasFocus(id) { return nil }
+            return cards ? element(id).buttons.firstMatch.frame : element(id).descendants(matching: .any).matching(identifier: "card image").firstMatch.frame
         }
         guard let firstAtRest = frames.firstIndex(where: { $0 != nil }), let reference = frames[firstAtRest] else {
             return XCTFail("no lockup at rest", file: file, line: line)
         }
-        let column = { (index: Int) in index % 4 }
+        let column = { (index: Int) in index % across }
         XCTAssertGreaterThanOrEqual(reference.minX, list.maxX + 40, "the lockups beside the list, not under it", file: file, line: line)
-        if firstAtRest < 4 {
+        if firstAtRest < across {
             XCTAssertEqual(reference.minY, columnTop, accuracy: 30, "the first line of lockups level with the side column's top", file: file, line: line)
         }
         for (index, frame) in frames.enumerated() {
             guard let frame else { continue }
-            XCTAssertEqual(frame.width, 250, accuracy: 2, "lockup \(index) a poster's width", file: file, line: line)
+            XCTAssertEqual(frame.width, width, accuracy: 2, "lockup \(index)'s width", file: file, line: line)
             XCTAssertLessThanOrEqual(frame.maxX, 1840 + 1, "lockup \(index) inside the right margin", file: file, line: line)
-            if index < 4, index != firstAtRest, firstAtRest < 4 {
+            if index < across, index != firstAtRest, firstAtRest < across {
                 XCTAssertEqual(frame.minY, reference.minY, accuracy: 2, "lockup \(index) on the first line", file: file, line: line)
             }
             if index > 0, let before = frames[index - 1], column(index) > 0 {
                 XCTAssertGreaterThan(frame.minX, before.maxX, "lockup \(index) right of the one before", file: file, line: line)
             }
-            if index >= 4, let above = frames[index - 4] {
-                XCTAssertEqual(frame.minX, above.minX, accuracy: 2, "lockup \(index) under lockup \(index - 4)", file: file, line: line)
+            if index >= across, let above = frames[index - across] {
+                XCTAssertEqual(frame.minX, above.minX, accuracy: 2, "lockup \(index) under lockup \(index - across)", file: file, line: line)
                 XCTAssertGreaterThan(frame.minY, above.maxY, "lockup \(index) on the next line", file: file, line: line)
             }
         }
@@ -130,7 +131,7 @@ final class RequestsUITests: HitherUITestCase {
         assertUnderTheBar(element(mine), "My Requests, the side list's first row")
         XCTAssertEqual(element(mine).label, "My Requests")
         XCTAssertEqual(element(mine).value as? String, "selected", "My Requests is the one shown")
-        assertLibrarySplit(side: "requests list", lockups: all.map(\.id))
+        assertLibrarySplit(side: "requests list", lockups: all.map(\.id), across: 2, width: 596, cards: true)
         let (series, film, ready) = (all[0].id, all[1].id, all[2].id)
 
         // Each lockup: its status, and when under it; who moved it on where somebody has (Seerr's "Modified … by …").

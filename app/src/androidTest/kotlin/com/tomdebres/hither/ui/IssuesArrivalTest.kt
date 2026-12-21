@@ -57,7 +57,7 @@ class IssuesArrivalTest {
         PublicSettings(applicationTitle = "Seerr", localLogin = true),
     )
 
-    /** Twenty-four open issues, one a film each: six lines of four, more than the screen shows. */
+    /** Twenty-four open issues, one a film each: twelve lines of two cards (403), more than the screen shows. */
     private val issues = (1..24).map { Issue(id = it, issueType = IssueType.AUDIO, media = MediaInfo(mediaType = "movie", tmdbId = it)) }
 
     /** A9: the first ask for a later page fails (a 500); every later ask answers. The asks for page 2, counted. */
@@ -141,8 +141,8 @@ class IssuesArrivalTest {
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         assertFocused("issue:1")
-        // down to the third line: focus near the end asks for page 2, which fails
-        press(Key.DirectionDown, 2)
+        // down to the fifth line: focus near the end asks for page 2, which fails
+        press(Key.DirectionDown, 4)
         assertFocused("issue:9")
         rule.waitUntil(5_000) { secondPageAsks.get() == 1 }
         rule.mainClock.advanceTimeBy(500)
@@ -152,7 +152,8 @@ class IssuesArrivalTest {
         // moving along does not ask again
         press(Key.DirectionRight)
         assertFocused("issue:10")
-        press(Key.DirectionRight)
+        // Try Again starts the line under (two cards a line)
+        press(Key.DirectionDown)
         assertFocused("retry more")
         assertEquals("moving along asked again", 1, secondPageAsks.get())
         // Select asks once; focus goes on to the first new lockup
@@ -178,8 +179,8 @@ class IssuesArrivalTest {
         // grid's entry, so Right from the side row went to it, not to the first. (One far down the list, not composed,
         // was missed by luck: the entry had no node, so Compose's own move found the first lockup.)
         press(Key.DirectionDown)
-        press(Key.DirectionRight, 2)
-        assertFocused("issue:7")
+        press(Key.DirectionRight)
+        assertFocused("issue:4")
         // Back to the bar, along to Requests and back: Issues comes up afresh, read again from the top
         back()
         assertFocused("nav Issues")

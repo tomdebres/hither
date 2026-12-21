@@ -28,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -51,8 +52,12 @@ class BrandTest {
         val icon = context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
         // 108 units at 4 px each; the mark's 96 units sit at (24, 24), scaled to 60
         val background = render(icon.background, 432, 432)
-        for ((x, y) in listOf(2f to 2f, 54f to 54f, 105f to 105f)) {
+        for ((x, y) in listOf(2f to 105f, 54f to 54f, 105f to 105f)) {
             assertColour(background, x * 4, y * 4, BASE, exact = true, "the icon's background")
+        }
+        // the glow behind the top of what is seen, the middle 72 (18 in)
+        for ((x, y) in listOf(38f to 19f, 54f to 22f, 76f to 19f)) {
+            assertColour(background, x * 4, y * 4, ground(x - 18f, y - 18f, 72f, 72f), exact = false, "the icon's glow")
         }
         val foreground = render(icon.foreground, 432, 432)
         checkMark(foreground, scale = 4f * 0.625f, left = 24f * 4, top = 24f * 4, "the launcher icon")
@@ -64,13 +69,16 @@ class BrandTest {
         val info = context.packageManager.getApplicationInfo(context.packageName, 0)
         assertEquals("the app's banner", R.drawable.banner, info.banner)
         val banner = render(context.getDrawable(R.drawable.banner)!!, 1280, 720)
-        for ((x, y) in listOf(2f to 2f, 300f to 10f, 160f to 175f)) {
+        for ((x, y) in listOf(2f to 178f, 160f to 175f, 318f to 178f)) {
             assertColour(banner, x * 4, y * 4, BASE, exact = true, "the banner's ground")
+        }
+        for ((x, y) in listOf(90f to 2f, 160f to 20f, 256f to 2f)) {
+            assertColour(banner, x * 4, y * 4, ground(x, y, 320f, 180f), exact = false, "the banner's glow")
         }
         // the full logo, 322 by 96, at 80% of the width: scaled by .8 and placed at (32, 51.84)
         val scale = 4f * 0.8f
         checkMark(banner, scale, left = 32f * 4, top = 51.84f * 4, "the banner")
-        assertColour(banner, 32f * 4 + 5f * scale, 51.84f * 4 + 5f * scale, BASE, exact = false, "the banner: the ground round the tile's corner")
+        assertColour(banner, 32f * 4 + 5f * scale, 51.84f * 4 + 5f * scale, ground(36f, 55.84f, 320f, 180f), exact = false, "the banner: the ground round the tile's corner")
         checkWord(banner, scale, left = 32f * 4, top = 51.84f * 4, "the banner")
     }
 
@@ -213,6 +221,19 @@ class BrandTest {
 
         /** The tile's gradient, Seerr's icon's: (48, 0) to (117.5, 69.5) in the mark's units, at a point. */
         fun tile(x: Float, y: Float): Int = mix(FROM, TO, ((x - 48f + y) / 139f).coerceIn(0f, 1f))
+
+        /**
+         * The ground at ([x], [y]) of a picture [w] by [h] (DECISIONS 408): the page's two lights behind its top, indigo
+         * from the left and purple from the right, each fading smoothly from its centre to its reach.
+         */
+        fun ground(x: Float, y: Float, w: Float, h: Float): Int {
+            fun lit(under: Int, colour: Int, strength: Float, cx: Float, cy: Float, reach: Float): Int {
+                val t = (hypot(x - w * cx, y - h * cy) / (w * reach)).coerceAtMost(1f)
+                return mix(under, colour, strength * (1f - t * t * (3f - 2f * t)))
+            }
+            val indigo = lit(BASE, 0xFF4F46E5.toInt(), 0.42f, 0.28f, -0.15f, 0.547f)
+            return lit(indigo, 0xFF9333EA.toInt(), 0.30f, 0.80f, -0.20f, 0.495f)
+        }
 
         fun mix(a: Int, b: Int, t: Float): Int = (0..3).fold(0) { acc, i ->
             val ca = (a ushr (i * 8)) and 0xFF

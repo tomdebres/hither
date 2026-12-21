@@ -6,10 +6,28 @@ package com.tomdebres.hither.core
  */
 sealed class SeerrException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     /** No answer: wrong address, server down, no route, TLS trouble, a timeout. */
-    class Unreachable(cause: Throwable) : SeerrException("The server could not be reached.", cause)
+    open class Unreachable(cause: Throwable) : SeerrException("The server could not be reached.", cause)
 
-    /** Something answered, but not with Seerr's JSON: a proxy's login page, another service. */
-    class NotSeerr(cause: Throwable? = null) : SeerrException("The address did not answer as a Seerr server.", cause)
+    /** [Unreachable] for its certificate: expired, for another name, or signed by nobody the device trusts. */
+    class BadCertificate(cause: Throwable) : Unreachable(cause)
+
+    /** [Unreachable] because the platform opens no plain http there (tvOS, for a public name: DECISIONS 167). */
+    class HttpBlocked(cause: Throwable) : Unreachable(cause)
+
+    /** Something answered, but not with Seerr's JSON: another service, or one of the two below. */
+    open class NotSeerr(cause: Throwable? = null) : SeerrException("The address did not answer as a Seerr server.", cause)
+
+    /**
+     * [NotSeerr] because a web login stands in front of the server (Cloudflare Access, Authelia, a proxy's password): it
+     * answered a call that needs no sign-in with its own. A TV app cannot pass it (DECISIONS 400).
+     */
+    class WebLogin : NotSeerr()
+
+    /** [NotSeerr] because the address is asked over http and sends everyone to the same name over https. */
+    class NeedsHttps : NotSeerr()
+
+    /** A public name typed with no scheme, where only plain http answers as a Seerr ([ServerFinder]): never used unasked. */
+    class OnlyHttp : SeerrException("The server answers only without encryption.")
 
     /**
      * The session is over and nothing was done: a 401 (no session cookie sent: it expired on
@@ -90,7 +108,7 @@ enum class SignInFailure {
     /** The server has password sign-in switched off (`localLogin` false, or it said so). */
     LOCAL_LOGIN_DISABLED,
 
-    /** No Seerr server answered at the address. */
+    /** Nothing answered at the address. */
     UNREACHABLE,
 
     /** The server's CSRF protection is on and it is reached over http, where it cannot work. */
@@ -124,13 +142,46 @@ enum class SignInFailure {
      * has ended; the person signs in again.
      */
     SESSION_ENDED,
+
+    // ---- The address (DECISIONS 400) ----
+
+    /** Something answered there, and it is not a Seerr. */
+    NOT_SEERR,
+
+    /** A web login stands in front of the server: Hither needs an address without one. */
+    WEB_LOGIN,
+
+    /** The server's certificate is expired, for another name, or trusted by nobody. */
+    BAD_CERTIFICATE,
+
+    /** `http://` was typed and the server answers over https. */
+    NEEDS_HTTPS,
+
+    /** The server answers only over http, which a public name has to be typed with. */
+    ONLY_HTTP,
+
+    /** tvOS opens no http address but an IP address, a name of one word and `.local`. */
+    HTTP_BLOCKED,
+}
+
+/** Whether [failure] is about the server's address, so that another address may put it right. */
+fun isAboutTheAddress(failure: SignInFailure): Boolean = when (failure) {
+    SignInFailure.UNREACHABLE, SignInFailure.NOT_SEERR, SignInFailure.WEB_LOGIN, SignInFailure.BAD_CERTIFICATE,
+    SignInFailure.NEEDS_HTTPS, SignInFailure.ONLY_HTTP, SignInFailure.HTTP_BLOCKED -> true
+    else -> false
 }
 
 /** The sign-in screen's reading of a failure from [SeerrClient.signIn]. */
 fun signInFailure(error: Throwable): SignInFailure = when (error) {
     is SeerrException.Refused -> SignInFailure.WRONG_CREDENTIALS
     is SeerrException.CsrfRefused -> if (error.overHttp) SignInFailure.CSRF_NEEDS_HTTPS else SignInFailure.OTHER
-    is SeerrException.Unreachable, is SeerrException.NotSeerr -> SignInFailure.UNREACHABLE
+    is SeerrException.BadCertificate -> SignInFailure.BAD_CERTIFICATE
+    is SeerrException.HttpBlocked -> SignInFailure.HTTP_BLOCKED
+    is SeerrException.Unreachable -> SignInFailure.UNREACHABLE
+    is SeerrException.WebLogin -> SignInFailure.WEB_LOGIN
+    is SeerrException.NeedsHttps -> SignInFailure.NEEDS_HTTPS
+    is SeerrException.NotSeerr -> SignInFailure.NOT_SEERR
+    is SeerrException.OnlyHttp -> SignInFailure.ONLY_HTTP
     is SeerrException.NotImported -> SignInFailure.NOT_IMPORTED
     is SeerrException.SignInOff -> SignInFailure.METHOD_OFF
     is SeerrException.MediaServerUnreachable -> SignInFailure.MEDIA_SERVER_UNREACHABLE

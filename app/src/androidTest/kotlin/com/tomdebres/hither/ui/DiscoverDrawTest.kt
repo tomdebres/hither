@@ -1,5 +1,7 @@
 package com.tomdebres.hither.ui
 
+import kotlin.math.abs
+import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.core.rules.ImageSource
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -125,11 +127,17 @@ class DiscoverDrawTest {
     /** Where the bar's line ends, in dp: at or above 0 once it has scrolled away. */
     private fun barBottom(): Float = rule.onNodeWithTag("bar", useUnmergedTree = true).fetchSemanticsNode().let { (it.positionInRoot.y + it.size.height) / rule.density.density }
 
-    /** Pixels drawn (not the black ground) across the top 60 dp, every fourth column: the band the bar leaves. */
-    private fun bandLit(): Int {
+    /**
+     * Whether a card of Recent Requests is drawn in the band the bar leaves, 30 dp down: the first card's right edge
+     * against the page in the gap after it, which has light behind it (403).
+     */
+    private fun cardInTheBand(): Boolean {
         val map = rule.onRoot().captureToImage().toPixelMap()
-        val rowsPx = (60 * rule.density.density).toInt()
-        return (0 until rowsPx).sumOf { y -> (0 until map.width step 4).count { x -> map[x, y].let { it.red + it.green + it.blue > 0.3f } } }
+        fun at(dp: Float) = map[(dp * rule.density.density).toInt(), (30 * rule.density.density).toInt()]
+        val end = (Metrics.SideMargin + Metrics.RequestCardWidth).value
+        val card = at(end - 5)
+        val page = at(end + 12)
+        return maxOf(abs(card.red - page.red), abs(card.green - page.green), abs(card.blue - page.blue)) * 255 >= 8
     }
 
     @Test
@@ -137,13 +145,12 @@ class DiscoverDrawTest {
         show(requests(3, 2, 1))
         await("recent request:3")
         awaitFocus("recent request:3")
-        val atTop = bandLit()
+        assertTrue("at the top no card is in the band", !cardInTheBand())
         assertTrue("at the top the bar is there: it ends at ${barBottom()} dp", barBottom() > 0f)
         press(Key.DirectionDown)
         awaitFocus(card(DiscoverRow.TRENDING, 1))
         assertTrue("Trending focused, the bar has gone: it ends at ${barBottom()} dp", barBottom() <= 0f)
-        val scrolled = bandLit()
-        assertTrue("Trending focused, Recent Requests drawn in the band: $scrolled lit pixels (at the top, $atTop)", scrolled > atTop + 50)
+        assertTrue("Trending focused, Recent Requests is not drawn in the band", cardInTheBand())
         press(Key.DirectionUp)
         awaitFocus("recent request:3")
         assertTrue("back on the top row, the bar is back: it ends at ${barBottom()} dp", barBottom() > 0f)
@@ -155,6 +162,6 @@ class DiscoverDrawTest {
         await("recent request:3")
         awaitFocus(card(DiscoverRow.TRENDING, 1))
         assertTrue("started on Trending, the bar has gone: it ends at ${barBottom()} dp", barBottom() <= 0f)
-        assertTrue("Recent Requests drawn above Trending", bandLit() > 50)
+        assertTrue("Recent Requests is not drawn above Trending", cardInTheBand())
     }
 }

@@ -386,35 +386,32 @@ final class AdminUITests: HitherUITestCase {
         waitForFocus("side my requests")
         press(.down)
         waitForFocus("waiting")
+        shoot("tvos-waiting-fourteen")
         press(.select)
         waitForDigitEntry("Switch to Approver")
         typePin(Self.pin)
         XCTAssertTrue(element("page Approvals").waitForExistence(timeout: 20), "the queue")
         XCTAssertTrue(element("approval request:970014").waitForExistence(timeout: 30), "the first page")
         waitForFocus("approval request:970014", "focus arrives on the first request to decide")
-        // Along the first line: focus on the third asks for the second page, which fails. Down to the third line, where
-        // the grid ends (a lazy grid builds only the lines on screen, so Try Again is seen from there).
-        press(.right, times: 2)
-        waitForFocus("approval request:970012")
-        press(.down)
-        waitForFocus("approval request:970008")
-        press(.left)
-        waitForFocus("approval request:970009")
-        press(.down)
-        waitForFocus("approval request:970005")
+        // Down the first column, two cards to a line: focus on the third asks for the second page, which fails. On to the
+        // fifth line, the last (a lazy grid builds only the lines on screen, so Try Again is seen from there).
+        for key in [970012, 970010, 970008, 970006] {
+            press(.down)
+            waitForFocus("approval request:\(key)")
+        }
         XCTAssertTrue(element(IssuesUITests.retryMore).waitForExistence(timeout: 10), "a later page that failed ends the grid with Try Again")
         XCTAssertFalse(element("approval request:970004").exists, "the ten stay, and no more")
         // The server answers again; moving along the lockups does not ask: the grid still ends in Try Again.
         Fake.set("/fake/requests?others=14")
-        press(.left)
-        waitForFocus("approval request:970006")
         press(.right)
         waitForFocus("approval request:970005")
+        press(.left)
+        waitForFocus("approval request:970006")
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(element("approval request:970004").exists, "moving along asked again")
         XCTAssertTrue(element(IssuesUITests.retryMore).exists, "Try Again still ends the grid")
         // Select on it: its page, and focus on the first new lockup, where Try Again stood; no dialog, nothing decided.
-        press(.right)
+        press(.down)
         waitForFocus(IssuesUITests.retryMore)
         press(.select)
         waitForFocus("approval request:970004", "Try Again hands focus to the first new lockup")
@@ -472,7 +469,7 @@ final class AdminUITests: HitherUITestCase {
         shoot("tvos-approvals")
         // The approver's symbol draws 4 points in from the margin, where the list under it starts (its bearing).
         assertUnderTheTitle(element("approvals as", in: "page Approvals"), assertPageTitle("Requests", in: "page Approvals"), "the approver the queue acts as", inset: 4)
-        assertLibrarySplit(side: "request filters", lockups: lockups, top: "approvals as")
+        assertLibrarySplit(side: "request filters", lockups: lockups, top: "approvals as", across: 2, width: 596, cards: true)
 
         // Select asks what to do; Open Title opens the title's page, and Menu comes back to the lockup.
         press(.select)
@@ -492,7 +489,11 @@ final class AdminUITests: HitherUITestCase {
         waitForFocus("approve \(ids[0])", "Approve first in the dialog")
         press(.select)
         waitForFocus(lockups[1], "focus on to the next request")
+        // The lockup reads its new status a moment after focus has left it.
+        let decided = Date().addingTimeInterval(5)
+        while Date() < decided, inside(lockups[0], "card when").label.hasPrefix("Approving") { Thread.sleep(forTimeInterval: 0.2) }
         XCTAssertFalse(inside(lockups[0], "card when").label.hasPrefix("Approving"), "decided: \(inside(lockups[0], "card when").label)")
+        XCTAssertTrue(hasFocus(lockups[1]), "focus stays on the next request, it is on \(focusedId)")
         assertNoToast("an approval")
         shoot("tvos-approved")
 

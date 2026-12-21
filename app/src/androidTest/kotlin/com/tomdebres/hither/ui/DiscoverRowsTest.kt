@@ -147,8 +147,8 @@ class DiscoverRowsTest {
         val short = with(rule.density) { (bar.right - avatar.right).toDp() }
         assertTrue("the avatar ends the bar, not $short short of its end", short.value < 1f)
         rule.onAllNodesWithTag("clock").assertCountEquals(0)
-        // Search and the account are icons beside each other, the bar's 8 dp apart (A2).
+        // the search box, then the account, 24 dp apart (403)
         val gap = with(rule.density) { (avatar.left - search.right).toDp() }
-        assertEquals("the gap from search to the account, in dp", 8f, gap.value, 1f)
+        assertEquals("the gap from search to the account, in dp", 24f, gap.value, 1f)
     }
 }

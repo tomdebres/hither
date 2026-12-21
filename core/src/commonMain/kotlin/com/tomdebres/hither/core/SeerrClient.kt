@@ -48,8 +48,10 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.request
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
@@ -112,10 +114,18 @@ class SeerrClient(
         }
     }
 
-    /** What the server says about itself; needs no session. The first call to any address. */
+    /**
+     * What the server says about itself; needs no session. The first call to any address. Seerr asks nobody to sign in for
+     * it, so a 401 or a 403 here is something in front of Seerr: [SeerrException.WebLogin].
+     */
     @Throws(SeerrException::class, CancellationException::class)
-    suspend fun publicSettings(): PublicSettings =
+    suspend fun publicSettings(): PublicSettings = try {
         get<PublicSettings>("/settings/public").also { images = ImageSource(baseUrl, it.cacheImages, tmdbImages) }
+    } catch (e: SeerrException.SignedOut) {
+        throw SeerrException.WebLogin()
+    } catch (e: SeerrException.Refused) {
+        throw SeerrException.WebLogin()
+    }
 
     /**
      * Signs in with a local account. The session cookie lands in the cookie storage; the user
@@ -558,7 +568,11 @@ class SeerrClient(
             throw e
         } catch (e: Exception) {
             failures?.record(FailureKind.NETWORK, method.value, path, cause = e::class.simpleName)
-            throw SeerrException.Unreachable(e)
+            throw when (networkTrouble(e)) {
+                NetworkTrouble.CERTIFICATE -> SeerrException.BadCertificate(e)
+                NetworkTrouble.HTTP_BLOCKED -> SeerrException.HttpBlocked(e)
+                NetworkTrouble.OTHER -> SeerrException.Unreachable(e)
+            }
         }
         val status = response.status.value
         if (status in 200..299) return response
@@ -575,8 +589,25 @@ class SeerrClient(
                 else -> SeerrException.Refused(message)
             }
             409 -> SeerrException.AlreadyRequested(message)
-            in 300..399 -> SeerrException.NotSeerr()
+            in 300..399 -> redirected(response.headers[HttpHeaders.Location].orEmpty())
             else -> SeerrException.Http(status, message)
+        }
+    }
+
+    /**
+     * What a redirect says about the address (a Seerr redirects no API call): the same name over https, a web login (on
+     * another host, or a page named for one), or another service.
+     */
+    private fun redirected(location: String): SeerrException {
+        val here = Url(api)
+        val absolute = location.startsWith("http://", ignoreCase = true) || location.startsWith("https://", ignoreCase = true)
+        val there = if (absolute) runCatching { Url(location) }.getOrNull() else null
+        val sameHost = there == null || there.host.removePrefix("www.").equals(here.host.removePrefix("www."), ignoreCase = true)
+        val path = there?.encodedPath ?: location.substringBefore('?')
+        return when {
+            !sameHost || LOGIN_PAGE.containsMatchIn(path) -> SeerrException.WebLogin()
+            there != null && there.protocol == URLProtocol.HTTPS && here.protocol == URLProtocol.HTTP -> SeerrException.NeedsHttps()
+            else -> SeerrException.NotSeerr()
         }
     }
 
@@ -620,6 +651,9 @@ class SeerrClient(
 
     companion object {
         private val NOT_FOUND = setOf(404)
+
+        /** The path of a web login's page: Authelia's, Authentik's, Cloudflare's `cdn-cgi/access`, an OAuth proxy's. */
+        private val LOGIN_PAGE = Regex("log-?in|sign-?in|auth|sso|cdn-cgi/access", RegexOption.IGNORE_CASE)
         private const val XSRF_COOKIE = "XSRF-TOKEN"
         private const val XSRF_HEADER = "X-XSRF-TOKEN"
 

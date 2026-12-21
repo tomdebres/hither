@@ -123,6 +123,15 @@ class MediaSignInGatewayTest {
         assertNull(store.account)
     }
 
+    @Test
+    fun `an offer is for the address found - and knows the one typed`() = runTest {
+        val offer = gateway {
+            if (it.url.protocol.name == "http" && it.url.port == 5055) json(settings(type = 1)) else throw java.io.IOException("nobody there")
+        }.offer("192.0.2.10")
+        assertEquals("http://192.0.2.10:5055", offer.baseUrl)
+        assertEquals("https://192.0.2.10", offer.asked)
+    }
+
     // ---- Jellyfin and Emby -------------------------------------------------------------------------------------
 
     private fun MockRequestHandleScope.jellyfin(it: HttpRequestData, type: Int = 2): HttpResponseData = when (it.url.encodedPath) {

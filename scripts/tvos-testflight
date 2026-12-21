@@ -7,8 +7,9 @@
 #   scripts/tvos-testflight archive <build>   the Release archive signed for distribution, checked, and exported (an
 #                                              .ipa in tvos/build/testflight); nothing is uploaded
 #   scripts/tvos-testflight upload <build>    that export, uploaded to App Store Connect
-# Then `node scripts/testflight.mjs release <build> <group>` waits for processing and puts the build in an internal
-# group: uploading is not releasing (HANDOVER, "TestFlight").
+# Then `node scripts/testflight.mjs release <version> <build> <group>` waits for processing and puts the build in an
+# internal group: uploading is not releasing (HANDOVER, "TestFlight"). That script's own test runs first here, whatever
+# the mode: a second, and it picks the build the testers get (DECISIONS 410).
 #
 # <build> is CFBundleVersion, a number App Store Connect has not seen for this version: 1 for the first upload of a
 # version (MARKETING_VERSION in tvos/project.yml), then 2, 3...
@@ -44,6 +45,9 @@ build=${2:-}
 # At normal priority, not the background QoS an Orca terminal gives everything under it (scripts/full-speed).
 if scripts/full-speed --needed; then exec scripts/full-speed "$0" "$@"; fi
 
+# The pinned Xcode (devkit's; DECISIONS 394): what is uploaded is built with what the tests run with.
+. scripts/xcode.sh
+
 usage() { echo "usage: scripts/tvos-testflight check | archive <build> | upload <build>" >&2; exit 2; }
 case "$mode" in
   check) build=${build:-1} ;;
@@ -54,6 +58,9 @@ case "$build" in *[!0-9]*|'') usage ;; esac
 
 need() { [ -n "${!1-}" ] || { echo "tvos-testflight: $1 is not in the environment (HANDOVER, \"TestFlight\")" >&2; exit 2; }; }
 
+node --test --test-reporter=dot test/testflight.test.mjs || { echo "tvos-testflight: scripts/testflight.mjs fails its test: node --test test/testflight.test.mjs" >&2; exit 1; }
+
+want_version=$(sed -nE 's/^[[:space:]]+MARKETING_VERSION: "([^"]+)".*/\1/p' tvos/project.yml)
 out=tvos/build/testflight
 keychain=${HEERR_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/heerr-signing.keychain-db}
 archive=$out/Hither-$build.xcarchive
@@ -62,8 +69,7 @@ switches=(HITHER_ADMIN_TRIES HITHER_ADMIN_IDLE_MS HITHER_LOOK_DUE HITHER_APPS HI
 
 # inspect <Hither.app>: the checks above; prints each, exits 1 at the end if any failed.
 inspect() {
-  local app=$1 ext=$1/PlugIns/HitherTopShelf.appex bad=0 want_version
-  want_version=$(sed -nE 's/^[[:space:]]+MARKETING_VERSION: "([^"]+)".*/\1/p' tvos/project.yml)
+  local app=$1 ext=$1/PlugIns/HitherTopShelf.appex bad=0
   plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist" 2>/dev/null || echo "(none)"; }
   ok() { echo "  ok    $*"; }
   no() { echo "  FAIL  $*"; bad=1; }
@@ -218,6 +224,6 @@ PLIST
     [ -f "$export_dir/Hither.ipa" ] || { echo "tvos-testflight: no $export_dir/Hither.ipa: archive build $build first" >&2; exit 1; }
     xcrun altool --upload-app -f "$export_dir/Hither.ipa" -t appletvos \
       --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY_PATH"
-    echo "tvos-testflight: uploaded build $build. Not released: node scripts/testflight.mjs release $build <group>"
+    echo "tvos-testflight: uploaded $want_version ($build). Not released: node scripts/testflight.mjs release $want_version $build <group>"
     ;;
 esac

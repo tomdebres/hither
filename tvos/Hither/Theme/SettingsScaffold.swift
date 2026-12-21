@@ -13,15 +13,20 @@ struct SettingsScaffold<Content: View>: View {
         case logo
         /// An SF Symbol, in the secondary colour (Admin Account: the approver's person and shield, as on the tab).
         case symbol(String)
+        /// A link as a QR code, with what to do with it under it (Report a Problem, 407).
+        case code(String, caption: String)
     }
 
     var mark: Emblem = .logo
     var markId = "settings mark"
+    /// The list starts with a section's header; a row starts lower in the same list.
+    var headed = true
     let content: Content
 
-    init(mark: Emblem = .logo, markId: String = "settings mark", @ViewBuilder content: () -> Content) {
+    init(mark: Emblem = .logo, markId: String = "settings mark", headed: Bool = true, @ViewBuilder content: () -> Content) {
         self.mark = mark
         self.markId = markId
+        self.headed = headed
         self.content = content()
     }
 
@@ -29,8 +34,10 @@ struct SettingsScaffold<Content: View>: View {
         HStack(alignment: .top, spacing: Metrics.settingsGap) {
             picture
                 .frame(width: Metrics.settingsMarkArea)
-                .frame(maxHeight: .infinity)
+                // Level with the list's first line. Centred in the page it hung below a short list (Tom, 2026-12-20).
+                .padding(.top, headed ? 12 : 30)
             Form { content }
+                .modifier(RowRoom())
                 .frame(width: Metrics.settingsList)
                 .frame(maxHeight: .infinity, alignment: .top)
                 // Its own section, as wide as the list: Up and Down stay in it, and the tab bar is above it.
@@ -57,6 +64,17 @@ struct SettingsScaffold<Content: View>: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier(markId)
+        case .code(let link, let caption):
+            VStack(spacing: 28) {
+                QRCode(link: link)
+                    .accessibilityElement()
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel(Words.reportCode)
+                    .accessibilityIdentifier(markId)
+                Text(caption)
+                    .font(.headline)
+                    .accessibilityIdentifier("\(markId) caption")
+            }
         }
     }
 }

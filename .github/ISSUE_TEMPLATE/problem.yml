@@ -1,0 +1,36 @@
+# What Hither's Settings > Report a Problem opens (a QR code on the TV). Its link names this file and fills in the
+# fields version, device and system by their ids: a build already on someone's TV keeps using them, so none is renamed.
+# They are text inputs because a link fills nothing else in.
+name: Problem with Hither
+description: Something in the Hither app went wrong, on Android TV or Apple TV.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anyone can read this report.** Please leave out server addresses, email addresses and passwords, in the words and in any photo.
+
+        This form is about the app itself. If a film or series won't play or a request is stuck, tell whoever runs your Seerr server.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What you did, what happened, and what you expected instead. A photo of the TV helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hither version
+      description: Filled in when you scan the code on the TV. Otherwise it is in Settings, under About.
+      placeholder: "0.7.1"
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: Apple TV 4K, Chromecast, Fire TV Stick
+  - type: input
+    id: system
+    attributes:
+      label: System version
+      placeholder: tvOS 26.5, Android 14

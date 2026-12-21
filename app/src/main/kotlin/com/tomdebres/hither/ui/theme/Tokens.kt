@@ -14,48 +14,54 @@ import androidx.compose.ui.unit.dp
 //    Out, Remove Admin Account, Decline, Cancel Request). No red fill, and no green or yellow one (Approve is a plain
 //    button).
 // 3. Selection is never a fill: what is chosen is said by a tick or by its words, not by filling a control or turning
-//    it indigo. A fill says focus, and nothing else.
-// 4. Status colours on glyphs only (`Glyph`): the disc in Seerr's colour, the mark in the colour that reads on it
-//    (black on yellow and green, white on indigo and red), a thin dark ring round the disc. Never a fill behind words.
+//    it indigo. A white fill says focus, and nothing else. One exception (403): the bar's current tab keeps a quiet pill
+//    behind its white words while focus is elsewhere, as it did before A2.
+// 4. Status colours in two places only: a glyph (`Glyph`: the disc in the status's colour, the mark in the colour that
+//    reads on it, a thin dark ring round the disc) and a pill (`Pills.kt`: its words on a deep step of the colour, 4.5:1
+//    at least; 403). Never a button's fill, and no pill takes focus.
 //
-// Seerr's palette went with A1 (gray-900, its gradients, its danger, success and warning fills, Inter): the ground is
-// black and the greys are white at a few strengths, as the Apple TV app's (DECISIONS 291).
+// The ground is slate again (403, in place of A1's black): the pages carry Hither's indigo and purple as light behind
+// their top, and the greys are slate's own steps.
 
 /**
- * Hither's colours on Android, after tvOS's `Tokens` (DECISIONS 291): black, white and greys for grounds and words, and
- * Seerr's for its accent and its status colours only. This is the one file that names a raw colour, and the scheme
+ * Hither's colours on Android (DECISIONS 403, with the Apple TV app's 396 and 398): slate's steps for grounds and words,
+ * indigo for the accent, and the status colours. This is the one file that names a raw colour, and the scheme
  * tv-material's controls read is made from it (`HitherColors`, `Theme.kt`).
  */
 object Tokens {
-    /** The page: black, everywhere, once (`Page`). */
-    val Background = Color.Black
+    /** The page: slate, everywhere, once (`Page`); the window's own colour before the first frame (`colors.xml`). */
+    val Background = Color(0xFF111827)
 
-    /** A picture's place until it comes, and a loading row's placeholders: one grey, a step up from the page (16%). */
-    val Placeholder = Color(0xFF292929)
+    /** The light behind a page's top (`Ground.kt`, and nowhere else): indigo from the left, purple from the right. */
+    val GlowIndigo = Color(0xFF4F46E5)
+    val GlowPurple = Color(0xFF9333EA)
 
-    /** A plain surface on the page (20%): a resting button's container, a row, a notice. */
-    val Surface = Color(0xFF333333)
+    /** A picture's place until it comes, and a loading row's placeholders: a step up from the page. */
+    val Placeholder = Color(0xFF1F2937)
 
-    /**
-     * A step further up (28%): the focused state of Hither's own rows and cards, until their parts redraw them with
-     * tv-material (A3 to A8).
-     */
-    val SurfaceRaised = Color(0xFF474747)
+    /** A plain surface on the page: a resting button's container, a row, a notice. */
+    val Surface = Color(0xFF374151)
 
-    /** A 1 dp line between rows or round a box (36%), where a part still draws one. */
-    val Edge = Color(0xFF5C5C5C)
+    /** A step further up: the focused state of Hither's own rows and cards, where a part still draws one. */
+    val SurfaceRaised = Color(0xFF4B5563)
 
-    /** Behind a dialog or a panel, over the page; and the title page's backdrop fading into it. */
+    /** A 1 dp line between rows or round a box, where a part still draws one. */
+    val Edge = Color(0xFF6B7280)
+
+    /** Behind a dialog or a panel, over the page. */
     val Scrim = Color.Black
+
+    /** The bar's current tab while focus is elsewhere (rule 3's exception): a quiet pill, white at this strength. */
+    val CurrentTab = Color(0x24FFFFFF)
 
     /** Words. */
     val Text = Color.White
 
-    /** Words that say less: a value's name, a hint, a date (5.0:1 on `Surface`). */
-    val TextSecondary = Color(0xFFA3A3A3)
+    /** Words that say less: a value's name, a hint, a date (5.4:1 on `Surface`, 9:1 on the page). */
+    val TextSecondary = Color(0xFFB4BBC7)
 
-    /** A text field at rest (`EntryField`): the grey tvOS gives a form's row at rest on black. */
-    val Field = Color(0xFF212121)
+    /** A text field at rest (`EntryField`), and the bar's search box. */
+    val Field = Color(0xFF1F2937)
 
     /** A field's placeholder at rest. */
     val FieldPrompt = TextSecondary
@@ -68,7 +74,7 @@ object Tokens {
     /** Seerr's indigo-600: the one prominent button's fill (rule 1), white words on it at 6.3:1. */
     val Accent = Color(0xFF4F46E5)
 
-    // Seerr's status colours (`StatusBadge`), for the status glyphs and nothing else (rule 4). The -500 steps, as tvOS's.
+    // The status colours, for the status glyphs and nothing else (rule 4). The -500 steps, as tvOS's.
     /** green-500: available. */
     val Success = Color(0xFF22C55E)
 
@@ -81,14 +87,26 @@ object Tokens {
     /** red-500: declined, failed, deleted. */
     val Danger = Color(0xFFEF4444)
 
-    /** A form's error words: red-400, 4.6:1 on `Surface` (red-500 was 3.4:1 there). */
-    val ErrorText = Color(0xFFF87171)
+    // The pills (rule 4, `Pills.kt`): a deep step of each colour, pale words on it. The Apple TV app's own.
+    val PillSuccess = PillColours(fill = Color(0xFF15803D), words = Color(0xFFDCFCE7))
+    val PillPrimary = PillColours(fill = Color(0xFF4338CA), words = Color(0xFFE0E7FF))
+    val PillWarning = PillColours(fill = Color(0xFF854D0E), words = Color(0xFFFEF9C3))
+    val PillDanger = PillColours(fill = Color(0xFFB91C1C), words = Color(0xFFFEE2E2))
+    val PillMovie = PillColours(fill = Color(0xFF1D4ED8), words = Color.White)
+    val PillSeries = PillColours(fill = Color(0xFF7E22CE), words = Color.White)
 
-    /** A destructive button's words at rest (rule 2): red-400 on the resting container. */
+    /** A form's error words: red-300, 5.4:1 on `Surface` (red-400 is 3.7:1 there since the slate, 403). */
+    val ErrorText = Color(0xFFFCA5A5)
+
+    /** A destructive button's words at rest (rule 2): red-300 on the resting container. */
     val Destructive = ErrorText
 
     /** A destructive button's words with focus: red-600 on the focused white, 4.8:1. */
     val DestructiveFocused = Color(0xFFDC2626)
+
+    /** A QR code (`QrCode`): black on white, as a phone's camera needs it, whatever the page. */
+    val CodeGround = Color.White
+    val CodeMark = Color.Black
 }
 
 /**
@@ -108,7 +126,16 @@ object Metrics {
     val BarHeight = 60.dp
     val BarFoot = TopMargin + BarHeight
 
-    /** The notices' banner, top right: no wider than the corner the centred bar leaves it (tvOS's 420 points). */
+    /**
+     * The bar's own (403): the logo at its left (as tall as a tab; 322 x 96 in the master), the search box, as wide as
+     * this where the tabs leave it the room, and between the bar's parts.
+     */
+    val BarLogoHeight = 30.dp
+    val BarLogoWidth = BarLogoHeight * (322f / 96f)
+    val BarSearchWidth = 350.dp
+    val BarPartGap = 24.dp
+
+    /** The notices' banner, top right, under the bar (tvOS's 420 points). */
     val BannerWidest = 210.dp
 
     /** A pushed page's title line (`Page`), as tall as a button on it (Sort, Filters), and the room under it to the
@@ -123,9 +150,21 @@ object Metrics {
     val PosterWidth = 120.dp
     val PosterHeight = 180.dp
 
-    /** A backdrop lockup's picture, 16:9 (A3: Recent Requests, a collection). */
+    /** A backdrop lockup's picture, 16:9 (A3: a collection). */
     val BackdropWidth = 205.dp
     val BackdropHeight = 115.dp
+
+    /**
+     * A request's card (403: Recent Requests): its backdrop under a shade, the words at its left and the poster at its
+     * right, [RequestCardInset] in from the card's edge; its corners, and its focus scale, gentler than a poster's as the
+     * card is wide.
+     */
+    val RequestCardWidth = 264.dp
+    val RequestCardHeight = 136.dp
+    val RequestCardInset = 10.dp
+    val RequestCardPosterWidth = 77.dp
+    val RequestCardRadius = 10.dp
+    const val WideFocusScale = 1.05f
 
     /** A portrait lockup's circle (A3, A4: Cast & Crew, a person in search). */
     val Portrait = 100.dp
@@ -134,8 +173,8 @@ object Metrics {
     val LockupGap = 24.dp
     val GridRowGap = 32.dp
 
-    /** A picture's corners (tvOS's 12 points). */
-    val ImageRadius = 6.dp
+    /** A picture's corners. */
+    val ImageRadius = 8.dp
 
     /**
      * The caption's room under a picture (A3): the gap, a title line (Body, 20 dp) and a line under it (Caption, or a
@@ -155,11 +194,12 @@ object Metrics {
 
     /**
      * A shelf's header (A3): the room above it, its line (titleMedium) and the room under it, so a lifted lockup clears
-     * it (tvOS's F31: a poster at 1.1 grows 9 dp up, and 20 leaves 11). 62 dp in all, the rows' 62 before A3, so the
-     * focused row's line (DECISIONS 40) does not move.
+     * it (tvOS's F31: a poster at 1.1 grows 9 dp up and its edge 2 more, and 20 leaves 9), and it sits nearer its own row
+     * than the one over it (403: a 20 dp line, for the 24 it had). 62 dp in all, the rows' 62 before A3, so the focused row's line (DECISIONS 40) does not
+     * move.
      */
-    val AboveShelf = 18.dp
-    val ShelfTitleLine = 24.dp
+    val AboveShelf = 22.dp
+    val ShelfTitleLine = 20.dp
     val BelowShelfTitle = 20.dp
     val ShelfHeader = AboveShelf + ShelfTitleLine + BelowShelfTitle
 
@@ -176,6 +216,9 @@ object Metrics {
     val SettingsGap = 40.dp
     val SettingsMark = 180.dp
 
+    /** The QR code in the mark's place (Report a Problem), its white edge included (tvOS's 636 points). */
+    val SettingsCode = 318.dp
+
     /** A state's symbol, and the room between its words and its action (`StateView`). */
     val StateIcon = 40.dp
     val StateActionsLead = 24.dp
@@ -191,18 +234,24 @@ object Metrics {
     // ---- A4: the title and person pages (tvOS's product page, its points halved) ----------------------------------
 
     /**
-     * A title's page: the backdrop full-bleed across the top (core's 1920 x 800 picture, drawn 960 x 400); the first
-     * screen, the backdrop with the words over its foot, a shelf's header showing under it (tvOS's 960 points); the words
-     * this wide at most, so the picture keeps its right side (1240).
+     * A title's page (403): the backdrop full-bleed across the top (core's 1920 x 800 picture, drawn 960 x 400), and over
+     * its foot the poster with the words beside it, both from [HeroTop], so nothing moves as the page loads. The first
+     * screen is [HeroHeight] at least, a shelf's header showing under it; the words run [HeroWords] wide.
      */
     val TitleBackdropHeight = 400.dp
     val HeroHeight = 480.dp
+    val HeroTop = 116.dp
+    val HeroPosterWidth = 150.dp
+    val HeroPosterHeight = 225.dp
+    val HeroPosterGap = 24.dp
     val HeroWords = 620.dp
 
-    /** A title with no backdrop shows its poster at the right instead (tvOS's 400 x 600, 120 down). */
-    val HeroPosterWidth = 200.dp
-    val HeroPosterHeight = 300.dp
-    val HeroPosterTop = 60.dp
+    /** The metadata line stops short of [HeroWords]: its words are grey, so they keep to the backdrop's shaded side. */
+    val HeroLine = 480.dp
+
+    /** The scores' line, kept while they are on their way, so the buttons under it stay put; a fact's column. */
+    val ScoresLine = 20.dp
+    val HeroFact = 140.dp
 
     /** A season still to ask for, as a card of words (tvOS's 320 x 190). */
     val SeasonCardWidth = 160.dp

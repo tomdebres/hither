@@ -156,6 +156,8 @@ struct PersonView: View {
                 RoundedRectangle(cornerRadius: 16).fill(Tokens.placeholder).frame(width: Self.readingWidth, height: 120)
             }
             .buttonStyle(.borderless)
+            // The highlight the placeholder's own corners, not tvOS's rounder default.
+            .buttonBorderShape(.roundedRectangle(radius: 16))
             .focused($focus, equals: .loading)
             .padding(.leading, Metrics.sideMargin)
             .padding(.top, 48)
@@ -220,7 +222,7 @@ struct PersonView: View {
                     .lineLimit(2)
                     .accessibilityIdentifier("person name")
                 ForEach(facts, id: \.self) { fact in
-                    Text(fact).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    Text(fact).font(.body).foregroundStyle(Tokens.note).lineLimit(2)
                 }
             }
         }

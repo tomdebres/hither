@@ -64,13 +64,21 @@ signing out also takes Hither's cards off the home screen.
 - **While you are signed in, Hither asks the server about your requests every 30 minutes in the
   background**, and when you open it, so that what is ready reaches the home screen without you
   looking for it.
+- **Reporting a problem with Hither sends nothing from the app.** Settings › Report a Problem with
+  Hither shows a QR code. If you scan it, your phone opens a form on Hither's public page at
+  GitHub with three things filled in, the same three the TV shows beside the code: Hither's
+  version, the device's make and model and its version of Android. GitHub receives those as the
+  form opens, and your phone's internet address, as with any page; the code holds nothing about
+  you, your server, your account or your requests. What you then write and send is public, goes to
+  GitHub under your own GitHub account, and is under GitHub's own privacy policy.
 - The connection is whatever the address says. A self-hosted Seerr is often plain `http` on a
   home network; over `http`, anyone on that network can read the traffic, your password and
   a Plex token included. Use an `https` address when the server is reached over a network you
   do not control. plex.tv and TMDB's image server are always reached over `https`.
 
 There is no analytics, no crash reporting, no advertising and no third-party SDK that
-phones home. The developer of Hither receives nothing from the app.
+phones home. The developer of Hither receives nothing from the app, only what you choose to write
+in a report (above).
 
 ## On the TV's home screen
 

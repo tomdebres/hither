@@ -129,22 +129,22 @@ struct CodeSignInView: View {
             if plex {
                 VStack(spacing: 8) {
                     Text(Words.plexGoTo)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
                     Text(Words.plexLink)
                         .font(.title2.bold())
                         .accessibilityIdentifier("plex link")
                     Text(Words.plexEnter)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
                 }
             } else {
                 VStack(spacing: 12) {
                     Text(Words.quickConnectEnter)
-                        .font(.headline)
+                        .font(.body.bold())
                     Text(page.approveAt.map { Words.quickConnectWhere(at: $0) } ?? Words.quickConnectWhere)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: Metrics.entryWidth)
@@ -155,8 +155,8 @@ struct CodeSignInView: View {
             HStack(spacing: 20) {
                 ProgressView()
                 Text(page.code == nil ? Words.codeGetting : plex ? Words.plexWaiting : Words.quickConnectWaiting)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.body)
+                    .foregroundStyle(Tokens.note)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("waiting")
@@ -177,8 +177,7 @@ struct CodeSignInView: View {
         ) {
             HStack(spacing: 32) {
                 Button(expired ? Words.codeNew : Words.tryAgain) { model.newCode() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Tokens.accent)
+                    .prominentButton()
                     .focused($focus, equals: .again)
                     .accessibilityIdentifier("new code")
                 Button(Words.codeCancel) { model.closePage() }
@@ -205,7 +204,7 @@ enum CodeTrouble {
     }
 }
 
-/// The code itself, for reading across a room: Title 1 (tvOS's largest text style), bold, monospaced, spaced out, in a
+/// The code itself, for reading across a room: Title 1 (tvOS's largest text style, the one place it is used), bold, monospaced, spaced out, in a
 /// box of a form row's grey. A Quick Connect code's six digits as two threes; Plex's four as they are. VoiceOver spells
 /// it. Empty while the code is on its way, at the same size.
 private struct CodeBox: View {

@@ -14,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -157,13 +159,6 @@ class DiscoverPolishTest {
         return max(abs(r1 - r2), max(abs(g1 - g2), abs(b1 - b2)))
     }
 
-    /** How much lighter [a] is than [b] on its least-lighter channel, in levels (negative: darker somewhere). */
-    private fun lighter(a: Color, b: Color): Int {
-        val (r1, g1, b1) = levels(a)
-        val (r2, g2, b2) = levels(b)
-        return minOf(r1 - r2, g1 - g2, b1 - b2)
-    }
-
     // ---- Recent Requests (item 11) -------------------------------------------------------------------
 
     @Test
@@ -225,13 +220,20 @@ class DiscoverPolishTest {
 
     // ---- the lockup (A3, DECISIONS 320) ------------------------------------------------------------------------------
 
-    /** Down from a point inside a picture, the first rows where nothing is drawn: its drawn top and bottom. */
-    private fun drawnSpan(px: PixelMap, x: Int, y: Int): IntRange {
-        val lit = { c: Color -> lighter(c, Tokens.Background) >= 6 }
-        var top = y
-        while (top > 0 && lit(px[x, top - 1])) top--
-        var bottom = y
-        while (bottom < px.height - 1 && lit(px[x, bottom + 1])) bottom++
+    /**
+     * Where [picture] is drawn, down its middle: from its centre up and down to the first rows that are the page's own
+     * there. The page has light behind it (403), so each row is held against the page in the gaps either side of the picture,
+     * the colour half way between the two.
+     */
+    private fun drawnSpan(px: PixelMap, picture: Rect): IntRange {
+        val x = picture.center.x.toInt()
+        val gap = 12 * rule.density.density
+        val drawn = { y: Int -> apart(px[x, y], lerp(px[(picture.left - gap).toInt(), y], px[(picture.right + gap).toInt(), y], 0.5f)) >= 4 }
+        val middle = picture.center.y.toInt()
+        var top = middle
+        while (top > 0 && drawn(top - 1)) top--
+        var bottom = middle
+        while (bottom < px.height - 1 && drawn(bottom + 1)) bottom++
         return top..bottom
     }
 
@@ -243,7 +245,7 @@ class DiscoverPolishTest {
         val rest = rule.onNodeWithTag(card(DiscoverRow.TRENDING, 1)).fetchSemanticsNode().boundsInRoot
         val px = screen()
         val x = rest.center.x.toInt()
-        val span = drawnSpan(px, x, rest.center.y.toInt())
+        val span = drawnSpan(px, rest)
         // no poster here: the picture's placeholder grey, the same at its top and its foot (Seerr's overlay and words went)
         val upper = px[x, (span.first + (span.last - span.first) * 0.22f).toInt()]
         val foot = px[x, (span.first + (span.last - span.first) * 0.9f).toInt()]
@@ -264,8 +266,8 @@ class DiscoverPolishTest {
         val rest = rule.onNodeWithTag(card(DiscoverRow.TRENDING, 2)).fetchSemanticsNode().boundsInRoot
         val focused = rule.onNodeWithTag(card(DiscoverRow.TRENDING, 1)).fetchSemanticsNode().boundsInRoot
         val px = screen()
-        val drawn = drawnSpan(px, focused.center.x.toInt(), focused.center.y.toInt())
-        val atRest = drawnSpan(px, rest.center.x.toInt(), rest.center.y.toInt())
+        val drawn = drawnSpan(px, focused)
+        val atRest = drawnSpan(px, rest)
         // tv-material's 3 dp edge is centred on the picture's outline: 1.5 dp of it outside, scaled with the picture
         val edge = 3 * rule.density.density
         val height = (atRest.last - atRest.first + 1).toFloat()
@@ -338,7 +340,12 @@ class DiscoverPolishTest {
         val bar = rule.onNodeWithTag("bar", useUnmergedTree = true).fetchSemanticsNode()
         assertTrue("the bar is off the screen: it ends at ${bar.positionInRoot.y + bar.size.height} px", bar.positionInRoot.y + bar.size.height <= 0f)
         val px = screen()
-        val lit = (0 until px.width step 4).count { x -> apart(px[x, 40], Tokens.Background) > 20 }
-        assertTrue("the band the bar left draws the row above ($lit lit pixels on a line through it)", lit > 20)
+        // the columns the two rows share: a picture of the row above in each, against the page in the gap after it (403)
+        for (n in 1..4) {
+            val column = rule.onNodeWithTag(card(DiscoverRow.POPULAR_MOVIES, n)).fetchSemanticsNode().boundsInRoot
+            val picture = px[column.center.x.toInt(), 40]
+            val page = px[(column.right + 12 * rule.density.density).toInt(), 40]
+            assertTrue("the band the bar left draws the row above at column $n: ${hex(picture)}, the page ${hex(page)}", apart(picture, page) >= 4)
+        }
     }
 }

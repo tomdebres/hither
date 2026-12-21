@@ -121,6 +121,52 @@ final class IssuesUITests: HitherUITestCase {
         XCTAssertFalse(element(Self.retryMore).exists, "Try Again gone with its page")
     }
 
+    /// The #89 reviewer's Nit: focus taken off the page while Try Again's page is out (Menu, to the tab bar) stays where
+    /// it was taken when the page comes. Before, the hand-off pulled it back to the first new lockup, since a nil focus
+    /// (off the page) never cleared where focus last was on it. Also shows "Trying…" on screen while the page is out.
+    func testFocusTakenToTheBarWhileTryAgainIsOutStaysThere() {
+        Fake.set("/fake/account?createissues=1&viewissues=1")
+        Fake.set("/fake/issues?others=12&morefail=1")
+        launchSignedOut()
+        signIn()
+        openTab("Issues", steps: 2, page: "Issues")
+        XCTAssertTrue(element("issue:930012").waitForExistence(timeout: 30), "the first page")
+        // To the grid's end, as the case before: the second page fails, and Try Again ends the grid.
+        press(.down)
+        waitForFocus("issue filter open")
+        press(.right)
+        waitForFocus("issue:930012")
+        press(.right, times: 2)
+        waitForFocus("issue:930010")
+        press(.down)
+        waitForFocus("issue:930006")
+        press(.left)
+        waitForFocus("issue:930007")
+        press(.down)
+        waitForFocus("issue:930003")
+        XCTAssertTrue(element(Self.retryMore).waitForExistence(timeout: 10), "a later page that failed ends the grid with Try Again")
+        // The server answers again, 6 s late: Select on Try Again, "Trying…", then Menu to the tab bar.
+        Fake.set("/fake/issues?others=12&delay=6")
+        press(.right)
+        waitForFocus(Self.retryMore)
+        press(.select)
+        waitForLabel(Self.retryMore, equals: "Trying…", "Try Again reads Trying… while its page is out", timeout: 3)
+        shoot("tvos-issues-trying")
+        press(.menu)
+        waitForFocus("tab Issues", "Menu takes focus to the tab bar")
+        // The page comes; focus stays on the bar, then and for 2 s after (the hand-off asks twice, 150 ms apart).
+        let deadline = Date().addingTimeInterval(15)
+        var came: Date?
+        while Date() < deadline {
+            XCTAssertTrue(hasFocus("tab Issues"), "the page pulled focus back from the tab bar: it is on \(focusedId)")
+            if came == nil, element("issue:930002").exists { came = Date() }
+            if let came, Date().timeIntervalSince(came) > 2 { break }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertNotNil(came, "Try Again's page came")
+        XCTAssertFalse(element(Self.retryMore).exists, "Try Again gone with its page")
+    }
+
     /// A list's Try Again at the end of its lockups (`ListEnd`).
     static let retryMore = "retry more"
 

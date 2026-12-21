@@ -123,7 +123,7 @@ class SessionViewModelTest {
         vm.submit()
         vm.submit()
         advanceUntilIdle()
-        assertEquals(listOf(SignInRequest("http://seerr.test:5055", "tv@example.invalid", "secret")), gateway.signIns)
+        assertEquals(listOf(SignInRequest("https://seerr.test:5055", "tv@example.invalid", "secret")), gateway.signIns)
 
         gateway.answer.complete(session)
         advanceUntilIdle()
