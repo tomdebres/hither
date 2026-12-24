@@ -18,8 +18,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tomdebres.hither.R
 import com.tomdebres.hither.core.SignInFailure
+import com.tomdebres.hither.core.rules.MediaServerKind
+import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.core.rules.SignInProblem
 import com.tomdebres.hither.session.Screen
+import com.tomdebres.hither.session.ServerOffer
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.ui.settings.AboutScreen
 import com.tomdebres.hither.ui.signin.SignInScreen
 import org.junit.Assert.assertEquals
@@ -87,9 +91,11 @@ class BrandTest {
         // The two tallest forms: an error under every field, or the longest failure. They never
         // show together: a submit with field errors clears the failure, and a failure comes
         // only from a send, which field errors stop (SessionViewModel.submit).
-        var state by mutableStateOf(
-            Screen.SignIn(problems = setOf(SignInProblem.SERVER, SignInProblem.EMAIL, SignInProblem.PASSWORD)),
+        val form = Screen.SignIn(
+            step = SignInStep.PASSWORD,
+            offer = ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, false, false, false, MediaServerKind.PLEX)),
         )
+        var state by mutableStateOf(form.copy(problems = setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD)))
         rule.setContent {
             SignInScreen(
                 state = state,
@@ -99,7 +105,7 @@ class BrandTest {
         }
         val logo = rule.onNodeWithTag("wordmark").assertContentDescriptionEquals("Hither")
         assertWhole("password error", "every field's error")
-        state = Screen.SignIn(failure = SignInFailure.CSRF_NEEDS_HTTPS, serverTitle = "Seerr")
+        state = form.copy(failure = SignInFailure.CSRF_NEEDS_HTTPS)
         rule.waitForIdle()
         assertWhole("sign-in error", "the longest failure")
 

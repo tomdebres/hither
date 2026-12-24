@@ -56,7 +56,8 @@ content to say so, and a public release must carry this. Read on 2026-11-10 from
   written agreement with TMDB (terms, section 2). Hither holds no TMDB key, the server does,
   so whether a paid listing of a client would count is a question for TMDB before any price
   is put on the app. Hither is free on both platforms, so nothing is waiting on that answer.
-- The same About screen credits Seerr and SeerrTV (`THIRD-PARTY.md`).
+- The About screen no longer credits Seerr and SeerrTV (425). `THIRD-PARTY.md`, with their MIT notices, is inside both
+  apps instead.
 
 ## Beside TMDB's score on the media page (M6)
 

@@ -157,7 +157,7 @@ fun serverPlace(baseUrl: String): String {
 /**
  * About (tvOS's `AboutView`, `docs/attribution.md`): Hither's mark on the left; on the right the version, Privacy and
  * Diagnostics as rows, that Hither is unofficial as their footer, then the acknowledgements: TMDB's logo and notice word
- * for word, and the credits. Focus arrives on Privacy, the first row that opens something, or on Diagnostics come back
+ * for word. Focus arrives on Privacy, the first row that opens something, or on Diagnostics come back
  * from. Diagnostics is here, not on Settings: it is for Tom, not the family (tvOS's S41).
  */
 @Composable
@@ -179,8 +179,6 @@ fun AboutScreen(onPrivacy: () -> Unit, onDiagnostics: () -> Unit = {}, backFromD
                 SettingsSection(
                     header = stringResource(R.string.acknowledgements),
                     headerTag = "acknowledgements",
-                    footer = stringResource(R.string.credits),
-                    footerTag = "credits",
                 ) {
                     // TMDB's logo beside its notice, the app's own mark the page's most prominent (TMDB's terms).
                     Row(

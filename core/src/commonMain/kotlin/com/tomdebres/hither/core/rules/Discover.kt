@@ -75,6 +75,8 @@ data class TitleCard(
     val badge: StatusBadge?,
     /** TMDB's overview, drawn on the focused card once focus has rested (DECISIONS 111); null where there is none. */
     val overview: String? = null,
+    /** The title page's backdrop ([TmdbImage.BACKDROP]), behind the top of Discover while the card has focus (DECISIONS 412). */
+    val backdrop: String? = null,
 ) : GridCard
 
 /** The chip's word, top-left of the card: Seerr's `globalMessages.movie` and `.tvshow`. */
@@ -100,6 +102,7 @@ fun titleCard(result: MediaResult, images: ImageSource): TitleCard? {
         poster = imageUrl(images, result.posterPath, TmdbImage.POSTER),
         badge = cardBadge(info),
         overview = result.overview?.trim()?.ifEmpty { null },
+        backdrop = imageUrl(images, result.backdropPath, TmdbImage.BACKDROP),
     )
 }
 

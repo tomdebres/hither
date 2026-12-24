@@ -67,7 +67,7 @@ struct DiscoverView: View {
         // The shelves run to the screen's sides; their own 80-point margin is tvOS's (the safe area would double it). The
         // first shelf's header brings the room under the bar, as every shelf's brings the room above it, so Down brings
         // each row to the same line (DECISIONS 252).
-        PageScaffold(.shelves, bleed: .horizontal, id: "page Discover") { rows }
+        PageScaffold(.shelves, bleed: .horizontal, id: "page Discover", picture: AnyView(FocusedPictureStrip(model: model))) { rows }
     }
 
     private var rows: some View {

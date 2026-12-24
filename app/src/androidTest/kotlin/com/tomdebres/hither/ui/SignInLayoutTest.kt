@@ -18,8 +18,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.tomdebres.hither.session.Screen
+import com.tomdebres.hither.core.rules.MediaServerKind
+import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.core.rules.SignInProblem
+import com.tomdebres.hither.session.Screen
+import com.tomdebres.hither.session.ServerOffer
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.components.keyboardAsInset
 import com.tomdebres.hither.ui.signin.SPINNER_AFTER_MS
@@ -48,7 +52,12 @@ class SignInLayoutTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private var state by mutableStateOf(Screen.SignIn())
+    /** The email and password of a server that takes nothing else. */
+    private val atPassword = Screen.SignIn(
+        step = SignInStep.PASSWORD,
+        offer = ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, false, false, false, MediaServerKind.PLEX)),
+    )
+    private var state by mutableStateOf(atPassword)
 
     private fun show() {
         rule.setContent {
@@ -73,18 +82,40 @@ class SignInLayoutTest {
     fun errorsAppearingUnderTheFieldsDoNotMoveTheForm() {
         show()
         val logo = top("wordmark")
-        val server = top("server")
-        state = Screen.SignIn(problems = setOf(SignInProblem.SERVER, SignInProblem.EMAIL, SignInProblem.PASSWORD))
+        val email = top("email")
+        state = atPassword.copy(problems = setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD))
         rule.waitForIdle()
         rule.onNodeWithTag("password error").fetchSemanticsNode()
         assertEquals("the logo moved when the errors came", logo, top("wordmark"), 0.5f)
-        assertEquals("the server field moved when the errors came", server, top("server"), 0.5f)
+        assertEquals("the email field moved when the errors came", email, top("email"), 0.5f)
     }
 
     @Test
     fun signInIsWordsAlone() {
         show()
         rule.onNode(hasTestTag("icon") and hasAnyAncestor(hasTestTag("sign in")), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** The example is for while one types: the keyboard lifts it with its field (418). */
+    @Test
+    fun theAddressesExampleStaysAboveTheKeyboardWithItsField() {
+        rule.runOnUiThread { rule.activity.keyboardAsInset() }
+        state = Screen.SignIn(step = SignInStep.ADDRESS, searched = true)
+        rule.setContent { DpadHost { SignInScreen(state, "", "", "", onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {}) } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("server note").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("the keyboard's insets never reached the window, in $OPENS opens of the field", openTheKeyboard())
+        val screen = rule.onRoot().fetchSemanticsNode().size.height
+        var foot = 0f
+        val placed = runCatching {
+            rule.waitUntil(5_000) {
+                rule.mainClock.advanceTimeBy(100)
+                foot = rule.onNodeWithTag("server note").fetchSemanticsNode().boundsInRoot.bottom
+                foot <= screen - keyboardHeight()
+            }
+        }.isSuccess
+        assertTrue("the example's foot is at $foot px, under the keyboard's top at ${screen - keyboardHeight()} px", placed)
+        press(Key.Back)
+        rule.waitUntil(5_000) { keyboardHeight() == 0 }
     }
 
     private fun keyboardHeight(): Int {
@@ -97,7 +128,6 @@ class SignInLayoutTest {
         rule.runOnUiThread { rule.activity.keyboardAsInset() }
         show()
         // the password field, the lowest, open for typing: the real keyboard comes up
-        press(Key.DirectionDown)
         press(Key.DirectionDown)
         assertTrue("the keyboard's insets never reached the window, in $OPENS opens of the field", openTheKeyboard())
         val screen = rule.onRoot().fetchSemanticsNode().size.height

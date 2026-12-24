@@ -9,12 +9,16 @@ import androidx.lifecycle.viewModelScope
 import com.tomdebres.hither.core.ServerAddress
 import com.tomdebres.hither.data.AccountMethod
 import com.tomdebres.hither.core.SignInFailure
-import com.tomdebres.hither.core.isAboutTheAddress
+import com.tomdebres.hither.core.FoundServer
 import com.tomdebres.hither.core.rules.MediaServerKind
 import com.tomdebres.hither.core.rules.SignInProblem
 import com.tomdebres.hither.core.rules.SignInRequest
+import com.tomdebres.hither.core.rules.SignInWay
 import com.tomdebres.hither.core.rules.checkSignIn
+import com.tomdebres.hither.core.rules.signInWays
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** Which screen is up. */
@@ -22,21 +26,38 @@ sealed interface Screen {
     /** Reading the stored account and asking the server. */
     data object Starting : Screen
 
+    /** Signing in, one step at a time (DECISIONS 417, 418), as tvOS's `SignInForm`. */
     data class SignIn(
+        val step: SignInStep = SignInStep.SERVERS,
+        /** The step the server was named on, for Back and Change Server to go back to. */
+        val origin: SignInStep = SignInStep.SERVERS,
+        /** The servers found on the home network, in the order they answered, so none moves under the remote. */
+        val found: List<FoundServer> = emptyList(),
+        /** The home network is being searched. */
+        val searching: Boolean = false,
+        /** A search has ended since the sign-in opened. */
+        val searched: Boolean = false,
+        /** The address step has been shown: until then, a search that finds nothing goes on to it by itself. */
+        val beenToAddress: Boolean = false,
+        /** Android was asked for the home network ([HomeNetworkAccess]) and the person said no. */
+        val refused: Boolean = false,
+        /** The found server picked last, for focus to come back to, and to be marked busy while it is read. */
+        val picked: String? = null,
         val problems: Set<SignInProblem> = emptySet(),
         val failure: SignInFailure? = null,
         val submitting: Boolean = false,
-        /** The server's own title, once it has answered: "Sign in to Seerr". */
-        val serverTitle: String? = null,
-        /** What the typed server offers (M8), once read; null until then, and the form is the password form. */
+        /** What the server named last offers (M8), once read. */
         val offer: ServerOffer? = null,
-        /** The typed server's offer is being read. */
+        /** The server's offer is being read. */
         val checking: Boolean = false,
-        /** A page in front of the form (M8): the Jellyfin or Emby form, or a code. */
+        /** A page in front of the steps (M8): the Jellyfin or Emby form, or a code. */
         val page: SignInPage? = null,
-        /** The control focus comes back to when a page closes (M8): the one that opened it. */
-        val returnTo: SignInControl? = null,
-    ) : Screen
+        /** The way in focus goes to when the ways show again: the one that opened a page, or after a session that ended, the way back in. */
+        val returnTo: SignInWay? = null,
+    ) : Screen {
+        /** The ways in the server offers, in core's order. */
+        val ways: List<SignInWay> get() = offer?.let { signInWays(it.methods) }.orEmpty()
+    }
 
     /** Signed in: Discover and the pages behind it. */
     data class Home(val session: Session) : Screen {
@@ -47,31 +68,42 @@ sealed interface Screen {
 
     /**
      * A stored account whose server is not answering, or ([csrfNeedsHttps]) refuses to sign it in
-     * again over http because of its CSRF protection (DECISIONS 70).
+     * again over http because of its CSRF protection (DECISIONS 70). [server] is its address, to name.
      */
-    /** A stored account whose server is not answering; [server] is its address, to name. */
     data class Unavailable(
         val retrying: Boolean = false,
         val csrfNeedsHttps: Boolean = false,
         val server: String? = null,
         /** The stored account's way in, for Sign Out's words. */
         val method: AccountMethod = AccountMethod.LOCAL,
+        /** Android was asked for the home network ([HomeNetworkAccess]) and the person said no: why, it may be. */
+        val refused: Boolean = false,
     ) : Screen
 }
 
-/** The sign-in controls a page opens from (M8), for focus to come back to. */
-enum class SignInControl { PLEX, MEDIA_SERVER, QUICK_CONNECT }
+/** Where the sign-in is (DECISIONS 417), one step at a time: which server, then a way in that it offers. */
+enum class SignInStep {
+    /** The servers found on the home network, and Enter an Address. */
+    SERVERS,
+
+    /** Typing the server's address. */
+    ADDRESS,
+
+    /** The ways in the server offers, when there is more than one. */
+    WAYS,
+
+    /** Seerr's own email and password. */
+    PASSWORD,
+}
 
 /** A page in front of the sign-in form (M8). */
 sealed interface SignInPage {
-    /** Jellyfin or Emby ([kind]): username and password, and Quick Connect where the server has it. */
+    /** Jellyfin or Emby ([kind]): username and password. */
     data class MediaServer(
         val kind: MediaServerKind,
-        val quickConnect: Boolean,
         val problems: Set<SignInProblem> = emptySet(),
         val failure: SignInFailure? = null,
         val submitting: Boolean = false,
-        val returnTo: SignInControl? = null,
     ) : SignInPage
 
     /**
@@ -87,7 +119,7 @@ sealed interface SignInPage {
     ) : SignInPage
 }
 
-enum class CodeKind { PLEX, QUICK_CONNECT }
+enum class CodeKind(val way: SignInWay) { PLEX(SignInWay.PLEX), QUICK_CONNECT(SignInWay.QUICK_CONNECT) }
 
 enum class CodeState {
     /** Asking for a code. */
@@ -108,7 +140,10 @@ enum class CodeState {
  * coming and going cannot lose it; the password is dropped from memory as soon as it has been
  * used.
  */
-class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
+class SessionViewModel(
+    private val gateway: SessionGateway,
+    private val network: HomeNetworkAccess = HomeNetworkAccess.Open,
+) : ViewModel() {
     var screen: Screen by mutableStateOf(Screen.Starting)
         private set
     var server by mutableStateOf("")
@@ -124,28 +159,78 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
     var mediaPassword by mutableStateOf("")
         private set
 
-    /** Reading the typed server's offer, and the address it is for. */
+    /** Reading the named server's offer. */
     private var offerJob: Job? = null
-    private var offerFor: String? = null
+
+    /** The search's one question about the home network: a search begun again, as the question's own window can make it, waits for the same answer. */
+    private var question: Deferred<Boolean>? = null
+
 
     /** A code's wait: Cancel and Back cancel it. */
     private var codeJob: Job? = null
 
-    /** Typing in a field takes its own complaint away; the others stay until the next attempt. */
-    fun onServer(text: String) {
-        server = text
-        forget(SignInProblem.SERVER)
-        // What another address offered no longer applies: its buttons go until the new one is read. A read still out
-        // for the old address is dropped too, even when the new text is no address at all.
-        val form = screen as? Screen.SignIn ?: return
-        val typed = ServerAddress.normalise(text)
-        if (form.checking && typed != offerFor) {
-            offerJob?.cancel()
-            offerFor = null
-            screen = form.copy(checking = false)
+    /** The form as it is now changed, while it is the screen. */
+    private fun form(change: (Screen.SignIn) -> Screen.SignIn) {
+        screen = change(screen as? Screen.SignIn ?: return)
+    }
+
+    /** The sign-in from its start. */
+    private fun startOver(failure: SignInFailure? = null) {
+        question = null
+        screen = Screen.SignIn(failure = failure)
+    }
+
+    /**
+     * Looks for servers on the home network while the step that lists them is on screen: leaving it, or Hither leaving the front,
+     * cancels the caller and with it every call still out (DECISIONS 417). The servers found before stay. Android 17 is asked
+     * for the home network first; refused, the search is one that found nothing.
+     */
+    suspend fun search() {
+        if ((screen as? Screen.SignIn)?.step != SignInStep.SERVERS) return
+        form { it.copy(searching = true) }
+        val allowed = network.allowed || (question ?: viewModelScope.async { network.ask() }.also { question = it }).await() || network.allowed
+        if (allowed) {
+            gateway.search().collect { server ->
+                form { form -> if (form.found.any { it.baseUrl == server.baseUrl }) form else form.copy(found = form.found + server) }
+            }
         }
-        val now = screen as Screen.SignIn
-        if (now.offer != null && typed != now.offer.asked) screen = now.copy(offer = null)
+        form { form ->
+            // Nothing found: on to the address, once. Back from there, whoever went, it stays, and says so.
+            val on = form.step == SignInStep.SERVERS && form.found.isEmpty() && !form.beenToAddress
+            form.copy(searching = false, searched = true, refused = !allowed, step = if (on) SignInStep.ADDRESS else form.step, beenToAddress = form.beenToAddress || on)
+        }
+    }
+
+    /** Select on a found server. */
+    fun pick(server: FoundServer) {
+        if ((screen as? Screen.SignIn)?.checking != false) return
+        form { it.copy(picked = server.baseUrl) }
+        read(server.baseUrl)
+    }
+
+    /** Select on Enter an Address. */
+    fun enterAddress() {
+        stopReading()
+        form { it.copy(step = SignInStep.ADDRESS, beenToAddress = true, failure = null) }
+    }
+
+    /** The address changed: what was wrong with the last one, and a read still out for it, no longer apply. */
+    fun onServer(text: String) {
+        if (text == server) return
+        server = text
+        stopReading()
+        form { it.copy(problems = emptySet(), failure = null) }
+    }
+
+    /** Continue, or the keyboard's own: the typed address's server is found and read. */
+    fun continueWithAddress() {
+        if ((screen as? Screen.SignIn)?.checking != false) return
+        if (ServerAddress.normalise(server) == null) {
+            form { it.copy(problems = setOf(SignInProblem.SERVER), failure = null) }
+            return
+        }
+        form { it.copy(problems = emptySet()) }
+        read(server)
     }
 
     fun onUsername(text: String) {
@@ -159,47 +244,97 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
         mediaPassword = text
     }
 
-    /**
-     * The server field is done with (its keyboard's Next, or focus moving off it): read what the server offers, once
-     * per address (M8). The password form stays as it is meanwhile; the offer adds the other ways in under it.
-     */
-    fun onServerDone() {
-        val form = screen as? Screen.SignIn ?: return
-        val typed = server
-        val asked = ServerAddress.normalise(typed) ?: return
-        if (form.offer?.asked == asked || (form.checking && offerFor == asked)) return
-        offerFor = asked
+    private fun stopReading() {
         offerJob?.cancel()
-        screen = form.copy(checking = true)
+        form { it.copy(checking = false) }
+    }
+
+    /** Finds the server [address] means and reads what it offers, then goes on to its ways in. */
+    private fun read(address: String) {
+        offerJob?.cancel()
+        // A session that ended stays to be read, until the way back in is there.
+        form { it.copy(checking = true, failure = it.failure.takeIf { why -> why == SignInFailure.SESSION_ENDED }) }
         offerJob = viewModelScope.launch {
-            val offer = try {
-                gateway.offer(typed)
-            } catch (e: SignInFailed) {
-                (screen as? Screen.SignIn)?.let { screen = it.copy(checking = false, offer = null, failure = e.failure) }
+            val answer = reaching(address, { it.exceptionOrNull()?.let { e -> (e as SignInFailed).failure } == SignInFailure.UNREACHABLE }) {
+                try { Result.success(gateway.offer(address)) } catch (e: SignInFailed) { Result.failure(e) }
+            }
+            val offer = answer.getOrElse { e ->
+                val failure = (e as SignInFailed).failure
+                form { it.copy(checking = false, failure = failure, refused = !network.allowed) }
                 return@launch
             }
-            val now = screen as? Screen.SignIn ?: return@launch
-            // A failed read's own complaint goes; any other reason (a session that ended) stays to be read. After a session
-            // that ended (Plex, Quick Connect), focus goes to the media server's button: the way back in.
-            val again = when {
-                now.failure != SignInFailure.SESSION_ENDED -> now.returnTo
-                offer.methods.plex -> SignInControl.PLEX
-                offer.methods.mediaServerPassword -> SignInControl.MEDIA_SERVER
-                else -> now.returnTo
-            }
-            screen = now.copy(
-                checking = false, offer = offer, serverTitle = offer.title, returnTo = again,
-                failure = now.failure.takeUnless { it != null && isAboutTheAddress(it) },
-            )
+            form { arrive(it.copy(checking = false), offer) }
+            // A server with one code to give is already asking for it.
+            if ((screen as? Screen.SignIn)?.page is SignInPage.Code) startCode()
         }
     }
 
-    /** Select on the Jellyfin or Emby button: its form. */
-    fun openMediaServer() {
+    /**
+     * [call], to a server at [address] (null: not known), with Android 17's leave for the home network asked for: before it where
+     * the address is plainly in the home, else after a call that did not get through, as a name can be the home's too. Then, once
+     * allowed, [call] again.
+     */
+    private suspend fun <T> reaching(address: String?, silent: (T) -> Boolean, call: suspend () -> T): T {
+        val ahead = !network.allowed && address != null && ServerAddress.isLocalName(address)
+        if (ahead) network.ask()
+        val answer = call()
+        return if (silent(answer) && !ahead && !network.allowed && network.ask()) call() else answer
+    }
+
+    /**
+     * The server has answered: its ways in, or straight to the only one. After a session that ended (Plex, Quick Connect) the
+     * ways show even when there is one, with the reason and focus on the way back in.
+     */
+    private fun arrive(form: Screen.SignIn, offer: ServerOffer): Screen.SignIn {
+        // What was typed for one server is never sent to another.
+        if (offer.baseUrl != form.offer?.baseUrl) {
+            password = ""
+            mediaPassword = ""
+        }
+        val here = form.copy(
+            offer = offer, origin = if (form.step == SignInStep.ADDRESS) SignInStep.ADDRESS else SignInStep.SERVERS, problems = emptySet(), returnTo = null,
+        )
+        val ways = here.ways
+        return when {
+            form.failure == SignInFailure.SESSION_ENDED -> here.copy(step = SignInStep.WAYS, returnTo = ways.firstOrNull())
+            ways.isEmpty() -> here.copy(failure = SignInFailure.LOCAL_LOGIN_DISABLED)
+            ways.size == 1 -> opened(here, ways.single())
+            else -> here.copy(step = SignInStep.WAYS)
+        }
+    }
+
+    /** Select on a way in. */
+    fun open(way: SignInWay) {
         val form = screen as? Screen.SignIn ?: return
-        val methods = form.offer?.methods ?: return
-        if (form.page != null || !methods.mediaServerPassword) return
-        screen = form.copy(page = SignInPage.MediaServer(methods.mediaServer, methods.quickConnect), failure = null)
+        if (form.page != null || way !in form.ways) return
+        screen = opened(form, way)
+        if (way == SignInWay.PLEX || way == SignInWay.QUICK_CONNECT) startCode()
+    }
+
+    private fun opened(from: Screen.SignIn, way: SignInWay): Screen.SignIn {
+        val form = from.copy(failure = null, problems = emptySet())
+        return when (way) {
+            SignInWay.EMAIL -> form.copy(step = SignInStep.PASSWORD)
+            SignInWay.MEDIA_SERVER -> form.copy(page = SignInPage.MediaServer(form.offer?.methods?.mediaServer ?: MediaServerKind.JELLYFIN))
+            SignInWay.PLEX -> form.copy(page = SignInPage.Code(CodeKind.PLEX))
+            SignInWay.QUICK_CONNECT -> form.copy(page = SignInPage.Code(CodeKind.QUICK_CONNECT, approveAt = form.offer?.approveAt))
+        }
+    }
+
+    /** Back, and Change Server: the step before this one. Not while a sign-in is out. */
+    fun back() {
+        if ((screen as? Screen.SignIn)?.submitting != false) return
+        stopReading()
+        form { form ->
+            val here = form.copy(failure = null, problems = emptySet())
+            when (form.step) {
+                SignInStep.SERVERS -> here
+                SignInStep.ADDRESS -> here.copy(step = SignInStep.SERVERS)
+                SignInStep.WAYS -> here.copy(step = form.origin)
+                SignInStep.PASSWORD ->
+                    if (form.ways.size > 1) here.copy(step = SignInStep.WAYS, returnTo = SignInWay.EMAIL) else here.copy(step = form.origin)
+            }
+        }
     }
 
     /** Select on Sign In on the Jellyfin or Emby form. A second press while the first is out does nothing. */
@@ -226,23 +361,6 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
         }
     }
 
-    /** Select on the Plex button: a link code from plex.tv, and the wait for it to be entered. */
-    fun openPlex() {
-        val form = screen as? Screen.SignIn ?: return
-        if (form.page != null || form.offer?.methods?.plex != true) return
-        screen = form.copy(page = SignInPage.Code(CodeKind.PLEX), failure = null)
-        startCode()
-    }
-
-    /** Select on Quick Connect on the Jellyfin form: a code from Seerr, and the wait for it to be approved. */
-    fun openQuickConnect() {
-        val form = screen as? Screen.SignIn ?: return
-        val page = form.page as? SignInPage.MediaServer ?: return
-        if (!page.quickConnect || page.submitting) return
-        screen = form.copy(page = SignInPage.Code(CodeKind.QUICK_CONNECT, approveAt = form.offer?.approveAt))
-        startCode()
-    }
-
     /** Get a New Code, or Try Again, on a code's page. */
     fun newCode() {
         val page = (screen as? Screen.SignIn)?.page as? SignInPage.Code ?: return
@@ -252,21 +370,16 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
 
     /**
      * Cancel or Back on a page: a code's wait is cancelled (nothing more is asked of plex.tv or Seerr) and the page
-     * closes to where it was opened, focus on the control that opened it. Back on the Jellyfin form while it signs in
+     * closes to the step it was opened from, focus on the way that opened it. Back on the Jellyfin form while it signs in
      * waits for the answer.
      */
     fun closePage() {
-        val form = screen as? Screen.SignIn ?: return
-        when (val page = form.page) {
+        when (val page = (screen as? Screen.SignIn)?.page) {
             is SignInPage.Code -> {
                 codeJob?.cancel()
-                screen = if (page.kind == CodeKind.QUICK_CONNECT) {
-                    form.copy(page = mediaServerPage(form, returnTo = SignInControl.QUICK_CONNECT))
-                } else {
-                    form.copy(page = null, returnTo = SignInControl.PLEX)
-                }
+                form { it.copy(page = null, returnTo = page.kind.way) }
             }
-            is SignInPage.MediaServer -> if (!page.submitting) screen = form.copy(page = null, returnTo = SignInControl.MEDIA_SERVER)
+            is SignInPage.MediaServer -> if (!page.submitting) form { it.copy(page = null, returnTo = SignInWay.MEDIA_SERVER) }
             null -> Unit
         }
     }
@@ -277,11 +390,6 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
      */
     fun leftFront() {
         if ((screen as? Screen.SignIn)?.page is SignInPage.Code) closePage()
-    }
-
-    private fun mediaServerPage(form: Screen.SignIn, returnTo: SignInControl? = null, failure: SignInFailure? = null): SignInPage.MediaServer {
-        val methods = form.offer?.methods
-        return SignInPage.MediaServer(methods?.mediaServer ?: MediaServerKind.JELLYFIN, methods?.quickConnect == true, failure = failure, returnTo = returnTo)
     }
 
     private fun updateCode(change: (SignInPage.Code) -> SignInPage.Code) {
@@ -307,16 +415,9 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
                     SignInFailure.CODE_EXPIRED -> updateCode { it.copy(state = CodeState.EXPIRED, failure = e.failure) }
                     SignInFailure.PLEX_UNREACHABLE, SignInFailure.QUICK_CONNECT_UNAVAILABLE, SignInFailure.UNREACHABLE ->
                         updateCode { it.copy(state = CodeState.FAILED, failure = e.failure) }
-                    // Seerr's answer about the account (not imported, switched off, …): back where the page was opened,
-                    // with the reason, as a refused password is.
-                    else -> {
-                        val now = screen as? Screen.SignIn ?: return@launch
-                        screen = if (page.kind == CodeKind.QUICK_CONNECT) {
-                            now.copy(page = mediaServerPage(now, returnTo = SignInControl.QUICK_CONNECT, failure = e.failure))
-                        } else {
-                            now.copy(page = null, failure = e.failure, returnTo = SignInControl.PLEX)
-                        }
-                    }
+                    // Seerr's answer about the account (not imported, switched off, …): the ways in, with the reason, as a refused
+                    // password is, even where this is the only one.
+                    else -> form { it.copy(page = null, failure = e.failure, returnTo = page.kind.way, step = SignInStep.WAYS) }
                 }
             }
         }
@@ -356,7 +457,7 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
                 // A session Hither cannot renew by itself (Plex, Quick Connect) has ended: the form offers its server
                 // again, read at once, so signing in again is a button away (M8).
                 val was = (screen as? Screen.Home)?.session?.baseUrl
-                screen = Screen.SignIn(failure = failure)
+                startOver(failure)
                 if (failure == SignInFailure.SESSION_ENDED && !was.isNullOrBlank()) offerAgain(was)
             }
         }
@@ -368,44 +469,46 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
 
     private fun restore() {
         viewModelScope.launch {
-            val restored = gateway.restore()
-            screen = when (restored) {
-                Restored.NoAccount -> Screen.SignIn()
-                is Restored.SignedIn -> home(restored.session)
-                Restored.ServerUnavailable -> Screen.Unavailable(server = gateway.storedServer(), method = gateway.storedMethod() ?: AccountMethod.LOCAL)
-                Restored.CsrfNeedsHttps -> Screen.Unavailable(csrfNeedsHttps = true)
-                is Restored.Rejected -> Screen.SignIn(failure = restored.failure)
+            val restored = reaching(gateway.storedServer(), { it == Restored.ServerUnavailable }) { gateway.restore() }
+            when (restored) {
+                Restored.NoAccount -> startOver()
+                is Restored.SignedIn -> screen = home(restored.session)
+                Restored.ServerUnavailable -> screen = Screen.Unavailable(
+                    server = gateway.storedServer(), method = gateway.storedMethod() ?: AccountMethod.LOCAL, refused = !network.allowed,
+                )
+                Restored.CsrfNeedsHttps -> screen = Screen.Unavailable(csrfNeedsHttps = true)
+                is Restored.Rejected -> {
+                    startOver(restored.failure)
+                    restored.server?.let { offerAgain(it) }
+                }
             }
-            (restored as? Restored.Rejected)?.server?.let { offerAgain(it) }
         }
     }
 
-    /** The form with [baseUrl] in the server field and its offer read, after a session that could not be renewed. */
+    /** The form with [baseUrl] as its address and read, after a session that could not be renewed. */
     private fun offerAgain(baseUrl: String) {
         server = baseUrl
-        onServerDone()
+        form { it.copy(step = SignInStep.ADDRESS, beenToAddress = true) }
+        read(baseUrl)
     }
 
-    /** Select on "Sign In". A second press while the first is still out does nothing. */
+    /** Select on "Sign In" on the email and password. A second press while the first is still out does nothing. */
     fun submit() {
         val form = screen as? Screen.SignIn ?: return
+        val offer = form.offer ?: return
         if (form.submitting) return
-        val (request, problems) = checkSignIn(server, email, password)
+        // The password goes to the address the form has shown (DECISIONS 400).
+        val (request, problems) = checkSignIn(offer.baseUrl, email, password)
         if (request == null) {
             screen = form.copy(problems = problems, failure = null)
             return
         }
         screen = form.copy(problems = emptySet(), failure = null, submitting = true)
-        val typed = server
         viewModelScope.launch {
             try {
-                // The password goes to the address the form has shown as found, or to the one found now.
-                val baseUrl = form.offer?.takeIf { it.asked == request.baseUrl }?.baseUrl ?: gateway.find(typed)
-                signedIn(gateway.signIn(request.copy(baseUrl = baseUrl)))
+                signedIn(gateway.signIn(request.copy(baseUrl = offer.baseUrl)))
             } catch (e: SignInFailed) {
-                // The form as it is now (the server's offer kept), with the reason.
-                val now = screen as? Screen.SignIn ?: form
-                screen = now.copy(failure = e.failure, submitting = false, problems = emptySet(), serverTitle = e.serverTitle ?: now.serverTitle)
+                form { it.copy(failure = e.failure, submitting = false) }
             }
         }
     }
@@ -422,14 +525,14 @@ class SessionViewModel(private val gateway: SessionGateway) : ViewModel() {
         screen = Screen.Starting
         viewModelScope.launch {
             gateway.signOut()
-            screen = Screen.SignIn()
+            startOver()
         }
     }
 
     private fun home(session: Session) = Screen.Home(session)
 
-    class Factory(private val gateway: SessionGateway) : ViewModelProvider.Factory {
+    class Factory(private val gateway: SessionGateway, private val network: HomeNetworkAccess = HomeNetworkAccess.Open) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = SessionViewModel(gateway) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = SessionViewModel(gateway, network) as T
     }
 }

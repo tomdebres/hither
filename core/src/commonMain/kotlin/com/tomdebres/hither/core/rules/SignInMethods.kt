@@ -74,6 +74,32 @@ fun signInMethods(settings: PublicSettings, seerrVersion: String?): SignInMethod
     )
 }
 
+/** One way into a server, as a person picks it. */
+enum class SignInWay {
+    /** Plex's link code, entered on a phone or a computer. */
+    PLEX,
+
+    /** Jellyfin's Quick Connect code, approved in Jellyfin. */
+    QUICK_CONNECT,
+
+    /** A Jellyfin or Emby username and password. */
+    MEDIA_SERVER,
+
+    /** Seerr's own email and password. */
+    EMAIL,
+}
+
+/**
+ * The ways [methods] offers, as a screen lists them (DECISIONS 417): those with a code first, as nothing is typed with the
+ * remote, then the media server's password, then Seerr's own. One alone is no choice: the screen goes straight to it.
+ */
+fun signInWays(methods: SignInMethods): List<SignInWay> = buildList {
+    if (methods.plex) add(SignInWay.PLEX)
+    if (methods.quickConnect) add(SignInWay.QUICK_CONNECT)
+    if (methods.mediaServerPassword) add(SignInWay.MEDIA_SERVER)
+    if (methods.local) add(SignInWay.EMAIL)
+}
+
 /**
  * What Seerr 3.0.0 calls itself: the release went out with a development build's version number, so its `/status` names
  * its commit (seen on its own image, `ghcr.io/seerr-team/seerr:v3.0.0`). 3.0.1 says "3.0.1".

@@ -105,24 +105,22 @@ extension HitherUITestCase {
         return nil
     }
 
-    /// What a field's capsule covers on [shot]: along the screen's row through [frame]'s middle, from the first to the last
-    /// point lighter than the page's ground (the row's first point, 60 points outside the field) within 60 points of it; down the column 40 points in from that row's right
-    /// end, the lit run through the middle.
+    /// What a field's capsule covers on [shot], found by its edges, a step of colour whichever way it goes (a field at rest is
+    /// darker than the page, a focused one near white): along the screen's row through [frame]'s middle, the first and the last
+    /// edge within 60 points of it; down the column 40 points in from the right one, the edges next to the middle.
     func capsule(around frame: CGRect, in shot: XCUIScreenshot) -> CGRect? {
         let across = CGRect(x: (frame.minX - 60).rounded(), y: frame.midY.rounded(), width: (frame.width + 120).rounded(), height: 1)
         guard let row = colours(in: across, of: shot) else { return nil }
-        let ground = row.rgb(0, 0)
-        let lit = (0..<row.width).filter { Self.lit(row.rgb($0, 0), on: ground) }
-        guard let first = lit.first, let last = lit.last else { return nil }
-        let left = across.minX + CGFloat(first), right = across.minX + CGFloat(last + 1)
+        let edges = (1..<row.width).filter { Self.edge(row.rgb($0 - 1, 0), row.rgb($0, 0)) }
+        guard let first = edges.first, let last = edges.last, last - first > 100 else { return nil }
+        let left = across.minX + CGFloat(first), right = across.minX + CGFloat(last)
         let down = CGRect(x: (right - 40).rounded(), y: (frame.minY - 40).rounded(), width: 1, height: (frame.height + 80).rounded())
         guard let column = colours(in: down, of: shot) else { return nil }
         let middle = Int((frame.midY - down.minY).rounded())
-        guard middle >= 0, middle < column.height, Self.lit(column.rgb(0, middle), on: ground) else { return nil }
-        var top = middle, bottom = middle
-        while top > 0, Self.lit(column.rgb(0, top - 1), on: ground) { top -= 1 }
-        while bottom < column.height - 1, Self.lit(column.rgb(0, bottom + 1), on: ground) { bottom += 1 }
-        return CGRect(x: left, y: down.minY + CGFloat(top), width: right - left, height: CGFloat(bottom - top + 1))
+        guard middle > 0, middle < column.height else { return nil }
+        guard let top = (1...middle).last(where: { Self.edge(column.rgb(0, $0 - 1), column.rgb(0, $0)) }),
+              let bottom = (middle + 1..<column.height).first(where: { Self.edge(column.rgb(0, $0 - 1), column.rgb(0, $0)) }) else { return nil }
+        return CGRect(x: left, y: down.minY + CGFloat(top), width: right - left, height: CGFloat(bottom - top))
     }
 
     /// Room between a `StateView`'s words and its buttons, as the system spaces its actions from a description: at least
@@ -161,10 +159,10 @@ extension HitherUITestCase {
         XCTAssertGreaterThanOrEqual(middle.last - top.last, 5, "\(id): its right end cut flat: \(top) near its top, \(middle) at its middle", file: file, line: line)
     }
 
-    /// Lighter than the page's [ground] by more than its glow or a focused field's soft edge is: a field at rest is
-    /// 10% white, about 20 over the page.
-    private static func lit(_ colour: (Int, Int, Int), on ground: (Int, Int, Int)) -> Bool {
-        max(colour.0 - ground.0, colour.1 - ground.1, colour.2 - ground.2) > 10
+    /// An edge between two points side by side: red, green and blue together 10 or more apart. A field at rest is about 20 off
+    /// the page, and the page's glow drifts by 1 or 2 from one point to the next.
+    private static func edge(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Bool {
+        abs(a.0 - b.0) + abs(a.1 - b.1) + abs(a.2 - b.2) >= 10
     }
 
     /// WCAG's contrast ratio of two colours (1-21).

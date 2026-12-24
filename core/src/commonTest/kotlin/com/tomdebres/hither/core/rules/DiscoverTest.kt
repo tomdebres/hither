@@ -50,6 +50,13 @@ class DiscoverTest {
     // ---- the card --------------------------------------------------------------------------------
 
     @Test
+    fun `a card carries its title page's backdrop - none where the title has none`() {
+        val film = MediaResult(id = 7, mediaType = "movie", title = "Film", backdropPath = "/b7.jpg")
+        assertEquals("$base/imageproxy/tmdb/t/p/w1920_and_h800_multi_faces/b7.jpg", titleCard(film, images)!!.backdrop)
+        assertNull(titleCard(film.copy(backdropPath = null), images)!!.backdrop)
+    }
+
+    @Test
     fun `a film's card carries what the card draws - the poster through the proxy`() {
         val card = titleCard(result(7, status = MediaStatus.AVAILABLE), images)!!
         assertEquals("movie:7", card.key)

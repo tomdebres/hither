@@ -9,37 +9,29 @@ import SwiftUI
 /// - The column is pinned at its top and grows down: an error appearing under a field moves what is under it, never
 ///   what is above it (Android's item 7). It scrolls when it is taller than the screen, so focus can always reach its
 ///   foot (an error under every field, and the other ways in, below).
-/// - [methods]: the other ways in, under the button (M8: Plex, Jellyfin or Emby, as Android's card has them): Seerr's
-///   "Other ways to sign in" ([methodsLead]), then a row of the system's own buttons, one per way the server offers. Drawn
-///   only while [showsMethods]; with no password form above them (Seerr's own sign-in off) they are the way in, and no
-///   "Or" heads them.
-struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
+struct EntryColumn<Fields: View, Action: View>: View {
     var mark = true
     let title: String
     var titleId = "heading"
     var detail: String?
     var detailId: String?
-    var methodsLead: String?
-    var showsMethods: Bool
+    /// Its help a step lighter, as the sign-in's other notes are (DECISIONS 416, 422).
+    var clearer: Bool
     let fields: Fields
     let action: Action
-    let methods: Methods
 
     init(
         mark: Bool = true, title: String, titleId: String = "heading", detail: String? = nil, detailId: String? = nil,
-        methodsLead: String? = Words.signInOr, showsMethods: Bool = true,
-        @ViewBuilder fields: () -> Fields, @ViewBuilder action: () -> Action, @ViewBuilder methods: () -> Methods
+        clearer: Bool = false, @ViewBuilder fields: () -> Fields, @ViewBuilder action: () -> Action
     ) {
         self.mark = mark
         self.title = title
         self.titleId = titleId
         self.detail = detail
         self.detailId = detailId
-        self.methodsLead = methodsLead
-        self.showsMethods = showsMethods && Methods.self != EmptyView.self
+        self.clearer = clearer
         self.fields = fields()
         self.action = action()
-        self.methods = methods()
     }
 
     var body: some View {
@@ -62,7 +54,7 @@ struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
                 if let detail {
                     Text(detail)
                         .font(.body)
-                        .foregroundStyle(Tokens.note)
+                        .foregroundStyle(clearer ? Tokens.quiet : Tokens.note)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(detailId ?? "\(titleId) detail")
@@ -72,18 +64,6 @@ struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
                     .padding(.top, 40)
                 VStack(spacing: 16) { action }
                     .padding(.top, 40)
-                if showsMethods {
-                    VStack(spacing: 24) {
-                        if let methodsLead {
-                            Text(methodsLead)
-                                .font(.body)
-                                .foregroundStyle(Tokens.note)
-                                .accessibilityIdentifier("or sign in with")
-                        }
-                        HStack(spacing: 32) { methods }
-                    }
-                    .padding(.top, 48)
-                }
             }
             .frame(width: Metrics.entryWidth)
             .padding(.bottom, Metrics.topMargin)
@@ -97,17 +77,6 @@ struct EntryColumn<Fields: View, Action: View, Methods: View>: View {
     }
 }
 
-extension EntryColumn where Methods == EmptyView {
-    init(
-        mark: Bool = true, title: String, titleId: String = "heading", detail: String? = nil, detailId: String? = nil,
-        @ViewBuilder fields: () -> Fields, @ViewBuilder action: () -> Action
-    ) {
-        self.init(
-            mark: mark, title: title, titleId: titleId, detail: detail, detailId: detailId, showsMethods: false, fields: fields, action: action
-        ) { EmptyView() }
-    }
-}
-
 /// A field of an `EntryColumn` with its error under it: a capsule the column's width with the field's words on it, the
 /// system's text field over it, and the error (Seerr's sentence) in red words with nothing behind them.
 ///
@@ -117,7 +86,7 @@ extension EntryColumn where Methods == EmptyView {
 ///   (polish part 4, which put a grey capsule under it); focused a white one that grew out of the column, 8 points
 ///   wider and 9 taller than the field under it, its grey placeholder 1.7:1 on it (Tom, M8 part 2: "First text field
 ///   doesn't look right"). Its plain style and `focusEffectDisabled()` still drew both.
-/// - At rest: a light wash over the page (`Tokens.field`), the system's placeholder grey, white words. Focused: the system's
+/// - At rest: a dark wash over the page, as the system's own field is (`Tokens.field`, DECISIONS 414), the system's placeholder grey, white words. Focused: the system's
 ///   focused white (`Tokens.fieldFocused`), black words, and a placeholder that reads on it (`Tokens.fieldFocusedPrompt`,
 ///   5.6:1), the same size. A secure field's words are dots.
 struct EntryField<Field: View>: View {
@@ -160,12 +129,13 @@ struct EntryField<Field: View>: View {
                     .opacity(Metrics.entryFieldTrace)
                     // Inside the capsule: as it takes focus the system's field lifts past it, and at 2% that showed as a
                     // faint band round the focused field over the page's glow.
-                    .clipShape(Capsule())
+                    .clipShape(Capsule(style: .circular))
             }
             .frame(height: room.entryField)
             // The capsule is the frame's, never the field's: the keyboard hands focus back to the field it opened on as
             // it closes, and that field came out of it taller (82 points); in the stack with it the capsule grew too.
-            .background { Capsule().fill(focused ? Tokens.fieldFocused : Tokens.field) }
+            // Circular ends, as the button's under it (`buttonBorderShape(.capsule)`): the default's are a little squarer.
+            .background { Capsule(style: .circular).fill(focused ? Tokens.fieldFocused : Tokens.field) }
             .animation(.easeOut(duration: 0.2), value: focused)
             if let error { EntryProblem(text: error, id: errorId) }
         }
@@ -214,6 +184,53 @@ struct EntryButton: View {
         }
         .prominentButton()
     }
+}
+
+/// A choice in an `EntryColumn` (DECISIONS 417): the system's glass button, the column's width, as a row: a symbol, its words, what
+/// tells it from the others at the right, and a chevron, as it goes on to a page. While [busy], that
+/// Hither is on it stands at the right instead.
+struct EntryRow: View {
+    let symbol: String
+    let title: String
+    var value: String?
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { EntryRowWords(symbol: symbol, title: title, value: value, busy: busy) }
+            .glassButton()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(value ?? "")
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+private struct EntryRowWords: View {
+    let symbol: String
+    let title: String
+    let value: String?
+    let busy: Bool
+    @Environment(\.isFocused) private var focused
+    @Environment(\.textRoom) private var room
+
+    var body: some View {
+        HStack(spacing: 24) {
+            Image(systemName: symbol).frame(width: 40)
+            Text(title).lineLimit(room.lines()).multilineTextAlignment(.leading)
+            Spacer(minLength: 24)
+            if let value = busy ? Words.signInChecking : value {
+                // The title gives way first: two servers can share a name, not an address.
+                Text(value).foregroundStyle(lesser).lineLimit(room.lines()).multilineTextAlignment(.trailing).layoutPriority(1)
+            }
+            Image(systemName: "chevron.right").foregroundStyle(lesser)
+        }
+        .font(.body)
+        .foregroundStyle(focused ? Color.black : .white)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var lesser: Color { focused ? Tokens.fieldFocusedPrompt : Tokens.quiet }
 }
 
 /// Moving focus off a field once tvOS's full-screen keyboard has gone (Done to the button, or Next to a control that is

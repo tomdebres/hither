@@ -20,3 +20,4 @@ app/src/main/res/font/sf_pro_*
 tvos/Hither.xcodeproj/
 tvos/Hither/Info.plist
 tvos/TopShelf/Info.plist
+__pycache__/

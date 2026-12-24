@@ -5,77 +5,75 @@ import XCTest
 /// Emby's form, Quick Connect's and Plex's codes, their failures in words, Cancel, Menu, focus, and a Plex session that
 /// ends.
 final class MediaSignInUITests: HitherUITestCase {
-    // MARK: - What the form offers
+    // MARK: - What the server offers
 
-    /// The recorded server has its own password sign-in on and Plex for its media server: the password form as before,
-    /// then "Other ways to sign in" and Plex, a plain system button, under Sign In; nothing of it before the server is
-    /// read.
-    func testPasswordFormWithPlexUnderIt() {
+    /// The recorded server has its own password sign-in on and Plex for its media server: Plex first, as nothing is typed for
+    /// it, and email and password a row as large under it (Tom, DECISIONS 417: some households have Seerr accounts alone).
+    func testSeveralWaysAreRowsAlike() {
         launchSignedOut()
         XCTAssertFalse(element("plex").exists, "no way in before the server is read")
-        XCTAssertFalse(element("or sign in with").exists)
         enterServer()
-        let plex = element("plex")
-        XCTAssertTrue(plex.waitForExistence(timeout: 20), "Plex once the server is read")
-        XCTAssertEqual(plex.label, "Plex")
-        XCTAssertEqual(element("or sign in with").label, "Other ways to sign in")
-        XCTAssertEqual(element("heading").label, "Sign in to Seerr", "the server's title heads the form")
-        for id in ["email", "password", "sign in"] { XCTAssertTrue(element(id).exists, id) }
-        let signIn = element("sign in").frame, or = element("or sign in with").frame
-        XCTAssertGreaterThan(or.minY, signIn.maxY, "Other ways to sign in under Sign In: \(or), \(signIn)")
-        XCTAssertGreaterThan(plex.frame.minY, or.maxY, "Plex under it: \(plex.frame)")
-        XCTAssertEqual(plex.frame.midX, 960, accuracy: 4, "centred: \(plex.frame)")
-        XCTAssertLessThan(plex.frame.width, 400, "a plain button sized to its words, not a second Sign In: \(plex.frame)")
-        XCTAssertLessThanOrEqual(plex.frame.maxY, 1020, "on the screen: \(plex.frame)")
-        assertNotProminent("plex")
-        pressUntilFocus(.down, "plex")
+        waitForFocus("plex", timeout: 20, "the first way in has focus")
+        XCTAssertEqual(element("heading").label, "Sign in to Seerr", "the server's title heads the ways")
+        XCTAssertEqual(element("plex").label, "Use Your Plex Account")
+        XCTAssertEqual(element("plex").value as? String, "With a code")
+        XCTAssertEqual(element("use email").label, "Use Your Seerr Account")
+        XCTAssertEqual(element("use email").value as? String, "With a password")
+        assertNotProminent("use email")
+        press(.down)
+        waitForFocus("use email")
         Thread.sleep(forTimeInterval: 1)
-        shoot("m8-signin-plex-offered")
+        shoot("signin-several-ways")
+        assertOneColumn([], buttons: ["plex", "use email"])
+        let plex = element("plex").frame, email = element("use email").frame
+        XCTAssertEqual(email.height, plex.height, accuracy: 8, "as large as Plex's: \(email), \(plex)")
+        for id in ["email", "password", "sign in", "server"] { XCTAssertFalse(element(id).exists, "\(id) is another step's") }
+        // A step back at a time, focus on what was left.
+        press(.select)
+        waitForFocus("email")
+        press(.menu)
+        waitForFocus("use email", "Menu returns to the way picked")
+        press(.down)
+        waitForFocus("change server")
+        press(.select)
+        waitForFocus("server", "Change Server returns to the address")
+        XCTAssertEqual(element("server").value as? String, Fake.address, "as it was typed")
     }
 
-    /// With Seerr's own sign-in off there are no email and password fields and no Sign In; the server field's Next goes
-    /// to the way in, which no "Or" heads.
-    func testLocalSignInOffLeavesTheWayIn() {
+    /// Plex alone is gone straight to: its code. Cancel goes back to the address, not to a list of one.
+    func testOneWayAloneIsGoneStraightTo() {
         Fake.set("/fake/signin?local=0")
         launchSignedOut()
-        waitForFocus("server")
+        enterServer()
+        _ = waitForCode()
+        XCTAssertEqual(element("code heading").label, "Sign in with Plex")
+        waitForFocus("cancel")
         press(.select)
-        typeAndReturn(Fake.address, "next")
-        waitForFocus("plex", timeout: 20, "Next on the server goes to the way in")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "no keyboard left open")
-        for id in ["email", "password", "sign in", "or sign in with"] { XCTAssertFalse(element(id).exists, "\(id) with local sign-in off") }
-        XCTAssertEqual(element("heading").label, "Sign in to your server")
-        XCTAssertGreaterThan(element("plex").frame.minY, element("server").frame.maxY, "the way in under the server")
-        Thread.sleep(forTimeInterval: 1)
-        shoot("m8-signin-local-off")
-        // The server's offer known, Next goes straight on to the way in.
-        press(.up)
-        waitForFocus("server")
-        press(.select)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
-        let next = app.buttons["next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        for _ in 0..<6 where !next.hasFocus { press(.down) }
-        press(.select)
-        waitForFocus("plex", timeout: 10, "Next with the offer known")
+        waitForFocus("server", "Cancel returns to the address")
+        XCTAssertFalse(element("plex").exists)
     }
 
-    /// Media-server sign-in off: the password form alone, no "Other ways to sign in" and no button.
-    func testMediaServerSignInOffOffersNothingMore() {
+    /// A server with email and password alone opens on those fields and never mentions Plex (Tom, DECISIONS 417).
+    func testEmailAndPasswordAloneNeverMentionsPlex() {
         Fake.set("/fake/signin?mediaserver=0")
         launchSignedOut()
         enterServer()
-        XCTAssertTrue(waitForLabel("heading", "Sign in to Seerr"), "the server read")
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(element("plex").exists)
-        XCTAssertFalse(element("media server").exists)
-        XCTAssertFalse(element("or sign in with").exists)
+        waitForFocus("email", timeout: 20, "straight to the email and password")
+        XCTAssertEqual(element("heading").label, "Sign in to Seerr")
+        for word in ["Plex", "Jellyfin", "Emby", "Other ways"] {
+            XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", word)).count, 0, word)
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot("signin-one-way")
+        assertOneColumn(["email", "password"], buttons: ["sign in"])
+        pressUntilFocus(.down, "change server")
+        press(.select)
+        waitForFocus("server", "Change Server")
     }
 
     // MARK: - Jellyfin and Emby
 
-    /// A Jellyfin server: its button, its form under the server's name (Username, Password, Sign In, Quick Connect on
-    /// Seerr 3.5.2), Menu back to the button. A wrong password first, in Seerr's words under Sign In; then Robin signs in.
+    /// A Jellyfin server: its row, its form under the server's name (Username, Password, Sign In), Menu back to the row. A wrong password first, in Seerr's words under Sign In; then Robin signs in.
     func testJellyfinFormAndSignIn() {
         Fake.set("/fake/signin?type=jellyfin")
         launchSignedOut()
@@ -86,21 +84,20 @@ final class MediaSignInUITests: HitherUITestCase {
         XCTAssertGreaterThan(element("heading").frame.minY, title.maxY)
         waitForFocus("username", "the form arrives on Username")
         var above = element("heading").frame
-        for id in ["username", "media password", "media sign in", "quick connect"] {
+        for id in ["username", "media password", "media sign in"] {
             let frame = element(id).frame
             XCTAssertEqual(frame.midX, 960, accuracy: 4, "\(id) centred: \(frame)")
             XCTAssertEqual(frame.width, 800, accuracy: 24, "\(id) the column's width: \(frame)")
             XCTAssertGreaterThan(frame.minY, above.maxY, "\(id) under what is above it")
             above = frame
         }
+        XCTAssertTrue(element("found").label.hasSuffix(" · Not encrypted"), "where the password will go: \(element("found").label)")
         assertIndigoButton("media sign in")
-        assertNotProminent("quick connect")
         Thread.sleep(forTimeInterval: 1)
         shoot("m8-jellyfin-form")
         // Menu: back on the button that opened it.
         press(.menu)
-        waitForFocus("media server", "Menu returns to the Jellyfin button")
-        XCTAssertTrue(element("server").exists, "the sign-in form")
+        waitForFocus("media server", "Menu returns to the Jellyfin row")
         // A wrong password first.
         press(.select)
         signInWithMediaServer("robin", "wrong-password")
@@ -151,10 +148,9 @@ final class MediaSignInUITests: HitherUITestCase {
     func testEmbyHasNoQuickConnect() {
         Fake.set("/fake/signin?type=emby")
         launchSignedOut()
-        openMediaServerForm("Emby")
+        openMediaServerForm("Emby", quickConnect: false)
         XCTAssertEqual(element("heading").label, "Sign in with Emby")
         waitForFocus("username")
-        XCTAssertFalse(element("quick connect").exists)
         Thread.sleep(forTimeInterval: 1)
         shoot("m8-emby-form")
         // Tom: "First text field doesn't look right": it grew out of the column, its placeholder barely read.
@@ -165,9 +161,8 @@ final class MediaSignInUITests: HitherUITestCase {
     func testOldSeerrHasNoQuickConnect() {
         Fake.set("/fake/signin?type=jellyfin&version=3.3.0")
         launchSignedOut()
-        openMediaServerForm("Jellyfin")
+        openMediaServerForm("Jellyfin", quickConnect: false)
         waitForFocus("username")
-        XCTAssertFalse(element("quick connect").exists, "no Quick Connect before Seerr 3.4.0")
     }
 
     // MARK: - Quick Connect
@@ -177,10 +172,7 @@ final class MediaSignInUITests: HitherUITestCase {
     func testQuickConnect() {
         Fake.set("/fake/signin?type=jellyfin&external=https://jellyfin.example.invalid")
         launchSignedOut()
-        openMediaServerForm("Jellyfin")
-        waitForFocus("username")
-        pressUntilFocus(.down, "quick connect")
-        press(.select)
+        openQuickConnect()
         let code = waitForCode()
         XCTAssertEqual(code.count, 6, code)
         XCTAssertEqual(element("code heading").label, "Quick Connect")
@@ -191,7 +183,7 @@ final class MediaSignInUITests: HitherUITestCase {
         waitForFocus("cancel", "Cancel has focus while waiting")
         Thread.sleep(forTimeInterval: 1)
         shoot("m8-quick-connect-code")
-        // Cancel: back on Quick Connect, on Jellyfin's form.
+        // Cancel: back on Quick Connect, among the ways in.
         press(.select)
         waitForFocus("quick connect", "Cancel returns to Quick Connect")
         XCTAssertFalse(liveCodes("/fake/quickconnect").isEmpty == false && element("code").exists)
@@ -214,10 +206,7 @@ final class MediaSignInUITests: HitherUITestCase {
         Fake.set("/fake/signin?type=jellyfin")
         Fake.set("/fake/quickconnect?life=4")
         launchSignedOut()
-        openMediaServerForm("Jellyfin")
-        waitForFocus("username")
-        pressUntilFocus(.down, "quick connect")
-        press(.select)
+        openQuickConnect()
         let first = waitForCode()
         XCTAssertTrue(element("new code").waitForExistence(timeout: 30), "the code runs out")
         XCTAssertEqual(stateWords("code trouble"), "Code Expired This code expired before it was approved in Jellyfin.")
@@ -304,7 +293,7 @@ final class MediaSignInUITests: HitherUITestCase {
         XCTAssertFalse(element("code").exists, "the code's page closed")
     }
 
-    /// Seerr refusing the Plex account closes the page back to the form, the reason under Sign In, focus on Plex.
+    /// Seerr refusing the Plex account closes the page back to the ways in, the reason under them, focus on Plex.
     func testPlexAccountRefused() {
         launchSignedOut()
         openPlex()
@@ -312,7 +301,7 @@ final class MediaSignInUITests: HitherUITestCase {
         Fake.set("/fake/plex/link?code=\(code)&account=stranger")
         XCTAssertTrue(waitForLabel("sign-in error",
                                    "Seerr refused this Plex account: it is not one of Seerr's users, or it has no access to the server's Plex. Ask whoever runs Seerr.", timeout: 30))
-        assertWordsUnder("sign-in error", "sign in")
+        assertWordsUnder("sign-in error", "use email")
         waitForFocus("plex", "back on Plex")
         Thread.sleep(forTimeInterval: 1)
         shoot("m8-plex-refused")
@@ -368,20 +357,17 @@ final class MediaSignInUITests: HitherUITestCase {
         assertBackOnTheWayIn("plex", "while running")
     }
 
-    /// A Quick Connect session ends the same way, on Jellyfin's button (its form holds Quick Connect).
+    /// A Quick Connect session ends the same way, on Quick Connect.
     func testQuickConnectSessionEndsToTheForm() {
         Fake.set("/fake/signin?type=jellyfin")
         launchSignedOut()
-        openMediaServerForm("Jellyfin")
-        waitForFocus("username")
-        pressUntilFocus(.down, "quick connect")
-        press(.select)
+        openQuickConnect()
         Fake.set("/fake/quickconnect/approve?code=\(waitForCode())&user=robin")
         waitForDiscover()
         app.terminate()
         Fake.set("/fake/expire")
         launchAsLeft()
-        assertBackOnTheWayIn("media server", "Jellyfin's button")
+        assertBackOnTheWayIn("quick connect", "Quick Connect")
     }
 
     /// The client identifier is kept across sign-out: two Plex sign-ins either side of one send plex.tv the same id.
@@ -392,9 +378,7 @@ final class MediaSignInUITests: HitherUITestCase {
         // it said the password, as for every account).
         signOutFromSettings(says: "Signing in again takes a new code, entered at plex.tv/link on a phone or computer.", shot: "settings-sign-out-plex")
         Fake.set("/fake/expire")
-        enterServer()
-        pressUntilFocus(.down, "plex")
-        press(.select)
+        openPlex()
         _ = waitForCode()
         let seen = Fake.answer("/fake/plex")["seen"] as? [[String: Any]] ?? []
         let posts = seen.filter { ($0["method"] as? String) == "POST" }
@@ -423,22 +407,6 @@ extension Fake {
 }
 
 extension HitherUITestCase {
-    /// Types [server] in the Server field and presses Next (the server is read), then closes the email field's keyboard
-    /// that Next opened, or tvOS's remembered emails in front of it (DECISIONS 395), with Menu: focus rests on Email.
-    func enterServer(_ server: String = Fake.address) {
-        waitForFocus("server")
-        press(.select)
-        typeAndReturn(server, "next")
-        // The page comes up a moment after Next, later than the keyboard did.
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !app.keyboards.firstMatch.exists, !rememberedEmails.exists { Thread.sleep(forTimeInterval: 0.3) }
-        if app.keyboards.firstMatch.exists || rememberedEmails.exists {
-            press(.menu)
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closed")
-            XCTAssertTrue(rememberedEmails.waitForNonExistence(timeout: 10), "the remembered emails closed")
-        }
-    }
-
     /// Waits for [id]'s label to read [words].
     func waitForLabel(_ id: String, _ words: String, timeout: TimeInterval = 20) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -450,24 +418,35 @@ extension HitherUITestCase {
         return false
     }
 
-    /// The server read, Select on its Jellyfin or Emby button ([words]): its form.
-    func openMediaServerForm(_ words: String) {
+    /// The server read, Select on its Jellyfin or Emby row ("Use Your [words] Account"): its form. [quickConnect]: whether its code
+    /// is offered above it.
+    func openMediaServerForm(_ words: String, quickConnect: Bool = true) {
         enterServer()
-        let button = element("media server")
-        XCTAssertTrue(button.waitForExistence(timeout: 20), "the media server's button")
-        XCTAssertEqual(button.label, words)
-        pressUntilFocus(.down, "media server")
+        let row = element("media server")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "the media server's row")
+        XCTAssertEqual(row.label, "Use Your \(words) Account")
+        XCTAssertEqual(row.value as? String, "With a password")
+        XCTAssertEqual(element("quick connect").exists, quickConnect, "Quick Connect")
+        waitForFocus(quickConnect ? "quick connect" : "media server", "the first way in")
+        if quickConnect { pressUntilFocus(.down, "media server") }
         Thread.sleep(forTimeInterval: 1)
         shoot("m8-signin-\(words.lowercased())-offered")
         press(.select)
         XCTAssertTrue(element("page media server").waitForExistence(timeout: 10), "\(words)'s form")
     }
 
+    /// The server read, Select on Quick Connect: its code's page.
+    func openQuickConnect() {
+        enterServer()
+        waitForFocus("quick connect", timeout: 20, "the first way in")
+        press(.select)
+        XCTAssertTrue(element("page code").waitForExistence(timeout: 10), "the code's page")
+    }
+
     /// The server read, Select on Plex: its code's page.
     func openPlex() {
         enterServer()
-        XCTAssertTrue(element("plex").waitForExistence(timeout: 20), "Plex")
-        pressUntilFocus(.down, "plex")
+        waitForFocus("plex", timeout: 20, "the first way in")
         press(.select)
         XCTAssertTrue(element("page code").waitForExistence(timeout: 10), "the code's page")
     }
@@ -563,7 +542,7 @@ extension HitherUITestCase {
     func assertBackOnTheWayIn(_ id: String, _ when: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element("page Sign In").waitForExistence(timeout: 30), "the form \(when)", file: file, line: line)
         XCTAssertTrue(waitForLabel("sign-in error", "Your session on this server has ended. Sign in again.", timeout: 20), file: file, line: line)
-        XCTAssertEqual(element("server").value as? String, Fake.address, "the server filled in \(when)", file: file, line: line)
+        XCTAssertEqual(element("found").label, Fake.address.replacingOccurrences(of: "http://", with: "") + " · Not encrypted", "its server read \(when)", file: file, line: line)
         waitForFocus(id, timeout: 20, "focus on the way back in \(when)", file: file, line: line)
     }
 

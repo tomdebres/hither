@@ -43,12 +43,11 @@ enum Tokens {
     static let note = Color(hex: 0x9CA3AF)
     /// Seerr's brand gradient on a page's title (`.text-overseerr`): indigo-400 to purple-400.
     static let brand = LinearGradient(colors: [Color(hex: 0x818CF8), Color(hex: 0xC084FC)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    /// A text field at rest (`EntryField`): a light wash of what is under it, so it stands off the page's glow as it does
-    /// off plain slate (gray-800 was the glow's own brightness, and green beside it). The system draws a stand-alone
-    /// field's rest capsule as glass, which shows next to nothing on a dark ground.
-    static let field = Color.white.opacity(0.10)
-    /// A field's hint at rest: gray-400, Seerr's own placeholder, 4.6:1 on the field where the glow is brightest behind it
-    /// (UIKit's `placeholderText` faded out).
+    /// A text field at rest (`EntryField`): a dark wash of what is under it, set into the page, as the system draws its own (read
+    /// off the screen on tvOS 26.5 and 27.2: `#101020` where the page is `#181829`; no glass, no blur, no edge). A light wash or
+    /// glass stood off the page as a button does (DECISIONS 414).
+    static let field = Color.black.opacity(0.28)
+    /// A field's hint at rest: gray-400, Seerr's own placeholder, over 4.5:1 on the field (the system's own is about 2.6:1).
     static let fieldPrompt = Color(hex: 0x9CA3AF)
     /// A focused field (`EntryField`): the system's focused white (`#EBEBEB`, read off the screen), black words, and a
     /// placeholder that reads on it, 5.6:1 (the system's own was `#B7B7BD`, 1.7:1: Tom, M8 part 2).

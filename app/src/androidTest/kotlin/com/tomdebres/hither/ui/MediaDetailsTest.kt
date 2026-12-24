@@ -155,10 +155,13 @@ class MediaDetailsTest {
         intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
         show(film(), youTube, first = "action watch trailer")
         assertFocused("action Request")
-        press(Key.DirectionRight, 2)
+        press(Key.DirectionRight)
+        assertFocused("action Request in 4K")
+        // alone on the second line (424): Down reaches it from anywhere on the first, never past it to the overview
+        press(Key.DirectionDown)
         assertFocused("action watch trailer")
         rule.onNodeWithTag("action watch trailer").assert(showsFocus)
-        // fenced at the row's end
+        // fenced at the line's end
         press(Key.DirectionRight)
         assertFocused("action watch trailer")
         press(Key.DirectionCenter)
@@ -233,8 +236,8 @@ class MediaDetailsTest {
     }
 
     @Test
-    fun theFactsAreSeerrsWordsInInformation() {
-        show(film(), app = null, first = "media information")
+    fun theFactsAreSeerrsWordsInTheirBox() {
+        show(film(), app = null, first = "media facts")
         rule.onNodeWithText("Original Title").assertExists()
         rule.onNodeWithText("Le Film").assertExists()
         rule.onNodeWithText("Revenue").assertExists()
@@ -248,7 +251,7 @@ class MediaDetailsTest {
     @Test
     fun theRatingsLineTakesRottenTomatoesAndImdbWhenTheyCome() {
         val answer = CompletableDeferred<Ratings?>()
-        show(film(), app = null, ratings = { _, _ -> answer.await() }, first = "media information")
+        show(film(), app = null, ratings = { _, _ -> answer.await() }, first = "media facts")
         // TMDB's score is the page's own: there at once
         rule.onNodeWithTag("rating TMDB").assertTextEquals("75%")
         rule.onNodeWithTag("rating RT_FRESH").assertDoesNotExist()

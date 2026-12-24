@@ -21,6 +21,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -124,12 +125,29 @@ class MediaSignInGatewayTest {
     }
 
     @Test
-    fun `an offer is for the address found - and knows the one typed`() = runTest {
+    fun `an offer is for the address found - whatever was typed for it`() = runTest {
         val offer = gateway {
             if (it.url.protocol.name == "http" && it.url.port == 5055) json(settings(type = 1)) else throw java.io.IOException("nobody there")
         }.offer("192.0.2.10")
         assertEquals("http://192.0.2.10:5055", offer.baseUrl)
-        assertEquals("https://192.0.2.10", offer.asked)
+    }
+
+    @Test
+    fun `the search asks only its places - their public settings and nothing else - and stores nothing`() = runTest {
+        val called = Collections.synchronizedList(mutableListOf<HttpRequestData>())
+        val gateway = SeerrSessionGateway(store, onAccountGone = {}, searchPlaces = { listOf("192.0.2.10:5055", "192.0.2.11:5055") }) {
+            MockEngine {
+                called += it
+                if (it.url.host == "192.0.2.11") json(settings(type = 1)) else throw java.io.IOException("nobody there")
+            }
+        }
+        assertEquals(listOf("http://192.0.2.11:5055"), gateway.search().toList().map { it.baseUrl })
+        assertEquals(
+            setOf("GET http://192.0.2.10:5055/api/v1/settings/public", "GET http://192.0.2.11:5055/api/v1/settings/public"),
+            called.map { "${it.method.value} ${it.url}" }.toSet(),
+        )
+        assertTrue(called.all { it.headers[HttpHeaders.Cookie] == null })
+        assertNull(store.account)
     }
 
     // ---- Jellyfin and Emby -------------------------------------------------------------------------------------

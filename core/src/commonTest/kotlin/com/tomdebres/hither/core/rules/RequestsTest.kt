@@ -120,7 +120,7 @@ class RequestsTest {
     fun `a row opens its title's page with the card Discover would draw`() {
         val row = requestRows(listOf(listed(4, type = "tv", tmdbId = 77, is4k = true, media = MediaStatus.AVAILABLE, media4k = MediaStatus.PENDING))).single()
         val card = requestCard(row, RequestTitle("Bluey", "2018", "poster", "backdrop"))
-        assertEquals(TitleCard("tv:77", 77, MediaType.TV, "Bluey", "2018", "poster", cardBadge(row.media)), card)
+        assertEquals(TitleCard("tv:77", 77, MediaType.TV, "Bluey", "2018", "poster", cardBadge(row.media), backdrop = "backdrop"), card)
         // the card's badge is the regular copy's, as on Discover, though the request was for 4K
         assertEquals("Available", card.badge!!.text)
         // before the title has come, the page reads its own

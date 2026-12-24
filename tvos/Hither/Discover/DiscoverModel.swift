@@ -82,6 +82,8 @@ final class DiscoverModel: TakesBadges {
     let recent = RecentModel()
     /// The card focus was last on, on any row: where arriving at Discover again lands.
     var lastFocus: CardFocus?
+    /// The picture in the page's ground, kept while the page is away (DECISIONS 416).
+    let picture = FocusedPicture()
     /// Whether the plan has been read (or given up on): the rows are the server's from then on.
     private(set) var planned = false
 
@@ -323,6 +325,16 @@ final class DiscoverModel: TakesBadges {
     }
 
     func row(named name: String) -> RowModel? { rows.first { $0.row.name == name } }
+
+    /// The backdrop of the title focus is on, or was before it went to the tab bar; nil on See More, on a title without one,
+    /// and on a request until its title is read.
+    var focusedBackdrop: String? {
+        guard let at = lastFocus else { return nil }
+        if at.row == DiscoverView.recentName {
+            return recent.rows.first { $0.key == at.key }.flatMap { recent.titles[$0.titleKey]?.backdrop }
+        }
+        return row(named: at.row)?.cards.first { $0.key == at.key }?.backdrop
+    }
 
     /// A title's new status (its page read it, or a request made it): every card of the title on the rows shows it,
     /// in place, so Menu from the page finds the card it left with its new badge (Android's `DiscoverModel.setBadge`).

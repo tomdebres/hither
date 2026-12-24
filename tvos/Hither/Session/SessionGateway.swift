@@ -35,21 +35,17 @@ enum Restored {
 
 /// What a server offers for signing in (M8), read before any sign-in: its address as called, its title, the ways in
 /// (core's `SignInMethods`: only those are offered) and, for Quick Connect, where its Jellyfin is for people (or nil).
-/// [asked] is the address typed for it (core's `ServerAddress.normalise`), which the one found may differ from
-/// (DECISIONS 400).
 struct ServerOffer {
     let baseUrl: String
     let title: String
     let methods: SignInMethods
     let approveAt: String?
-    var asked: String
 
-    init(baseUrl: String, title: String, methods: SignInMethods, approveAt: String?, asked: String? = nil) {
+    init(baseUrl: String, title: String, methods: SignInMethods, approveAt: String?) {
         self.baseUrl = baseUrl
         self.title = title
         self.methods = methods
         self.approveAt = approveAt
-        self.asked = asked ?? baseUrl
     }
 }
 
@@ -60,10 +56,9 @@ struct PendingCode {
     let inner: SignInCode
 }
 
-/// A sign-in that failed, with the server's title when it got far enough to learn it.
+/// A sign-in that failed, or a server that could not be read before one.
 struct SignInFailed: Error {
     let failure: SignInFailure
-    let serverTitle: String?
 }
 
 /// Reading what core threw: SKIE hands a Kotlin exception to Swift as an `NSError` carrying it.
@@ -120,15 +115,19 @@ final class SessionGateway {
     /// Where TMDB's image server is, for a server that keeps no copies of its pictures (DECISIONS 382): `TmdbAddress`
     /// (TMDB itself in a release build); a test names fake-seerr's stand-in. Read each time a client is made.
     private let tmdbImages: () -> String
+    /// Where the search of the home network looks: `SearchPlaces` (the TV's own subnet in a release build); a test names its own.
+    private let searchPlaces: () -> [String]?
 
     init(
         store: AccountStore = AccountStore(), identity: PlexIdentity = PlexIdentity(),
-        plexAddress: @escaping () -> String = { PlexAddress.base }, tmdbImages: @escaping () -> String = { TmdbAddress.base }
+        plexAddress: @escaping () -> String = { PlexAddress.base }, tmdbImages: @escaping () -> String = { TmdbAddress.base },
+        searchPlaces: @escaping () -> [String]? = { SearchPlaces.named }
     ) {
         self.store = store
         self.identity = identity
         self.plexAddress = plexAddress
         self.tmdbImages = tmdbImages
+        self.searchPlaces = searchPlaces
     }
 
     struct NotSignedIn: Error {}
@@ -245,15 +244,13 @@ final class SessionGateway {
     private func signIn(
         _ baseUrl: String, _ account: Account, allowed: (PublicSettings) -> SignInFailure?, _ call: (SeerrClient) async throws -> User
     ) async throws -> Session {
-        var title: String?
         do {
             try store.clear()
             let seerr = open(baseUrl)
             // A session kept for this address from before is not this sign-in's.
             try await cookies?.forget()
             let settings = try await seerr.publicSettings()
-            title = settings.applicationTitle
-            if let off = allowed(settings) { throw SignInFailed(failure: off, serverTitle: title) }
+            if let off = allowed(settings) { throw SignInFailed(failure: off) }
             let user = try await call(seerr)
             try store.save(account)
             return Session(user: user, settings: settings, baseUrl: baseUrl, images: seerr.images)
@@ -263,7 +260,7 @@ final class SessionGateway {
             try? store.clear()
             if let failed = error as? SignInFailed { throw failed }
             if Kotlin.isCancellation(error) { throw CancellationError() }
-            throw SignInFailed(failure: Kotlin.throwable(error).map { signInFailure(error: $0) } ?? .other, serverTitle: title)
+            throw SignInFailed(failure: Kotlin.throwable(error).map { signInFailure(error: $0) } ?? .other)
         }
     }
 
@@ -276,9 +273,9 @@ final class SessionGateway {
 
     /// A client of its own for reading a server before signing in, or for Quick Connect's waiting: no session kept, no
     /// store, nothing of the gateway's.
-    private func probe(_ baseUrl: String) -> SeerrClient {
+    private func probe(_ baseUrl: String, failures: FailureLog? = Diagnostics.log) -> SeerrClient {
         DarwinKt.darwinSeerrClient(
-            baseUrl: baseUrl, cookies: SessionCookies(baseUrl: baseUrl, vault: MemoryVault()), failures: Diagnostics.log, tmdbImages: tmdbImages()
+            baseUrl: baseUrl, cookies: SessionCookies(baseUrl: baseUrl, vault: MemoryVault()), failures: failures, tmdbImages: tmdbImages()
         )
     }
 
@@ -294,9 +291,10 @@ final class SessionGateway {
         }, failures: Diagnostics.log)
     }
 
-    /// The base URL of the server [typed] means, for a sign-in sent before its offer was read.
-    func find(_ typed: String) async throws -> String {
-        try await failing { try await finder().find(typed: typed).baseUrl }
+    /// The Seerr servers on the home network, each as it answers (core's `ServerSearch`, DECISIONS 417). It asks while it is
+    /// read, and stops with the task reading it.
+    func search() -> SkieSwiftFlow<FoundServer> {
+        DarwinKt.darwinServerSearch(places: searchPlaces()).found
     }
 
     /// Runs [body], turning every failure but cancellation into a [SignInFailed].
@@ -307,7 +305,7 @@ final class SessionGateway {
             throw failed
         } catch {
             if Kotlin.isCancellation(error) { throw CancellationError() }
-            throw SignInFailed(failure: Kotlin.throwable(error).map { signInFailure(error: $0) } ?? .other, serverTitle: nil)
+            throw SignInFailed(failure: Kotlin.throwable(error).map { signInFailure(error: $0) } ?? .other)
         }
     }
 
@@ -326,8 +324,7 @@ final class SessionGateway {
             }
             return ServerOffer(
                 baseUrl: baseUrl, title: settings.applicationTitle,
-                methods: signInMethods(settings: settings, seerrVersion: version), approveAt: quickConnectPlace(settings: settings),
-                asked: ServerAddress.shared.normalise(typed: typed) ?? baseUrl
+                methods: signInMethods(settings: settings, seerrVersion: version), approveAt: quickConnectPlace(settings: settings)
             )
         }
     }

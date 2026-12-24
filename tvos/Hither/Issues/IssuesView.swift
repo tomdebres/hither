@@ -100,7 +100,7 @@ struct IssuesView: View {
         let title = row.titleKey.flatMap(model.names.title)
         let failed = row.titleKey.map(model.names.failed) ?? true
         let name = title?.title ?? (failed ? Words.unknownTitle : "")
-        let card = TitleCard(key: row.titleKey ?? row.key, tmdbId: row.tmdbId, type: row.type ?? .movie, title: name, year: title?.year, poster: title?.poster, badge: nil, overview: nil)
+        let card = TitleCard(key: row.titleKey ?? row.key, tmdbId: row.tmdbId, type: row.type ?? .movie, title: name, year: title?.year, poster: title?.poster, badge: nil, overview: nil, backdrop: nil)
         return TitleCardView(
             card: card,
             mixed: Set(model.rows.compactMap { $0.type?.name }).count > 1,
@@ -125,6 +125,6 @@ struct IssuesView: View {
         guard let type = row.type, let key = row.titleKey else { return }
         let title = model.names.title(key)
         model.returnToRow = true
-        onTitle(TitleCard(key: key, tmdbId: row.tmdbId, type: type, title: title?.title ?? "", year: title?.year, poster: title?.poster, badge: nil, overview: nil))
+        onTitle(TitleCard(key: key, tmdbId: row.tmdbId, type: type, title: title?.title ?? "", year: title?.year, poster: title?.poster, badge: nil, overview: nil, backdrop: nil))
     }
 }

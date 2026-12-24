@@ -130,6 +130,7 @@ fun requestCard(row: RequestRow, title: RequestTitle?): TitleCard = TitleCard(
     year = title?.year,
     poster = title?.poster,
     badge = cardBadge(row.media),
+    backdrop = title?.backdrop,
 )
 
 private fun year(date: String?): String? = date?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }

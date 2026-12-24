@@ -3,35 +3,36 @@ import XCTest
 /// Sign-in against fake-seerr's made-up accounts, driven with the Siri Remote: the form, Seerr's words for each
 /// failure, and ATS for a LAN server over plain http by IP address.
 final class SignInUITests: HitherUITestCase {
+    /// The address, the ways in, the email and password, each one centred column as tvOS's own sign-in screens (the review's
+    /// F21, F34): the mark small over the heading, everything under it the column's 800 points.
     func testGoodSignInOpensDiscover() {
         launchSignedOut()
-        XCTAssertEqual(element("heading").label, "Sign in to your server")
+        XCTAssertEqual(element("heading").label, "Enter your server's address")
+        XCTAssertEqual(element("heading detail").label, "No server was found on your network.\nAsk whoever runs your Seerr for its address.")
+        XCTAssertEqual(element("address example").label, "For example seerr.example.com or 192.168.1.20")
         Thread.sleep(forTimeInterval: 1)
-        shoot("tvos-signin")
+        shoot("signin-address")
+        assertOneColumn(["server"], buttons: ["address continue"])
+        assertIndigoButton("address continue")
+        XCTAssertEqual(element("phone hint").label, "Type with your iPhone: tap its notification")
+        XCTAssertLessThanOrEqual(element("phone hint").frame.width, 800, "in the column: \(element("phone hint").frame)")
+        XCTAssertLessThan(element("phone hint").frame.height, 60, "on one line: \(element("phone hint").frame)")
+        enterServer()
+        waitForFocus("plex", timeout: 20, "the first way in")
+        XCTAssertEqual(element("heading").label, "Sign in to Seerr", "the server's own name")
+        openEmail()
         // The focused field in the column as the one under it, its placeholder readable on it (Tom, M8 part 2).
-        assertFocusedFieldInColumn("server", beside: "email")
-        // One centred column, as tvOS's own sign-in screens (the review's F21, F34): the mark small over the heading, the
-        // three fields and Sign In each the column's 800 points, one under the other, centred on the screen. The form was
-        // 960 points wide at the right of a mark 520 wide, the biggest thing in the app.
-        let mark = element("wordmark").frame, heading = element("heading").frame
-        XCTAssertLessThanOrEqual(mark.width, 200, "the mark small: \(mark)")
-        XCTAssertEqual(mark.midX, 960, accuracy: 4, "the mark centred: \(mark)")
-        XCTAssertLessThan(mark.maxY, heading.minY, "the mark over the heading")
-        var above = heading
-        // A field as drawn: its capsule on the screen (since M8 part 2 the text field sits inside it, 30 points from its ends).
-        let shot = XCUIScreen.main.screenshot()
-        for id in ["server", "email", "password", "sign in"] {
-            let frame = id == "sign in" ? element(id).frame : (capsule(around: element(id).frame, in: shot) ?? .zero)
-            XCTAssertEqual(frame.midX, 960, accuracy: 4, "\(id) centred: \(frame)")
-            XCTAssertEqual(frame.width, 800, accuracy: 24, "\(id) the column's width: \(frame)")
-            XCTAssertGreaterThan(frame.minY, above.maxY, "\(id) under what is above it: \(frame), \(above)")
-            above = frame
-        }
-        XCTAssertLessThanOrEqual(above.maxY, 1020, "Sign In on the screen, inside its foot's margin: \(above)")
+        assertFocusedFieldInColumn("email", beside: "password")
+        assertOneColumn(["email", "password"], buttons: ["sign in"])
         // Sign In is the screen's one prominent button: Seerr's indigo with white words (the review's F3: in the form its
         // words were indigo on dark grey, 2.8:1).
         assertIndigoButton("sign in")
-        signIn()
+        XCTAssertFalse(element("change server").exists, "Menu goes back to the ways")
+        press(.select)
+        typeAndReturn(Fake.email, "next")
+        typeAndReturn(Fake.password, "done")
+        waitForFocus("sign in", "Done on the password lands on Sign In")
+        press(.select)
         waitForDiscover()
         XCTAssertTrue(tabBar.exists, "the tab bar over Discover")
         waitForTabOrder(["tab Discover", "tab Requests", "tab Search", "tab Account"], "the account's tab last")
@@ -42,62 +43,74 @@ final class SignInUITests: HitherUITestCase {
         signIn(password: "wrong-password")
         let error = element("sign-in error")
         XCTAssertTrue(error.waitForExistence(timeout: 20), "an error under the form")
-        XCTAssertEqual(error.label, "The email address or password is incorrect.")
+        // The recorded server takes Plex accounts too, so it says where those go (DECISIONS 419).
+        XCTAssertEqual(error.label, "The email address or password is incorrect.\nIf you use Plex for Seerr, go back and choose Plex.")
         // Words under Sign In, not a row of a form (the review's F8: the server's answer was an eighth capsule).
         assertWordsUnder("sign-in error", "sign in")
         Thread.sleep(forTimeInterval: 1)
         shoot("signin-wrong-password")
-        // Each field its column's size once the keyboard has gone (Server Address, where it opened, came back 82 high).
-        assertFieldsAlike(["server", "email", "password"])
-        // The server answered, so its title heads the form, in tvOS's verb (Seerr's "Sign in to Seerr" over Sign In was
-        // two verbs on one screen: the review's S13).
+        // Each field its column's size once the keyboard has gone (the one it opened on came back 82 high).
+        assertFieldsAlike(["email", "password"])
         XCTAssertEqual(element("heading").label, "Sign in to Seerr")
         XCTAssertFalse(element("page Discover").exists)
     }
 
+    /// An address nobody answers at is said under Continue, the address kept to be put right; what is typed next clears it.
     func testUnreachableServerInSeerrsWords() {
         launchSignedOut()
         // Nothing listens on port 1.
-        signIn(server: "http://localhost:1")
+        enterServer("http://localhost:1")
         let error = element("sign-in error")
         XCTAssertTrue(error.waitForExistence(timeout: 40), "an error under the form")
         XCTAssertEqual(error.label, "Nothing answered at that address. Check it, and that the server is on.")
+        assertWordsUnder("sign-in error", "address continue")
+        XCTAssertEqual(element("server").value as? String, "http://localhost:1")
         shoot("signin-unreachable")
+        waitForFocus("server", "back on the address")
+        press(.select)
+        typeAndReturn("2", "continue")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(element("server").value as? String, "http://localhost:12", "carried on from what was typed")
     }
 
     /// An address typed the way people write it (DECISIONS 400): no scheme, and Hither finds the server (https asked first,
-    /// http answering), says where under the field, that it is not encrypted, and signs in there.
+    /// http answering), says where before anything is typed for it, that it is not encrypted, and signs in there.
     func testABareAddressIsFoundAndSaysWhere() throws {
         let bare = Fake.address.replacingOccurrences(of: "http://", with: "")
         XCTAssertFalse(bare.contains("://"), bare)
         launchSignedOut()
-        waitForFocus("server")
+        enterServer(bare)
+        XCTAssertTrue(waitForLabel("found", "\(bare) · Not encrypted", timeout: 20), "where a password will go, on the ways in")
+        openEmail()
+        XCTAssertEqual(element("found").label, "\(bare) · Not encrypted", "and over the password")
         press(.select)
-        typeAndReturn(bare, "next")
-        XCTAssertTrue(waitForLabel("found", "Found at \(bare) · Not encrypted", timeout: 20), "where the password will go, under the field")
         typeAndReturn(Fake.email, "next")
         typeAndReturn(Fake.password, "done")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closing after Done")
-        Thread.sleep(forTimeInterval: 1)
-        shoot("signin-found")
         waitForFocus("sign in", "Done on the password lands on Sign In")
         press(.select)
         waitForDiscover()
     }
 
+    /// Each field that is still empty is named under it.
     func testEmptyFormNamesEachField() {
         launchSignedOut()
-        press(.down, times: 3)
-        waitForFocus("sign in")
+        pressUntilFocus(.down, "address continue")
         press(.select)
         XCTAssertTrue(element("server error").waitForExistence(timeout: 10))
         // Short plain sentences saying what to type (the review's S14: Seerr's "You must provide…").
         XCTAssertEqual(element("server error").label, "Enter the server's address.")
+        assertWordsUnder("server error", "server")
+        pressUntilFocus(.up, "server")
+        enterServer()
+        openEmail()
+        pressUntilFocus(.down, "sign in")
+        press(.select)
+        XCTAssertTrue(element("email error").waitForExistence(timeout: 10))
         XCTAssertEqual(element("email error").label, "Enter an email address.")
         XCTAssertEqual(element("password error").label, "Enter a password.")
         // Each in red words under its own field, not a row of its own in a form, which drew it as one more capsule like
         // the fields (the review's F8).
-        for field in ["server", "email", "password"] {
+        for field in ["email", "password"] {
             assertWordsUnder("\(field) error", field)
         }
         XCTAssertLessThan(element("password error").frame.maxY, element("sign in").frame.minY, "the errors above Sign In")
@@ -130,7 +143,135 @@ final class SignInUITests: HitherUITestCase {
     }
 }
 
+/// Which server, found on the home network with nothing typed (DECISIONS 417). The places searched are the run's own fakes; the
+/// one on the Mac's LAN address made slower than the search waits is a network where nobody answers.
+final class ServerSearchUITests: HitherUITestCase {
+    /// [count] places with nobody there: 32 are asked at once, 2 s each.
+    private func nobody(_ count: Int) throws -> [String] {
+        let lan = try XCTUnwrap(Fake.lanAddress, "no LAN fake-seerr: the Mac has no LAN address")
+        Fake.set("/fake/server?slow=4", on: lan)
+        return Array(repeating: place(lan), count: count)
+    }
+
+    override func tearDown() async throws {
+        if let lan = Fake.lanAddress { Fake.reset(lan) }
+        try await super.tearDown()
+    }
+
+    private func place(_ address: String) -> String { address.replacingOccurrences(of: "http://", with: "") }
+
+    private func launch(searching places: [String]) {
+        app.launchEnvironment["HITHER_SEARCH"] = places.joined(separator: ",")
+        app.launchArguments = ["-hither-reset"]
+        app.launch()
+        XCTAssertTrue(element("enter address").waitForExistence(timeout: 20), "Enter an Address, whatever the search does")
+    }
+
+    /// One server found: a row with its name and address, focused, and on by one press to its ways in. Menu goes back a step at
+    /// a time. Signed in with Plex, nothing has been typed on the TV at all.
+    func testAFoundServerNeedsNoTyping() {
+        Fake.set("/fake/server?title=Home%20Seerr")
+        launch(searching: ["localhost:1", place(Fake.address)])
+        let row = "server \(Fake.address)"
+        waitForFocus(row, timeout: 20, "the server found has focus")
+        XCTAssertEqual(element("heading").label, "Choose your server")
+        XCTAssertEqual(element(row).label, "Home Seerr")
+        XCTAssertEqual(element(row).value as? String, place(Fake.address))
+        assertOneColumn([], buttons: [row, "enter address"])
+        Thread.sleep(forTimeInterval: 3)
+        shoot("signin-one-found")
+        press(.select)
+        waitForFocus("plex", timeout: 20)
+        XCTAssertEqual(element("heading").label, "Sign in to Home Seerr")
+        press(.menu)
+        waitForFocus(row, "Menu returns to the server picked")
+        press(.select)
+        waitForFocus("plex", timeout: 20)
+        press(.select)
+        Fake.set("/fake/plex/link?code=\(waitForCode())&account=member")
+        waitForDiscover()
+    }
+
+    /// Two servers, told apart by name and address; the one with email and password alone opens on them.
+    func testSeveralFound() throws {
+        let lan = try XCTUnwrap(Fake.lanAddress, "no LAN fake-seerr: the Mac has no LAN address")
+        Fake.reset(lan)
+        Fake.set("/fake/server?title=Home%20Seerr")
+        Fake.set("/fake/server?title=Attic", on: lan)
+        Fake.set("/fake/signin?mediaserver=0", on: lan)
+        launch(searching: [place(Fake.address), place(lan)])
+        XCTAssertTrue(element("server \(Fake.address)").waitForExistence(timeout: 20))
+        XCTAssertTrue(element("server \(lan)").waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        // Either may answer first, and has focus.
+        for _ in 0..<2 where !hasFocus("server \(lan)") { press(.down) }
+        if !hasFocus("server \(lan)") { pressUntilFocus(.up, "server \(lan)") }
+        if ProcessInfo.processInfo.environment["HITHER_SHOTS"] != nil { shoot("signin-several-found") }
+        press(.select)
+        waitForFocus("email", timeout: 20, "email and password at once")
+        XCTAssertEqual(element("heading").label, "Sign in to Attic")
+    }
+
+    /// Nobody there: Hither says it is looking, then goes on to the address by itself; Menu from there says there was none.
+    func testNothingFoundGoesOnToTheAddress() throws {
+        launch(searching: try nobody(120))
+        XCTAssertEqual(element("search").label, "Looking for your server…")
+        waitForFocus("enter address")
+        // Where a found server's row will be, not centred: nothing moves sideways when one answers.
+        XCTAssertEqual(element("search").frame.minX, element("enter address").frame.minX, accuracy: 60, "looking, at the column's left")
+        shoot("signin-looking")
+        XCTAssertTrue(app.textFields["server"].waitForExistence(timeout: 40), "on to the address by itself")
+        XCTAssertTrue(element("heading detail").label.hasPrefix("No server was found on your network."), element("heading detail").label)
+        waitForFocus("server")
+        press(.menu)
+        waitForFocus("enter address", "Menu goes back a step")
+        XCTAssertTrue(waitForLabel("search", "No server was found on your network.", timeout: 40))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("signin-none-found")
+        press(.select)
+        waitForFocus("server")
+    }
+
+    /// The address can be typed while the search is still out, and signs in.
+    func testTypingWhileItLooks() throws {
+        launch(searching: try nobody(1000))
+        waitForFocus("enter address")
+        XCTAssertEqual(element("search").label, "Looking for your server…")
+        press(.select)
+        XCTAssertEqual(element("heading detail").label, "Ask whoever runs your Seerr for its address.", "no word on a search that has not ended")
+        signIn()
+        waitForDiscover()
+    }
+
+    /// Menu on the first step leaves Hither, as on any app's first screen.
+    func testMenuLeavesFromTheFirstStep() {
+        launch(searching: ["localhost:1", place(Fake.address)])
+        waitForFocus("server \(Fake.address)", timeout: 20)
+        press(.menu)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.wait(for: .runningBackgroundSuspended, timeout: 10), "\(app.state.rawValue)")
+    }
+}
+
 extension HitherUITestCase {
+    /// The mark, the heading, then [fields] (as drawn: their capsules) and [buttons], each the column's 800 points, centred on
+    /// the screen, one under the other, and the last inside the foot's margin.
+    func assertOneColumn(_ fields: [String], buttons: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let mark = element("wordmark").frame, heading = element("heading").frame
+        XCTAssertLessThanOrEqual(mark.width, 200, "the mark small: \(mark)", file: file, line: line)
+        XCTAssertEqual(mark.midX, 960, accuracy: 4, "the mark centred: \(mark)", file: file, line: line)
+        XCTAssertLessThan(mark.maxY, heading.minY, "the mark over the heading", file: file, line: line)
+        var above = heading
+        let shot = XCUIScreen.main.screenshot()
+        for id in fields + buttons {
+            let frame = buttons.contains(id) ? element(id).frame : (capsule(around: element(id).frame, in: shot) ?? .zero)
+            XCTAssertEqual(frame.midX, 960, accuracy: 4, "\(id) centred: \(frame)", file: file, line: line)
+            XCTAssertEqual(frame.width, 800, accuracy: 60, "\(id) the column's width: \(frame)", file: file, line: line)
+            XCTAssertGreaterThan(frame.minY, above.maxY, "\(id) under what is above it: \(frame), \(above)", file: file, line: line)
+            above = frame
+        }
+        XCTAssertLessThanOrEqual(above.maxY, 1020, "inside the foot's margin: \(above)", file: file, line: line)
+    }
+
     /// [id] is a screen's prominent button, at rest: Seerr's indigo (`#4F46E5`) filling it, white words on it at 4.5:1
     /// at least, read off the screen (the review's F3 and X10's first rule).
     func assertIndigoButton(_ id: String, file: StaticString = #filePath, line: UInt = #line) {

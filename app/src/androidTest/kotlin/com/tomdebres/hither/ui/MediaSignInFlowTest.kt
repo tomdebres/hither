@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tomdebres.hither.HitherApp
 import com.tomdebres.hither.core.PlexTv
@@ -83,7 +84,7 @@ class MediaSignInFlowTest {
         return when (path) {
             "/settings/public" -> json("""{"initialized":true,"applicationTitle":"Seerr","localLogin":true,"mediaServerLogin":true,"mediaServerType":$mediaServerType}""")
             "/status" -> json("""{"version":"3.5.2"}""")
-            "/auth/plex", "/auth/jellyfin", "/auth/jellyfin/quickconnect/authenticate" ->
+            "/auth/local", "/auth/plex", "/auth/jellyfin", "/auth/jellyfin/quickconnect/authenticate" ->
                 if (refuse) json("""{"message":"Access denied."}""", HttpStatusCode.Forbidden)
                 else json("""{"id":12}""", cookie = "connect.sid=s; Path=/")
             "/auth/jellyfin/quickconnect/initiate" -> json("""{"code":"525562","secret":"${qcSecret}"}""")
@@ -99,11 +100,13 @@ class MediaSignInFlowTest {
 
     private lateinit var vm: SessionViewModel
 
-    private fun app() {
+    /** The home network the search looks through: nowhere, unless a test names somewhere. */
+    private fun app(places: List<String> = emptyList()) {
         val gateway = SeerrSessionGateway(
             store,
             plexTv = { PlexTv(MockEngine { plexTv(it) }, "device-test", "https://plex.test") },
             pace = PollPace(everyMillis = 400, longestMillis = 800, giveUpAfter = 3),
+            searchPlaces = { places },
         ) { MockEngine { seerr(it) } }
         vm = SessionViewModel(gateway)
         rule.setContent { HitherApp(vm, gateway) }
@@ -114,8 +117,8 @@ class MediaSignInFlowTest {
     private fun focused(tag: String) = rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 
     /**
-     * The server typed and its keyboard's Next: the server is read, and focus goes on as before M8. A public name typed with
-     * no scheme is found over https (DECISIONS 400), so the account keeps `https://`.
+     * Nothing found on the home network, so the address is asked for by itself; typed, its keyboard's own key goes on to the
+     * server's ways in. A public name typed with no scheme is found over https (DECISIONS 400), so the account keeps `https://`.
      */
     private fun typeServer() {
         focused("server")
@@ -123,18 +126,42 @@ class MediaSignInFlowTest {
         rule.onNodeWithTag("server input").performTextInput("seerr.test:5055")
         press(Key.Enter)
         rule.waitUntil(5_000) { (vm.screen as? Screen.SignIn)?.offer != null }
-        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("found").assertTextEquals("Found at seerr.test:5055") }.isSuccess }
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("found").assertTextEquals("seerr.test:5055") }.isSuccess }
+    }
+
+    /** Down to the way in [tag] and Select. */
+    private fun open(tag: String) {
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("heading").assertTextEquals("Sign in to Seerr") }.isSuccess }
+        repeat(3) { if (runCatching { rule.onNodeWithTag(tag).assertIsFocused() }.isFailure) press(Key.DirectionDown) }
+        focused(tag)
+        press(Key.DirectionCenter)
+    }
+
+    /** The whole of what a family sees: the server is there to pick, then its ways in, then the email and password. */
+    @Test
+    fun aServerFoundOnTheHomeNetwork_pickedAndSignedInToWithEmailAndPassword() {
+        app(places = listOf("192.0.2.10:5055"))
+        focused("server http://192.0.2.10:5055")
+        assertEquals("only its public settings", listOf("GET /settings/public"), seen.toList())
+        press(Key.DirectionCenter)
+        open("use email")
+        focused("email")
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag("email input").performTextInput("tv@example.invalid")
+        press(Key.Enter)
+        rule.onNodeWithTag("password input").performTextInput("secret")
+        press(Key.Enter)
+        focused("sign in")
+        press(Key.DirectionCenter)
+        rule.waitUntil(10_000) { vm.screen is Screen.Home }
+        assertEquals(Account("http://192.0.2.10:5055", "tv@example.invalid", "secret", AccountMethod.LOCAL), store.account)
     }
 
     @Test
     fun plexByDpad_theCodeOnScreen_signedInWithAPlexAccountKept() {
         app()
         typeServer()
-        press(Key.Back) // the email field's keyboard closed again
-        focused("email")
-        repeat(3) { press(Key.DirectionDown) }
-        focused("plex")
-        press(Key.DirectionCenter)
+        open("plex")
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("code").assertContentDescriptionEquals("Code X 7 K 6") }.isSuccess }
         rule.waitUntil(10_000) { vm.screen is Screen.Home }
         assertEquals(Account("https://seerr.test:5055", "", "", AccountMethod.PLEX), store.account)
@@ -142,14 +169,11 @@ class MediaSignInFlowTest {
     }
 
     @Test
-    fun plexRefusedByTheServer_backOnTheFormWithItsWords_onThePlexButton() {
+    fun plexRefusedByTheServer_backOnTheWaysInWithItsWords_onPlex() {
         refuse = true
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("plex")
-        press(Key.DirectionCenter)
+        open("plex")
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("sign-in error").assertExists() }.isSuccess }
         rule.onNodeWithTag("sign-in error").assertTextEquals(
             "Seerr refused this Plex account: it is not one of Seerr's users, or it has no access to the server's Plex. Ask whoever runs Seerr.",
@@ -163,11 +187,7 @@ class MediaSignInFlowTest {
         mediaServerType = 2
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("media server")
-        rule.onNodeWithTag("media server").assertTextEquals("Jellyfin")
-        press(Key.DirectionCenter)
+        open("media server")
         focused("username")
         press(Key.DirectionCenter)
         rule.onNodeWithTag("username input").performTextInput("robin")
@@ -185,14 +205,7 @@ class MediaSignInFlowTest {
         mediaServerType = 2
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("media server")
-        press(Key.DirectionCenter)
-        focused("username")
-        repeat(3) { press(Key.DirectionDown) }
-        focused("quick connect")
-        press(Key.DirectionCenter)
+        open("quick connect")
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("code").assertContentDescriptionEquals("Code 5 2 5 5 6 2") }.isSuccess }
         rule.waitUntil(10_000) { vm.screen is Screen.Home }
         assertEquals(Account("https://seerr.test:5055", "", "", AccountMethod.QUICK_CONNECT), store.account)
@@ -204,13 +217,12 @@ class MediaSignInFlowTest {
         mediaServerType = 2
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("media server")
-        press(Key.DirectionCenter)
+        open("media server")
         focused("username")
         rule.onNodeWithTag("page title", useUnmergedTree = true).assertTextEquals("Seerr")
-        repeat(3) { press(Key.DirectionDown) }
+        Espresso.pressBack()
+        focused("media server")
+        press(Key.DirectionUp)
         focused("quick connect")
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("code").assertContentDescriptionEquals("Code 5 2 5 5 6 2") }.isSuccess }
@@ -228,10 +240,7 @@ class MediaSignInFlowTest {
         plexNeverLinks = true
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("plex")
-        press(Key.DirectionCenter)
+        open("plex")
         focused("cancel")
         Thread.sleep(500)
         rule.waitForIdle()
@@ -247,10 +256,7 @@ class MediaSignInFlowTest {
         plexNeverLinks = true
         app()
         typeServer()
-        press(Key.Back)
-        repeat(3) { press(Key.DirectionDown) }
-        focused("plex")
-        press(Key.DirectionCenter)
+        open("plex")
         focused("cancel")
         press(Key.DirectionCenter)
         focused("plex")

@@ -19,6 +19,8 @@
 # runner, which hands it on to the app it launches, so no test run asks the real plex.tv for anything (M8). TMDB's image
 # server likewise (HITHER_TMDB_IMAGES, the fake's /tmdb stand-in, 0.7.1): a test that turns the fake's Image Caching off
 # never reaches the real image.tmdb.org.
+# The sign-in's search of the home network (DECISIONS 417) looks nowhere (HITHER_SEARCH=none) unless a test names the fakes: a
+# test run never asks the network the Mac is on.
 # Build output stays in tvos/build (DerivedData, the result bundle).
 set -eu
 cd "$(dirname "$0")/.."
@@ -103,6 +105,7 @@ case "$mode" in
     TEST_RUNNER_HITHER_SHOTS="${HITHER_SHOTS-}" \
     TEST_RUNNER_HITHER_PLEX_TV="http://localhost:$local_port/plextv" \
     TEST_RUNNER_HITHER_TMDB_IMAGES="http://localhost:$local_port/tmdb" \
+    TEST_RUNNER_HITHER_SEARCH=none \
       "${xcb[@]}" test -resultBundlePath tvos/build/Tests.xcresult -retry-tests-on-failure -test-iterations 2 "$@"
     ;;
   *)

@@ -21,6 +21,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.tomdebres.hither.core.model.PublicSettings
+import com.tomdebres.hither.core.FoundServer
 import com.tomdebres.hither.core.SignInFailure
 import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.rules.MediaServerKind
@@ -35,6 +40,7 @@ import com.tomdebres.hither.session.CodeState
 import com.tomdebres.hither.session.Screen
 import com.tomdebres.hither.session.ServerOffer
 import com.tomdebres.hither.session.SignInPage
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.settings.AdminScreen
 import com.tomdebres.hither.ui.settings.AdminSetup
@@ -84,6 +90,9 @@ class EntryLayoutTest {
 
     private val plexOffer = ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, true, false, false, MediaServerKind.PLEX))
 
+    private val passwordOffer = plexOffer.copy(methods = SignInMethods(true, false, false, false, MediaServerKind.PLEX))
+    private val atPassword = Screen.SignIn(step = SignInStep.PASSWORD, offer = passwordOffer)
+
     private fun signIn(state: Screen.SignIn) = show {
         SignInScreen(state, "", "", "", onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {})
     }
@@ -95,7 +104,9 @@ class EntryLayoutTest {
         val middle = screen.width / 2f
         for (field in fields) {
             val box = bounds(field)
-            assertEquals("$what: $field is the column's 400 dp (${box.width} px)", px(400.dp), box.width, 1.5f)
+            // Its laid-out width: a focused row or button is drawn a little larger.
+            val width = rule.onNodeWithTag(field, useUnmergedTree = true).fetchSemanticsNode().size.width.toFloat()
+            assertEquals("$what: $field is the column's 400 dp ($width px)", px(400.dp), width, 1.5f)
             assertEquals("$what: $field is centred (${box.left}..${box.right} of ${screen.width})", middle, box.center.x, 1.5f)
         }
         if (mark) {
@@ -108,21 +119,35 @@ class EntryLayoutTest {
 
     @Test
     fun theSignInIsACentredColumn400dpWideUnderASmallMark() {
-        signIn(Screen.SignIn(offer = plexOffer, serverTitle = "Seerr"))
+        signIn(atPassword)
+        await("sign in")
+        assertColumn(listOf("email", "password", "sign in"), mark = true, what = "the sign-in")
+    }
+
+    @Test
+    fun theOtherStepsAreTheSameColumn() {
+        var state by mutableStateOf(Screen.SignIn(searched = true, found = listOf(FoundServer("http://192.0.2.10:5055", PublicSettings(applicationTitle = "Seerr")))))
+        show { SignInScreen(state, "", "", "", onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {}) }
+        await("enter address")
+        assertColumn(listOf("server http://192.0.2.10:5055", "enter address"), mark = true, what = "the servers")
+        state = Screen.SignIn(step = SignInStep.ADDRESS, searched = true)
+        await("continue")
+        assertColumn(listOf("server", "continue"), mark = true, what = "the address")
+        state = Screen.SignIn(step = SignInStep.WAYS, offer = plexOffer)
         await("plex")
-        assertColumn(listOf("server", "email", "password", "sign in"), mark = true, what = "the sign-in")
+        assertColumn(listOf("plex", "use email"), mark = true, what = "the ways in")
     }
 
     @Test
     fun jellyfinsFormIsTheSameColumn() {
         show {
             MediaServerSignInScreen(
-                SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true),
-                "", "", onUsername = {}, onPassword = {}, onSubmit = {}, onQuickConnect = {}, onBack = {},
+                SignInPage.MediaServer(MediaServerKind.JELLYFIN),
+                "", "", onUsername = {}, onPassword = {}, onSubmit = {}, onBack = {},
             )
         }
-        await("quick connect")
-        assertColumn(listOf("username", "media password", "media sign in", "quick connect"), mark = false, what = "Jellyfin's form")
+        await("media sign in")
+        assertColumn(listOf("username", "media password", "media sign in"), mark = false, what = "Jellyfin's form")
     }
 
     // ---- errors as words under their fields -------------------------------------------------------------------------
@@ -149,10 +174,9 @@ class EntryLayoutTest {
 
     @Test
     fun everyErrorIsRedWordsJustUnderItsFieldWithNothingBehindThem() {
-        signIn(Screen.SignIn(problems = setOf(SignInProblem.SERVER, SignInProblem.EMAIL, SignInProblem.PASSWORD)))
+        signIn(atPassword.copy(problems = setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD)))
         await("password error")
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
-        assertUnder("server error", "server", image)
         assertUnder("email error", "email", image)
         assertUnder("password error", "password", image)
         // and the words are red: some of the error's pixels are red-300 (Tokens.ErrorText)
@@ -160,8 +184,15 @@ class EntryLayoutTest {
     }
 
     @Test
+    fun anAddressThatIsNoneIsSaidUnderItsField() {
+        signIn(Screen.SignIn(step = SignInStep.ADDRESS, problems = setOf(SignInProblem.SERVER)))
+        await("server error")
+        assertUnder("server error", "server", rule.onRoot().captureToImage().asAndroidBitmap())
+    }
+
+    @Test
     fun aFailureIsRedWordsUnderSignInWithNothingBehindThem() {
-        signIn(Screen.SignIn(failure = SignInFailure.WRONG_CREDENTIALS, serverTitle = "Seerr"))
+        signIn(atPassword.copy(failure = SignInFailure.WRONG_CREDENTIALS))
         await("sign-in error")
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         assertUnder("sign-in error", "sign in", image)
@@ -188,21 +219,25 @@ class EntryLayoutTest {
     }
 
     @Test
-    fun oneProminentButtonOnTheSignInWithTheOtherWaysIn() {
-        signIn(Screen.SignIn(offer = plexOffer, serverTitle = "Seerr", problems = setOf(SignInProblem.EMAIL)))
-        await("plex")
+    fun oneProminentButtonOnTheEmailAndPasswordAndOnTheAddress() {
+        var state by mutableStateOf(atPassword.copy(problems = setOf(SignInProblem.EMAIL)))
+        show { SignInScreen(state, "", "", "", onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {}) }
+        await("sign in")
         assertOneProminent("sign in", "the sign-in")
+        state = Screen.SignIn(step = SignInStep.ADDRESS)
+        await("continue")
+        assertOneProminent("continue", "the address")
     }
 
     @Test
     fun oneProminentButtonOnJellyfinsForm() {
         show {
             MediaServerSignInScreen(
-                SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true, failure = SignInFailure.WRONG_CREDENTIALS),
-                "", "", onUsername = {}, onPassword = {}, onSubmit = {}, onQuickConnect = {}, onBack = {},
+                SignInPage.MediaServer(MediaServerKind.JELLYFIN, failure = SignInFailure.WRONG_CREDENTIALS),
+                "", "", onUsername = {}, onPassword = {}, onSubmit = {}, onBack = {},
             )
         }
-        await("quick connect")
+        await("media sign in")
         assertOneProminent("media sign in", "Jellyfin's form")
     }
 

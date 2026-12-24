@@ -135,7 +135,10 @@ internal fun RecentRow(
                                 title = requests.titles[row.titleKey],
                                 requester = row.requester?.takeIf { model.seesRequesters },
                                 onSelect = { card -> onOpen(card) },
-                                onFocused = { model.recentFocused(index) },
+                                onFocused = {
+                                    model.recentFocused(index)
+                                    model.picture.rest { (requests.titles[row.titleKey] as? TitleState.Ready)?.title?.backdrop }
+                                },
                                 modifier = Modifier
                                     .then(if (isEntry) Modifier.focusRequester(entry) else Modifier)
                                     .focusProperties {

@@ -5,31 +5,44 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
 import com.tomdebres.hither.R
 import com.tomdebres.hither.ui.components.EntryLift
+import com.tomdebres.hither.ui.components.HitherIcons
 import com.tomdebres.hither.ui.components.LocalEntryLift
 
 /**
@@ -41,9 +54,7 @@ import com.tomdebres.hither.ui.components.LocalEntryLift
  *
  * - Pinned at its top ([top] from the content's top) and growing down: an error appearing under a field moves what is
  *   under it, never what is above it (the polish audit's item 7). It scrolls as focus moves when it is taller than the
- *   screen (an error under every field and the other ways in), so focus always reaches its foot.
- * - [methods]: the other ways in, under the action (M8: Plex, Jellyfin or Emby), led by [methodsLead] ("Other ways to
- *   sign in"; none when they are the only way in), in a row of plain buttons.
+ *   screen (an error under every field, many servers found), so focus always reaches its foot.
  * - [lift]: the keyboard lift the page is on (`liftAboveKeyboard`), handed to the fields so the open one stays above the
  *   keyboard.
  */
@@ -57,8 +68,6 @@ fun EntryColumn(
     titleTag: String = "heading",
     detail: String? = null,
     detailTag: String = "$titleTag detail",
-    methodsLead: String? = null,
-    methods: (@Composable RowScope.() -> Unit)? = null,
     fields: (@Composable ColumnScope.() -> Unit)? = null,
     action: @Composable ColumnScope.() -> Unit,
 ) {
@@ -95,18 +104,6 @@ fun EntryColumn(
                 }
                 Spacer(Modifier.height(20.dp))
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = action)
-                if (methods != null) {
-                    Spacer(Modifier.height(24.dp))
-                    if (methodsLead != null) {
-                        BasicText(
-                            methodsLead,
-                            style = HitherType.Caption.copy(color = Tokens.TextSecondary),
-                            modifier = Modifier.testTag("or sign in with"),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), content = methods)
-                }
             }
         }
     }
@@ -127,10 +124,41 @@ fun EntryProblem(text: String, tag: String, modifier: Modifier = Modifier) {
 
 /** A quiet line among the fields ("Checking the server…"): grey, at the field's words' inset. */
 @Composable
-fun EntryNote(text: String, tag: String) {
+fun EntryNote(text: String, tag: String, modifier: Modifier = Modifier) {
     BasicText(
         text,
         style = HitherType.Body.copy(color = Tokens.TextSecondary),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Metrics.EntryFieldInset).testTag(tag),
+        modifier = modifier.fillMaxWidth().padding(horizontal = Metrics.EntryFieldInset).testTag(tag),
     )
+}
+
+/**
+ * A choice among an [EntryColumn]'s fields (DECISIONS 417, 418; tvOS's `EntryRow`): the column's width and a field's height, its
+ * [icon] and [title] at the start, [value] (a server's address, "With a code") quieter at the end, then a chevron,
+ * as it goes on to another step. A plain button in all else, grown with focus as little as a list's row ([RowFocusScale]). [busy]: "Checking the server…" in the value's place, focus kept.
+ */
+@Composable
+fun EntryRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, value: String? = null, busy: Boolean = false) {
+    val click = rememberTvClick(onClick, busy = busy, scale = RowFocusScale)
+    var focused by remember { mutableStateOf(false) }
+    val quiet = if (focused) Tokens.FieldFocusedPrompt else Tokens.TextSecondary
+    Button(
+        onClick = click.onClick,
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(click.modifier),
+        scale = ButtonDefaults.scale(focusedScale = 1f),
+        contentPadding = PaddingValues(horizontal = Metrics.EntryFieldInset, vertical = 8.dp),
+        interactionSource = click.interaction,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(12.dp))
+        // The title gives way first: two servers can share a name, not an address. A second line at a larger font size (419).
+        Text(title, style = HitherType.Body, maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val words = if (busy) stringResource(R.string.sign_in_checking) else value
+        if (words != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(words, style = HitherType.Body, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(HitherIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = quiet)
+    }
 }

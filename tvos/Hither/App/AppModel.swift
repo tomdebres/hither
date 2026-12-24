@@ -2,45 +2,59 @@ import Foundation
 import HitherCore
 import Observation
 
-/// The sign-in form's state: what was typed, what is wrong with it, and how the last try went.
+/// Where the sign-in is (DECISIONS 417), one step at a time: which server, then a way in that it offers.
+enum SignInStep: Equatable {
+    /// The servers found on the home network, and Enter an Address.
+    case servers
+    /// Typing the server's address.
+    case address
+    /// The ways in the server offers, when there is more than one.
+    case ways
+    /// Seerr's own email and password.
+    case password
+}
+
+/// The sign-in's state: the step, what was typed, what is wrong with it, and how the last try went.
 struct SignInForm {
+    var step = SignInStep.servers
+    /// The step the server was named on, for Menu and Change Server to go back to.
+    var origin = SignInStep.servers
+
+    /// The servers found on the home network, in the order they answered, so none moves under the remote.
+    var found: [FoundServer] = []
+    /// The home network is being searched.
+    var searching = false
+    /// A search has ended since the sign-in opened.
+    var searched = false
+    /// The address step has been shown: until then, a search that finds nothing goes on to it by itself.
+    var beenToAddress = false
+    /// The found server picked last, for focus to come back to, and to be marked busy while it is read.
+    var picked: String?
+
     var server = ""
     var email = ""
     var password = ""
     var problems: Set<SignInProblem> = []
     var failure: SignInFailure?
     var submitting = false
-    /// The server's title once a try got far enough to learn it: "Login with <title>", as Seerr's own form.
-    var serverTitle: String?
 
-    // M8 (Android's `Screen.SignIn`): what the typed server offers, and the pages in front of the form.
-    /// What the typed server offers, once read; nil until then, and the form is the password form.
+    // M8 (Android's `Screen.SignIn`): what the server offers, and the pages in front of the form.
+    /// What the server named last offers, once read.
     var offer: ServerOffer?
-    /// The typed server's offer is being read.
+    /// The server's offer is being read.
     var checking = false
     /// A page in front of the form: Jellyfin's or Emby's, or a code.
     var page: SignInPage?
-    /// The control focus goes to when the form shows again (the one that opened a page), or after a session that
-    /// ended, the way back in. The form takes it once.
-    var returnTo: SignInControl?
+    /// The way in focus goes to when the ways show again (the one that opened a page), or after a session that ended, the
+    /// way back in. The form takes it once.
+    var returnTo: SignInWay?
     /// Jellyfin's or Emby's form's fields, apart from Seerr's own.
     var username = ""
     var mediaPassword = ""
 
-    /// The way in through the media server the offer gives a button to, if any: Plex, or Jellyfin's or Emby's form.
-    var mediaServerWay: MediaServerKind? {
-        guard let methods = offer?.methods else { return nil }
-        if methods.plex { return .plex }
-        if methods.mediaServerPassword { return methods.mediaServer }
-        return nil
-    }
-
-    /// Seerr's own email and password show until the server says they are off.
-    var local: Bool { offer?.methods.local != false }
+    /// The ways in the server offers, in core's order.
+    var ways: [SignInWay] { offer.map { signInWays(methods: $0.methods) } ?? [] }
 }
-
-/// The sign-in controls a page opens from (M8), for focus to come back to.
-enum SignInControl: Equatable { case plex, mediaServer, quickConnect }
 
 /// A page in front of the sign-in form (M8).
 enum SignInPage {
@@ -48,17 +62,19 @@ enum SignInPage {
     case code(CodePage)
 }
 
-/// Jellyfin or Emby ([kind]): username and password, and Quick Connect where the server has it.
+/// Jellyfin or Emby ([kind]): username and password.
 struct MediaServerPage {
     var kind: MediaServerKind
-    var quickConnect: Bool
     var usernameMissing = false
     var failure: SignInFailure?
     var submitting = false
-    var returnTo: SignInControl?
 }
 
-enum CodeKind: Equatable { case plex, quickConnect }
+enum CodeKind: Equatable {
+    case plex, quickConnect
+
+    var way: SignInWay { self == .plex ? .plex : .quickConnect }
+}
 
 enum CodeState: Equatable {
     /// Asking for a code.
@@ -109,9 +125,8 @@ final class AppModel {
     /// and goes with them (Android's `onAccountGone`, DECISIONS 92).
     let admin: AdminGateway
 
-    /// Reading the typed server's offer, and the address it is for (M8).
+    /// Reading the named server's offer (M8).
     private var offerTask: Task<Void, Never>?
-    private var offerFor: String?
     /// A code's wait: Cancel, Menu and Hither leaving the front cancel it (M8).
     private var codeTask: Task<Void, Never>?
 
@@ -128,8 +143,8 @@ final class AppModel {
             self.session = nil
             self.form = SignInForm(failure: failure)
             self.screen = .signIn
-            // A Plex or Quick Connect session ended: the form offers its server again, read at once, so signing in again
-            // is a button away (M8).
+            // A Plex or Quick Connect session ended: its server is read again at once, so signing in again is a button
+            // away (M8).
             if failure == .sessionEnded, let server, !server.isEmpty { self.offerAgain(server) }
         }
     }
@@ -174,28 +189,20 @@ final class AppModel {
         }
     }
 
-    /// Sign In: core's form check first (`checkSignIn`), then the server.
+    /// Sign In on the email and password: core's form check first (`checkSignIn`), then the server, at the address that
+    /// answered, which the form shows (DECISIONS 400).
     func submit() async {
-        guard !form.submitting else { return }
-        let checked = SignInFormKt.checkSignIn(server: form.server, email: form.email, password: form.password)
+        guard !form.submitting, let offer = form.offer else { return }
+        let checked = SignInFormKt.checkSignIn(server: offer.baseUrl, email: form.email, password: form.password)
         form.problems = (checked.second as? Set<SignInProblem>) ?? []
         form.failure = nil
         guard let request = checked.first else { return }
         form.submitting = true
-        let typed = form.server
         do {
-            // The password goes to the address the form has shown as found, or to the one found now (DECISIONS 400).
-            let found: String
-            if let offer = form.offer, offer.asked == request.baseUrl { found = offer.baseUrl } else { found = try await gateway.find(typed) }
-            let sent = SignInRequest(baseUrl: found, email: request.email, password: request.password)
-            await signedIn(try await gateway.signIn(sent))
-        } catch let failed as SignInFailed {
-            form.submitting = false
-            form.failure = failed.failure
-            form.serverTitle = failed.serverTitle ?? form.serverTitle
+            await signedIn(try await gateway.signIn(SignInRequest(baseUrl: offer.baseUrl, email: request.email, password: request.password)))
         } catch {
             form.submitting = false
-            form.failure = .other
+            form.failure = (error as? SignInFailed)?.failure ?? .other
         }
     }
 
@@ -212,63 +219,158 @@ final class AppModel {
 
     // MARK: - M8: what the server offers, and the ways in through its media server (Android's `SessionViewModel`)
 
-    /// The server field changed: what another address offered no longer applies, and its buttons go until the new one is
-    /// read. A read still out for the old address is dropped too, even when the new text is no address at all.
-    func serverChanged() {
-        guard screen == .signIn else { return }
-        let typed = ServerAddress.shared.normalise(typed: form.server)
-        if form.checking, typed != offerFor {
-            offerTask?.cancel()
-            offerFor = nil
-            form.checking = false
+    /// Looks for servers on the home network, while the step that lists them is on screen: leaving it, or Hither leaving the
+    /// front, cancels the caller's task and with it every call still out (DECISIONS 417). The servers found before stay.
+    func search() async {
+        guard screen == .signIn, form.step == .servers else { return }
+        form.searching = true
+        for await server in gateway.search() {
+            guard !Task.isCancelled else { break }
+            if !form.found.contains(where: { $0.baseUrl == server.baseUrl }) { form.found.append(server) }
         }
-        if let offer = form.offer, typed != offer.asked { form.offer = nil }
+        // Cancelled: a search begun since may be running, and says so itself.
+        guard !Task.isCancelled, screen == .signIn, form.step == .servers else { return }
+        form.searching = false
+        // Nothing found: on to the address, once. Back from there, whoever went, it stays, and says so.
+        if form.found.isEmpty, !form.beenToAddress {
+            form.step = .address
+            form.beenToAddress = true
+        }
+        form.searched = true
     }
 
-    /// The server field is done with (its keyboard's Next, or focus moving off it): read what the server offers, once
-    /// per address. The password form stays as it is meanwhile; the offer adds the other ways in under it.
-    func serverDone() {
-        let typed = form.server
-        guard screen == .signIn, let asked = ServerAddress.shared.normalise(typed: typed) else { return }
-        if form.offer?.asked == asked || (form.checking && offerFor == asked) { return }
-        offerFor = asked
+    /// Select on a found server.
+    func pick(_ server: FoundServer) {
+        guard !form.checking else { return }
+        form.picked = server.baseUrl
+        read(server.baseUrl)
+    }
+
+    /// Select on Enter an Address.
+    func enterAddress() {
+        stopReading()
+        form.failure = nil
+        form.step = .address
+        form.beenToAddress = true
+    }
+
+    /// The address changed: what was wrong with the last one, and a read still out for it, no longer apply.
+    func addressChanged() {
+        stopReading()
+        form.problems = []
+        form.failure = nil
+    }
+
+    /// Continue, or the keyboard's own: the typed address's server is found and read.
+    func continueWithAddress() {
+        guard !form.checking else { return }
+        guard ServerAddress.shared.normalise(typed: form.server) != nil else {
+            form.problems = [.server]
+            form.failure = nil
+            return
+        }
+        form.problems = []
+        read(form.server)
+    }
+
+    private func stopReading() {
+        offerTask?.cancel()
+        form.checking = false
+    }
+
+    /// Finds the server [address] means and reads what it offers, then goes on to its ways in.
+    private func read(_ address: String) {
+        guard screen == .signIn else { return }
         offerTask?.cancel()
         form.checking = true
+        // A session that ended stays to be read, until the way back in is there.
+        if form.failure != .sessionEnded { form.failure = nil }
         offerTask = Task { [gateway] in
             let offer: ServerOffer
             do {
-                offer = try await gateway.offer(typed)
+                offer = try await gateway.offer(address)
             } catch {
-                guard !Task.isCancelled, offerFor == asked, screen == .signIn else { return }
+                guard !Task.isCancelled, screen == .signIn else { return }
                 form.checking = false
-                form.offer = nil
                 form.failure = (error as? SignInFailed)?.failure ?? .other
                 return
             }
-            guard !Task.isCancelled, offerFor == asked, screen == .signIn else { return }
-            // A failed read's own complaint goes; any other reason (a session that ended) stays to be read. After a
-            // session that ended (Plex, Quick Connect), focus goes to the media server's button: the way back in.
-            if form.failure == .sessionEnded {
-                if offer.methods.plex { form.returnTo = .plex } else if offer.methods.mediaServerPassword { form.returnTo = .mediaServer }
-            }
+            guard !Task.isCancelled, screen == .signIn else { return }
             form.checking = false
-            form.offer = offer
-            form.serverTitle = offer.title
-            if let failure = form.failure, SeerrErrorKt.isAboutTheAddress(failure: failure) { form.failure = nil }
+            arrive(offer)
         }
     }
 
-    /// The form with [baseUrl] in the server field and its offer read, after a session that could not be renewed.
-    private func offerAgain(_ baseUrl: String) {
-        form.server = baseUrl
-        serverDone()
+    /// The server has answered: its ways in, or straight to the only one. After a session that ended (Plex, Quick Connect)
+    /// the ways show even when there is one, with the reason and focus on the way back in.
+    private func arrive(_ offer: ServerOffer) {
+        // What was typed for one server is never sent to another.
+        if offer.baseUrl != form.offer?.baseUrl {
+            form.password = ""
+            form.mediaPassword = ""
+        }
+        form.offer = offer
+        form.origin = form.step == .address ? .address : .servers
+        form.problems = []
+        form.returnTo = nil
+        let ways = form.ways
+        if form.failure == .sessionEnded {
+            form.returnTo = ways.first
+            form.step = .ways
+        } else if ways.isEmpty {
+            form.failure = .localLoginDisabled
+        } else if ways.count == 1 {
+            open(ways[0])
+        } else {
+            form.step = .ways
+        }
     }
 
-    /// Select on the Jellyfin or Emby button: its form.
-    func openMediaServer() {
-        guard screen == .signIn, form.page == nil, let methods = form.offer?.methods, methods.mediaServerPassword else { return }
-        form.page = .mediaServer(MediaServerPage(kind: methods.mediaServer, quickConnect: methods.quickConnect))
+    /// Select on a way in, or the server's only one.
+    func open(_ way: SignInWay) {
+        guard screen == .signIn, form.page == nil, let offer = form.offer else { return }
         form.failure = nil
+        form.problems = []
+        switch way {
+        case .email:
+            form.step = .password
+        case .mediaServer:
+            form.page = .mediaServer(MediaServerPage(kind: offer.methods.mediaServer))
+        case .plex:
+            form.page = .code(CodePage(kind: .plex))
+            startCode()
+        case .quickConnect:
+            form.page = .code(CodePage(kind: .quickConnect, approveAt: offer.approveAt))
+            startCode()
+        }
+    }
+
+    /// Menu, and Change Server: the step before this one. Not while a sign-in is out.
+    func back() {
+        guard !form.submitting else { return }
+        stopReading()
+        form.failure = nil
+        form.problems = []
+        switch form.step {
+        case .servers: break
+        case .address: form.step = .servers
+        case .ways: form.step = form.origin
+        case .password:
+            if form.ways.count > 1 {
+                form.returnTo = .email
+                form.step = .ways
+            } else {
+                form.step = form.origin
+            }
+        }
+    }
+
+    /// The server's address filled in and read, after a session that could not be renewed.
+    private func offerAgain(_ baseUrl: String) {
+        form.server = baseUrl
+        form.step = .address
+        form.beenToAddress = true
+        read(baseUrl)
     }
 
     /// Select on Sign In on the Jellyfin or Emby form. A second press while the first is out does nothing. Seerr's own
@@ -297,21 +399,6 @@ final class AppModel {
         }
     }
 
-    /// Select on the Plex button: a link code from plex.tv, and the wait for it to be entered.
-    func openPlex() {
-        guard screen == .signIn, form.page == nil, form.offer?.methods.plex == true else { return }
-        form.page = .code(CodePage(kind: .plex))
-        form.failure = nil
-        startCode()
-    }
-
-    /// Select on Quick Connect on the Jellyfin form: a code from Seerr, and the wait for it to be approved.
-    func openQuickConnect() {
-        guard case .mediaServer(let page) = form.page, page.quickConnect, !page.submitting else { return }
-        form.page = .code(CodePage(kind: .quickConnect, approveAt: form.offer?.approveAt))
-        startCode()
-    }
-
     /// Get a New Code, or Try Again, on a code's page.
     func newCode() {
         guard case .code(let page) = form.page, page.state == .expired || page.state == .failed else { return }
@@ -319,19 +406,15 @@ final class AppModel {
     }
 
     /// Cancel or Menu on a page: a code's wait is cancelled (nothing more is asked of plex.tv or Seerr) and the page
-    /// closes to where it was opened, focus on the control that opened it. Menu on the Jellyfin form while it signs in
+    /// closes to where it was opened, focus on the way that opened it. Menu on the Jellyfin form while it signs in
     /// waits for the answer.
     func closePage() {
         switch form.page {
         case .code(let page):
             codeTask?.cancel()
             codeTask = nil
-            if page.kind == .quickConnect {
-                form.page = .mediaServer(mediaServerPage(returnTo: .quickConnect))
-            } else {
-                form.page = nil
-                form.returnTo = .plex
-            }
+            form.page = nil
+            form.returnTo = page.kind.way
         case .mediaServer(let page):
             if !page.submitting {
                 form.page = nil
@@ -347,11 +430,6 @@ final class AppModel {
     func leftFront() {
         guard screen == .signIn, case .code = form.page else { return }
         closePage()
-    }
-
-    private func mediaServerPage(returnTo: SignInControl? = nil, failure: SignInFailure? = nil) -> MediaServerPage {
-        let methods = form.offer?.methods
-        return MediaServerPage(kind: methods?.mediaServer ?? .jellyfin, quickConnect: methods?.quickConnect == true, failure: failure, returnTo: returnTo)
     }
 
     private func updateCode(_ change: (inout CodePage) -> Void) {
@@ -387,16 +465,13 @@ final class AppModel {
                 case .plexUnreachable, .quickConnectUnavailable, .unreachable:
                     updateCode { $0.state = .failed; $0.failure = failure }
                 default:
-                    // Seerr's answer about the account (not imported, switched off, ...): back where the page was opened,
-                    // with the reason, as a refused password is.
+                    // Seerr's answer about the account (not imported, switched off, ...): the ways in, with the reason, as a
+                    // refused password is, even where this is the only one.
                     guard screen == .signIn, case .code = form.page else { return }
-                    if kind == .quickConnect {
-                        form.page = .mediaServer(mediaServerPage(returnTo: .quickConnect, failure: failure))
-                    } else {
-                        form.page = nil
-                        form.failure = failure
-                        form.returnTo = .plex
-                    }
+                    form.page = nil
+                    form.failure = failure
+                    form.returnTo = kind.way
+                    form.step = .ways
                 }
             }
         }

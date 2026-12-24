@@ -3,9 +3,9 @@ import SwiftUI
 
 /// Jellyfin's or Emby's sign-in (M8), Seerr's `JellyfinLogin` as a pushed page: the server's name as the page's title,
 /// then another `EntryColumn` without the mark: "Sign in with Jellyfin", Username and Password, Sign In, what went wrong
-/// under it, and for Jellyfin on Seerr 3.4.0+ Quick Connect (core decides). The fields behave as the sign-in form's:
-/// Select opens tvOS's keyboard, Next carries on, Done lands on Sign In. Menu returns to the form, on the button that
-/// opened this; back from Quick Connect's code, focus is on Quick Connect.
+/// under it. The fields behave as the sign-in form's:
+/// Select opens tvOS's keyboard, Next carries on, Done lands on Sign In. Menu returns to where it was opened: the ways in, on
+/// its own, or the server where it is the only one. Quick Connect is a way in beside it since DECISIONS 417, no longer here.
 struct MediaServerSignInView: View {
     @Bindable var model: AppModel
     let page: MediaServerPage
@@ -13,11 +13,13 @@ struct MediaServerSignInView: View {
     /// Where focus goes once tvOS's keyboard has handed it back (`KeyboardHandOff`).
     @State private var handOff: Field?
 
-    private enum Field: Hashable { case username, password, submit, quickConnect }
+    private enum Field: Hashable { case username, password, submit }
 
     var body: some View {
-        PageScaffold(.pushed(model.form.offer?.title ?? model.form.serverTitle), id: "page media server") {
-            EntryColumn(mark: false, title: Words.signInWithMediaServer(page.kind.title)) {
+        PageScaffold(.pushed(model.form.offer?.title), id: "page media server") {
+            EntryColumn(
+                mark: false, title: Words.signInWithMediaServer(page.kind.title), detail: model.form.offer.map(Words.address), detailId: "found"
+            ) {
                 EntryField(
                     Words.fieldUsername, text: model.form.username, focused: focus == .username, error: page.usernameMissing ? Words.errorUsername : nil,
                     errorId: "username error"
@@ -53,17 +55,6 @@ struct MediaServerSignInView: View {
                 if let failure = page.failure {
                     EntryProblem(text: Words.mediaServerFailure(failure, server: page.kind), id: "media sign-in error")
                 }
-                if page.quickConnect {
-                    // Seerr's quiet button under the form (JellyfinLogin, Seerr 3.4.0+): the system's own, the column's width.
-                    Button {
-                        model.openQuickConnect()
-                    } label: {
-                        Text(Words.quickConnect).frame(maxWidth: .infinity)
-                    }
-                    .disabled(page.submitting)
-                    .focused($focus, equals: .quickConnect)
-                    .accessibilityIdentifier("quick connect")
-                }
             }
             .defaultFocus($focus, .username)
             .onChange(of: focus) { old, new in
@@ -74,11 +65,6 @@ struct MediaServerSignInView: View {
             }
         }
         .onExitCommand { model.closePage() }
-        .task {
-            guard page.returnTo == .quickConnect, page.quickConnect else { return }
-            try? await Task.sleep(for: .milliseconds(150))
-            focus = .quickConnect
-        }
     }
 
     private func handOn(to target: Field) {
@@ -104,7 +90,7 @@ struct CodeSignInView: View {
     private var stuck: Bool { page.state == .expired || page.state == .failed }
 
     var body: some View {
-        PageScaffold(.pushed(model.form.offer?.title ?? model.form.serverTitle), id: "page code") {
+        PageScaffold(.pushed(model.form.offer?.title), id: "page code") {
             VStack(spacing: 0) {
                 Text(plex ? Words.plexHeading : Words.quickConnectHeading)
                     .font(.title3.bold())

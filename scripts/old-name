@@ -11,7 +11,7 @@ commit. The allow-list is short, and each entry says why it stays:
   docs out of a public export);
 - what is tied to the Apple TV app's App Store record or kept on the device (the bundle ids, the App Group, the
   Keychain items, the background task, the stored settings), and the signing setup on the Studio that names them;
-- the Studio's own fixtures (its simulators) and the GitHub repository, which M9 renames;
+- the Studio's own fixtures (its simulators);
 - this file.
 
 Python's standard library only, under a second.
@@ -30,9 +30,6 @@ FILES = {
     "REVIEW.md": "the reviewer's rules, which name this check and the kept ids; an agent doc, never public",
     "AGENTS.md": "agent instructions, never public",
     "scripts/old-name": "this check",
-    # Claude's GitHub action runs a workflow only while it matches main's, so its prompt keeps the repository's name
-    # (`heerr`) until M9 renames the repository.
-    ".github/workflows/claude-code-review.yml": "the reviewer's workflow names the GitHub repository, renamed at M9",
 }
 
 # Exact strings that may stay, each with its reason and the files it may stay in.

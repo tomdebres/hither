@@ -23,6 +23,11 @@ final class LargerTextUITests: HitherUITestCase {
     /// The fields are still as high as the button under them, whose words tvOS grows itself.
     func testSignInFieldsMatchTheButton() {
         launchLarger()
+        shoot("larger-sign-in-address")
+        enterServer()
+        waitForFocus("plex", timeout: 20)
+        shoot("larger-sign-in-ways")
+        openEmail()
         // From one field's middle to the next's, less the 24 points between them: the capsule Hither draws, which the
         // system's own field inside it is not the size of.
         let email = app.textFields["email"].frame, password = app.secureTextFields["password"].frame

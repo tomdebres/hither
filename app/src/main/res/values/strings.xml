@@ -11,7 +11,30 @@
     <string name="requests_changes">%1$d changes to your requests</string>
 
     <!-- Sign-in, in Hither's words (H1, DECISIONS 288): the same as the Apple TV app's. -->
-    <string name="sign_in_heading">Sign in to your server</string>
+    <!-- The sign-in's steps (DECISIONS 417, 418): which server, by name or by address, then the ways in it offers. -->
+    <string name="choose_server">Choose your server</string>
+    <string name="choose_server_detail">Hither signs in to your household\'s Seerr server</string>
+    <string name="on_your_network">On your network</string>
+    <string name="searching_network">Looking for your server…</string>
+    <string name="no_server_found">No server was found on your network.</string>
+    <string name="enter_address">Enter an Address</string>
+    <string name="address_heading">Enter your server\'s address</string>
+    <string name="address_ask">Ask whoever runs your Seerr for its address.</string>
+    <string name="address_example">For example seerr.example.com or 192.168.1.20</string>
+    <string name="continue_on">Continue</string>
+    <string name="phone_hint">Your phone can type here with the Google TV app</string>
+    <string name="use_quick_connect">Use Quick Connect</string>
+    <!-- The ways in (DECISIONS 419): whose account each takes, then with what. %1$s is Jellyfin or Emby. -->
+    <string name="use_plex">Use Your Plex Account</string>
+    <string name="use_media_server">Use Your %1$s Account</string>
+    <string name="use_seerr">Use Your Seerr Account</string>
+    <string name="with_code">With a code</string>
+    <string name="with_password">With a password</string>
+    <string name="change_server">Change Server</string>
+    <string name="not_encrypted">%1$s · Not encrypted</string>
+    <!-- Android 17 asks the person before an app may use the home network (DECISIONS 418). -->
+    <string name="network_refused">Android isn\'t letting Hither look on your home network.</string>
+    <string name="error_network_refused">Nothing answered at that address. If the server is at home, allow Nearby devices for Hither in Android\'s settings: Apps, Hither, Permissions.</string>
     <string name="sign_in_heading_server">Sign in to %1$s</string>
     <string name="field_server">Server Address</string>
     <string name="field_email">Email Address</string>
@@ -21,6 +44,7 @@
     <string name="error_email">Enter an email address.</string>
     <string name="error_password">Enter a password.</string>
     <string name="error_credentials">The email address or password is incorrect.</string>
+    <string name="error_other_account">If you use %1$s for Seerr, go back and choose %1$s.</string>
     <string name="error_sign_in">Signing in did not work. Try again.</string>
     <!-- Hither's own: Seerr's web form is already on its server and has no words for these. -->
     <string name="error_server">Enter the server\'s address.</string>
@@ -32,18 +56,14 @@
     <string name="error_needs_https">This server answers only over https. Type https:// in front of its address.</string>
     <string name="error_only_http">This server answers only without encryption. To use it anyway, type http:// in front of its address.</string>
     <string name="error_http_blocked">This TV opens an http address only for an IP address or a name ending in .local. Use one of those, or https.</string>
-    <string name="sign_in_found">Found at %1$s</string>
-    <string name="sign_in_found_http">Found at %1$s · Not encrypted</string>
     <string name="error_local_login_off">Password sign-in is switched off on this server.</string>
     <!-- The server's CSRF protection is on and it is reached over http (DECISIONS 70). -->
     <!-- M8: sign-in through the media server, in plain words. %1$s is Plex, Jellyfin or Emby. -->
-    <string name="sign_in_or">Other ways to sign in</string>
     <string name="sign_in_checking">Checking the server…</string>
     <string name="sign_in_with_media_server">Sign in with %1$s</string>
     <string name="field_username">Username</string>
     <string name="error_username">Enter a username.</string>
     <string name="error_media_credentials">The server did not accept that username and password.</string>
-    <string name="quick_connect">Quick Connect</string>
     <string name="error_not_imported">Seerr does not know this %1$s account yet. Ask whoever runs Seerr to import it as a user, then sign in again.</string>
     <string name="error_not_imported_plex">Seerr refused this Plex account: it is not one of Seerr\'s users, or it has no access to the server\'s Plex. Ask whoever runs Seerr.</string>
     <string name="error_method_off">Signing in with %1$s is switched off on this server.</string>
@@ -80,6 +100,7 @@
     <string name="sign_out_body_plex">Signing in again takes a new code, entered at plex.tv/link on a phone or computer.</string>
     <string name="sign_out_body_quick_connect">Signing in again takes a new Quick Connect code, approved in Jellyfin on a phone or computer.</string>
     <string name="error_unreachable_named">Hither cannot reach the Seerr server at %1$s. Your sign-in is kept: Try Again once it is back.</string>
+    <string name="error_unreachable_refused">Hither cannot reach the Seerr server at %1$s. If it is at home, allow Nearby devices for Hither in Android\'s settings: Apps, Hither, Permissions. Your sign-in is kept.</string>
     <string name="error_unreachable_kept">Hither cannot reach the Seerr server. Your sign-in is kept: Try Again once it is back.</string>
     <string name="error_csrf_later">This server\'s CSRF protection needs https, so Hither cannot sign in again over http. Turn CSRF protection off in Seerr\'s network settings, or sign out and use the server\'s https address.</string>
     <string name="try_again">Try Again</string>
@@ -133,7 +154,6 @@
     <string name="unofficial">Hither is an independent client for Seerr servers, not made by, affiliated with or endorsed by the Seerr project.</string>
     <!-- TMDB's terms of use, section 3, word for word (docs/attribution.md). -->
     <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
-    <string name="credits">API and colours adapted from Seerr (MIT); the logo\'s gradient is Seerr\'s icon\'s. Some code adapted from SeerrTV (MIT).</string>
     <string name="tmdb">TMDB</string>
 
     <!-- The media page (docs/design/seerr-reference.md 2.8). Seerr's words where it has them. -->
@@ -143,12 +163,8 @@
     <string name="more">More</string>
     <string name="cast_and_crew">Cast &amp; Crew</string>
     <string name="collection">Collection</string>
-    <!-- 403: the scores on a title's first screen, Rotten Tomatoes' two (IMDb and TMDB are names) -->
-    <string name="score_critics">Critics</string>
-    <string name="score_audience">Audience</string>
     <string name="view_collection">View Collection</string>
     <string name="keywords">Keywords</string>
-    <string name="information">Information</string>
     <string name="seasons_range">Seasons %1$d–%2$d</string>
 
     <!-- Hither's own: Plex went away between the page being read and Select. A5: a ProblemDialog's title over it (Words.swift). -->

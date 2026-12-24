@@ -1,12 +1,61 @@
+<div align="center">
+
+<img src="docs/brand/hither_icon.svg" alt="" width="96">
+
 # Hither
 
-A TV client for [Seerr](https://github.com/seerr-team/seerr) servers, on Android TV and Apple TV: browse what's
-trending, search, and request films and series from the sofa, built for a remote's D-pad rather than a mouse.
+### Your Seerr, on the TV
 
-**Hither is independent.** It is not made by, affiliated with or endorsed by the Seerr project. It talks to a Seerr
-server that you or someone you know runs, through Seerr's public API, and has no server of its own.
+Browse, search and request films and series on your own [Seerr](https://github.com/seerr-team/seerr) server, from the sofa.
 
-## What it does
+**[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [Install](#installing) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
+
+<img src="docs/pictures/walk.webp" alt="Moving through Discover on Apple TV and opening The Wild Robot" width="860">
+
+<br><br>
+
+</div>
+
+<table>
+<tr>
+<td width="50%" valign="middle"><h3>Find something to watch</h3>Trending, popular and coming soon, with your recent requests on top. See at a glance what you already have.</td>
+<td width="50%"><img src="docs/pictures/apple-tv-discover.webp" alt="Discover on Apple TV: a row of trending posters, some ticked as already in the library" width="430"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/pictures/android-title.webp" alt="The Wild Robot on Android TV: its poster, facts, review scores and a Request in 4K button" width="430"></td>
+<td width="50%" valign="middle"><h3>Ask for it in one press</h3>A film straight away, a series by season, and in 4K where your server allows it.</td>
+</tr>
+<tr>
+<td width="50%" valign="middle"><h3>Know when it's ready</h3>Every request and where it has got to. Ready titles show up on the TV's own home screen.</td>
+<td width="50%"><img src="docs/pictures/android-requests.webp" alt="My Requests on Android TV, each marked Requested or Available" width="430"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/pictures/android-sign-in.webp" alt="Sign-in on Android TV, with a server found on the home network" width="430"></td>
+<td width="50%" valign="middle"><h3>No address to type</h3>Hither looks for your server at home. Then use your Plex, Jellyfin, Emby or Seerr account.</td>
+</tr>
+</table>
+
+## On both TVs
+
+Each app has its own look: the Apple TV app is built from Apple's own controls, the Android app from Compose for TV's.
+The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the models and the request rules.
+
+<div align="center">
+
+<img src="docs/pictures/both-tvs.webp" alt="Hither on an Apple TV and an Android TV" width="800">
+
+</div>
+
+## Installing
+
+**Android TV and Google TV** (Android 9 or later): download the `.apk` from
+[the latest release](https://github.com/tomdebres/hither/releases/latest) and open it on the TV, from an app the TV allows
+to install apps, or install it from a computer with `adb install`. Hither never updates itself: a later release installs
+over the one you have and keeps your sign-in.
+
+**Apple TV:** in testing; not in the App Store yet.
+
+## Everything it does
 
 - **Discover:** recent requests, trending, popular films and series, and what's coming; each popular list in full,
   with sort and filters.
@@ -16,10 +65,10 @@ server that you or someone you know runs, through Seerr's public API, and has no
 - **Issues:** report a problem with a title, and follow the ones reported.
 - **Approving**, for a household's admin: a separate admin sign-in behind a PIN, with the queue of requests waiting.
 - **On the home screen:** Android TV's "Ready to watch" channel and Watch Next; the Apple TV's Top Shelf.
-- **Sign-in:** a Seerr account, a Jellyfin or Emby account, Jellyfin's Quick Connect, or Plex by code.
+- **Sign-in:** Hither looks for the server on your home network, or you type its address. Then a Seerr account, a Jellyfin or
+  Emby account, Jellyfin's Quick Connect, or Plex by code.
 
-Each app has its own look: the Apple TV app is built from Apple's own controls, the Android app from Compose for TV's.
-The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the models and the request rules.
+**Hither is independent:** not made by, affiliated with or endorsed by the Seerr project. It has no server of its own.
 
 ## Which servers work
 
@@ -29,6 +78,16 @@ The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the m
 - **Older Jellyseerr releases, and Overseerr,** have not been tested.
 
 Tested with Jellyfin on Jellyseerr 2.7.3 and on Seerr 3.0.0, 3.3.0 and 3.5.2.
+
+## Privacy and credits
+
+- [`docs/privacy.md`](docs/privacy.md) (Android) and [`docs/privacy-tvos.md`](docs/privacy-tvos.md) (Apple TV) say what
+  the app keeps on the device and what it sends: to your Seerr server, to your own home network while it looks for that
+  server, to plex.tv if you sign in with Plex, and to TMDB's image server for pictures. Pictures come from your server,
+  or from TMDB's image server when your server doesn't keep its own copies (Seerr's Image Caching off).
+- Film and series data comes from [TMDB](https://www.themoviedb.org) through Seerr. This product uses the TMDB API but
+  is not endorsed or certified by TMDB ([`docs/attribution.md`](docs/attribution.md)).
+- [`THIRD-PARTY.md`](THIRD-PARTY.md) lists the code, fonts and marks Hither uses and their licences.
 
 ## Building
 
@@ -52,16 +111,6 @@ builds, lint and, on a Mac, the tvOS app's tests. The Android device tests run o
 server, never a real one, but for `RealServerTest`: it makes every call the apps make on a throwaway server you name, and
 is skipped when you name none.
 
-## Privacy and credits
-
-- [`docs/privacy.md`](docs/privacy.md) (Android) and [`docs/privacy-tvos.md`](docs/privacy-tvos.md) (Apple TV) say what
-  the app keeps on the device and what it sends: to your Seerr server, to plex.tv if you sign in with Plex, and to TMDB's
-  image server for pictures. Pictures come from your server, or from TMDB's image server when your server doesn't keep
-  its own copies (Seerr's Image Caching off).
-- Film and series data comes from [TMDB](https://www.themoviedb.org) through Seerr. This product uses the TMDB API but
-  is not endorsed or certified by TMDB ([`docs/attribution.md`](docs/attribution.md)).
-- [`THIRD-PARTY.md`](THIRD-PARTY.md) lists the code, fonts and marks Hither uses and their licences.
-
 ## Development
 
 Hither is developed in a private repository; this one receives a copy with each release. Issues are welcome here:
@@ -73,3 +122,5 @@ log, which is not published.
 ## Licence
 
 [MIT](LICENSE).
+
+<sub>Film and series pictures and details come from [TMDB](https://www.themoviedb.org); the artwork belongs to its owners.</sub>

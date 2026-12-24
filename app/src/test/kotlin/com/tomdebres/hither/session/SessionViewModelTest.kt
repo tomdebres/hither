@@ -3,6 +3,8 @@ package com.tomdebres.hither.session
 import com.tomdebres.hither.core.SignInFailure
 import com.tomdebres.hither.core.model.PublicSettings
 import com.tomdebres.hither.core.model.User
+import com.tomdebres.hither.core.rules.MediaServerKind
+import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.core.rules.SignInProblem
 import com.tomdebres.hither.core.rules.SignInRequest
 import kotlinx.coroutines.CompletableDeferred
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -38,6 +41,8 @@ class SessionViewModelTest {
         override val stuck: Flow<SignInFailure> = stopped.receiveAsFlow()
 
         override suspend fun restore(): Restored = restored
+        override suspend fun offer(typed: String) =
+            ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, false, false, false, MediaServerKind.PLEX))
         override suspend fun signIn(request: SignInRequest): Session {
             signIns += request
             return answer.await()
@@ -53,8 +58,19 @@ class SessionViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun SessionViewModel.fill(server: String = "seerr.test:5055", email: String = "tv@example.invalid", password: String = "secret") {
-        onServer(server)
+    /** At the email and password of the typed server, which takes nothing else. */
+    private fun TestScope.atPassword(gateway: Fake): SessionViewModel {
+        val vm = SessionViewModel(gateway)
+        advanceUntilIdle()
+        vm.enterAddress()
+        vm.onServer("seerr.test:5055")
+        vm.continueWithAddress()
+        advanceUntilIdle()
+        assertEquals(SignInStep.PASSWORD, (vm.screen as Screen.SignIn).step)
+        return vm
+    }
+
+    private fun SessionViewModel.fill(email: String = "tv@example.invalid", password: String = "secret") {
         onEmail(email)
         onPassword(password)
     }
@@ -94,28 +110,25 @@ class SessionViewModelTest {
     @Test
     fun `an empty form names each problem and sends nothing`() = runTest(dispatcher) {
         val gateway = Fake()
-        val vm = SessionViewModel(gateway)
-        advanceUntilIdle()
+        val vm = atPassword(gateway)
         vm.submit()
         advanceUntilIdle()
-        assertEquals(setOf(SignInProblem.SERVER, SignInProblem.EMAIL, SignInProblem.PASSWORD), (vm.screen as Screen.SignIn).problems)
+        assertEquals(setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD), (vm.screen as Screen.SignIn).problems)
         assertTrue(gateway.signIns.isEmpty())
     }
 
     @Test
     fun `typing in a field takes its own complaint away and leaves the others`() = runTest(dispatcher) {
-        val vm = SessionViewModel(Fake())
-        advanceUntilIdle()
+        val vm = atPassword(Fake())
         vm.submit()
         vm.onEmail("tv@example.invalid")
-        assertEquals(setOf(SignInProblem.SERVER, SignInProblem.PASSWORD), (vm.screen as Screen.SignIn).problems)
+        assertEquals(setOf(SignInProblem.PASSWORD), (vm.screen as Screen.SignIn).problems)
     }
 
     @Test
     fun `sign-in sends the normalised form once, however often Select is pressed`() = runTest(dispatcher) {
         val gateway = Fake()
-        val vm = SessionViewModel(gateway)
-        advanceUntilIdle()
+        val vm = atPassword(gateway)
         vm.fill(email = " tv@example.invalid ")
 
         vm.submit()
@@ -123,7 +136,7 @@ class SessionViewModelTest {
         vm.submit()
         vm.submit()
         advanceUntilIdle()
-        assertEquals(listOf(SignInRequest("https://seerr.test:5055", "tv@example.invalid", "secret")), gateway.signIns)
+        assertEquals(listOf(SignInRequest("http://seerr.test:5055", "tv@example.invalid", "secret")), gateway.signIns)
 
         gateway.answer.complete(session)
         advanceUntilIdle()
@@ -134,16 +147,17 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `a refused sign-in comes back to the form with the reason and the server's title, ready to try again`() = runTest(dispatcher) {
+    fun `a refused sign-in comes back to the form with the reason, ready to try again`() = runTest(dispatcher) {
         val gateway = Fake()
-        val vm = SessionViewModel(gateway)
-        advanceUntilIdle()
+        val vm = atPassword(gateway)
         vm.fill()
         vm.submit()
         gateway.answer.completeExceptionally(SignInFailed(SignInFailure.WRONG_CREDENTIALS, serverTitle = "Seerr"))
         advanceUntilIdle()
 
-        assertEquals(Screen.SignIn(failure = SignInFailure.WRONG_CREDENTIALS, serverTitle = "Seerr"), vm.screen)
+        val form = vm.screen as Screen.SignIn
+        assertEquals(SignInFailure.WRONG_CREDENTIALS, form.failure)
+        assertEquals(SignInStep.PASSWORD, form.step)
         // what was typed is still there to correct, and a second attempt goes out
         assertEquals("secret", vm.password)
         gateway.answer = CompletableDeferred(session)

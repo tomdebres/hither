@@ -6,12 +6,14 @@ import com.tomdebres.hither.core.PlexTv
 import com.tomdebres.hither.core.PollPace
 import com.tomdebres.hither.core.QuickConnectSignIn
 import com.tomdebres.hither.core.FailureLog
+import com.tomdebres.hither.core.FoundServer
 import com.tomdebres.hither.core.SeerrClient
 import com.tomdebres.hither.core.SeerrException
-import com.tomdebres.hither.core.ServerAddress
 import com.tomdebres.hither.core.ServerFinder
+import com.tomdebres.hither.core.ServerSearch
 import com.tomdebres.hither.core.SignInCode
 import com.tomdebres.hither.core.SignInFailure
+import com.tomdebres.hither.core.homeNetworks
 import com.tomdebres.hither.core.model.PublicSettings
 import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.rules.SignInMethods
@@ -32,6 +34,7 @@ import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,14 +77,12 @@ class SignInFailed(val failure: SignInFailure, val serverTitle: String?) : Excep
 /**
  * What a server offers for signing in (M8), read before any sign-in: its address as called, its title, the ways in
  * ([SignInMethods]: only those are offered) and, for Quick Connect, where its Jellyfin is for people (or null).
- * [asked] is the address typed for it (`ServerAddress.normalise`), which the one found may differ from (DECISIONS 400).
  */
 data class ServerOffer(
     val baseUrl: String,
     val title: String,
     val methods: SignInMethods,
     val approveAt: String? = null,
-    val asked: String = baseUrl,
 )
 
 /** A code on screen (M8), and what the gateway waits on with it; [code] is all a screen sees. */
@@ -134,8 +135,11 @@ interface SessionGateway {
      */
     suspend fun offer(typed: String): ServerOffer = throw SignInFailed(SignInFailure.OTHER, null)
 
-    /** The base URL of the server [typed] means, for a sign-in sent before its offer was read. */
-    suspend fun find(typed: String): String = ServerAddress.normalise(typed) ?: typed
+    /**
+     * Looks for Seerr servers on the home network (core's `ServerSearch`, DECISIONS 417), each as it answers. It runs only while
+     * it is collected, and needs [HomeNetworkAccess].
+     */
+    fun search(): Flow<FoundServer> = emptyFlow()
 
     /** A Jellyfin or Emby username ([SignInRequest.email]) and password, through Seerr's `/auth/jellyfin`. */
     suspend fun signInWithMediaServer(request: SignInRequest): Session = throw SignInFailed(SignInFailure.OTHER, null)
@@ -184,6 +188,8 @@ class SeerrSessionGateway(
      * build (`TmdbAddress`); a debug build's test may name fake-seerr's stand-in. Read each time a client is opened.
      */
     private val tmdbImages: () -> String = { ImageSource.TMDB_IMAGES },
+    /** Where the search of the home network looks: the TV's own subnet, or a debug build's own places (`SearchPlaces`). */
+    private val searchPlaces: () -> List<String> = { ServerSearch.places(homeNetworks()) },
     private val engine: () -> HttpClientEngine,
 ) : SessionGateway, SeerrAccess {
     private val lock = Mutex()
@@ -386,7 +392,7 @@ class SeerrSessionGateway(
 
     private val finder = ServerFinder({ probe(it, failures = null) }, Diagnostics.log)
 
-    override suspend fun find(typed: String): String = failing { finder.find(typed).baseUrl }
+    override fun search(): Flow<FoundServer> = ServerSearch(engine, searchPlaces()).found
 
     /** Runs [block], turning every failure but cancellation into a [SignInFailed]. */
     private suspend fun <T> failing(title: String? = null, block: suspend () -> T): T = try {
@@ -408,10 +414,7 @@ class SeerrSessionGateway(
         } else {
             null
         }
-        ServerOffer(
-            baseUrl, settings.applicationTitle, signInMethods(settings, version), quickConnectPlace(settings),
-            asked = ServerAddress.normalise(typed) ?: baseUrl,
-        )
+        ServerOffer(baseUrl, settings.applicationTitle, signInMethods(settings, version), quickConnectPlace(settings))
     }
 
     /** The server's Seerr version, or null when it will not say: then Quick Connect is not offered (DECISIONS 234). */

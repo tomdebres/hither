@@ -80,7 +80,7 @@ import com.tomdebres.hither.ui.theme.shelfPlace
 
 // A title's page below its first screen (A4; tvOS's `TitleSections.swift`), as the Apple TV app's product page goes on:
 // the seasons a series can still be asked for, Cast & Crew, the collection, Recommendations and Similar, the keywords,
-// then Information (`Information.kt`), read and never focused, at the page's foot. Each shelf comes back to what it was
+// Each shelf comes back to what it was
 // left on, and each section comes up to the page's line as focus goes into it.
 
 // ---- the seasons (Tom's D2 for tvOS, the review's F9 for Android) -------------------------------------------------
@@ -100,14 +100,14 @@ fun seasonsToAskFor(page: MediaPage): List<SeasonToAskFor> {
 
 /**
  * The seasons that cannot be asked for, oldest first: in the library, asked for already, or out of the account's reach.
- * They take no focus; Information lists those with a status.
+ * They take no focus; the facts' box lists those with a status.
  */
 fun seasonsAtRest(page: MediaPage): List<SeasonLine> {
     val asked = seasonsToAskFor(page).mapTo(HashSet()) { it.line.number }
     return page.seasonLines.filter { it.number !in asked }.asReversed()
 }
 
-/** Seasons side by side that share their status, as Information names them: "Season 1", "Seasons 2–4", "Specials". */
+/** Seasons side by side that share their status, as the facts' box names them: "Season 1", "Seasons 2–4", "Specials". */
 data class SeasonRun(val first: Int, val last: Int, val line: SeasonLine)
 
 /** [seasons] (oldest first) that have a status, in runs of neighbours with the same status; the specials alone. */
@@ -139,37 +139,24 @@ internal class Pivot(private val at: Float, private val foot: Float = -1f) : Bri
     }
 }
 
-/** What lies under the last section a page's focus can reach (Information), measured, for [section]. Not state. */
-internal class PageFoot {
-    var height = 0
-}
-
 /**
  * A page's section as one place for its scroll (tvOS's `scrollTo(section, anchor:)`): whatever takes focus inside it
  * asks the page to bring the whole section into view, its header on the page's line, not the one control. The first
  * screen's section (a title's actions and overview, a person's header and biography) is the page's top, so the page
- * stays at its top while focus is there. The last section that takes focus brings [foot] with it, so Information, which
- * takes none, is read whole under it (tvOS: the last section scrolls the page's foot into view).
+ * stays at its top while focus is there.
  */
-internal fun Modifier.section(foot: PageFoot? = null): Modifier = this then SectionElement(foot)
+internal fun Modifier.section(): Modifier = this then SectionElement
 
-private class SectionElement(val foot: PageFoot?) : ModifierNodeElement<SectionNode>() {
-    override fun create() = SectionNode(foot)
+private data object SectionElement : ModifierNodeElement<SectionNode>() {
+    override fun create() = SectionNode()
 
-    override fun update(node: SectionNode) {
-        node.foot = foot
-    }
-
-    override fun equals(other: Any?) = other is SectionElement && other.foot === foot
-
-    override fun hashCode() = System.identityHashCode(foot)
+    override fun update(node: SectionNode) = Unit
 }
 
-private class SectionNode(var foot: PageFoot?) : Modifier.Node(), BringIntoViewModifierNode {
+private class SectionNode : Modifier.Node(), BringIntoViewModifierNode {
     override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
         val own = requireLayoutCoordinates()
-        val below = foot?.height ?: 0
-        bringIntoView { Rect(0f, 0f, own.size.width.toFloat(), (own.size.height + below).toFloat()) }
+        bringIntoView { Rect(0f, 0f, own.size.width.toFloat(), own.size.height.toFloat()) }
     }
 }
 
@@ -193,7 +180,7 @@ private val TopEdgeBrush = Brush.verticalGradient(0f to Tokens.Background, 0.6f 
 
 // ---- the sections ---------------------------------------------------------------------------------------------------
 
-/** The page's sections under its first screen, in order; the last one that takes focus brings Information with it. */
+/** The page's sections under its first screen, in order. */
 private enum class SectionKind { SEASONS, CAST, COLLECTION, RECOMMENDATIONS, SIMILAR, KEYWORDS }
 
 /**
@@ -229,7 +216,6 @@ internal fun TitleSections(
     page: MediaPage,
     model: MediaModel,
     stops: TitleStops,
-    foot: PageFoot,
     rowPivot: BringIntoViewSpec,
     onSeason: (SeasonToAskFor) -> Unit,
     onPerson: (Int, CastCard) -> Unit,
@@ -248,13 +234,12 @@ internal fun TitleSections(
         if (related[RelatedKind.SIMILAR].orEmpty().isNotEmpty()) add(SectionKind.SIMILAR)
         if (page.keywords.isNotEmpty()) add(SectionKind.KEYWORDS)
     }
-    fun place(kind: SectionKind) = Modifier.section(if (kind == shown.last()) foot else null)
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowPivot) {
         for (kind in shown) {
             when (kind) {
-                SectionKind.SEASONS -> SeasonsShelf(seasons, stops, onSeason, place(kind))
-                SectionKind.CAST -> CastShelf(people, model, stops.cast, onPerson, place(kind))
-                SectionKind.COLLECTION -> CollectionShelf(page.collection!!, stops.collection, { onCollection(page.collection!!) }, place(kind))
+                SectionKind.SEASONS -> SeasonsShelf(seasons, stops, onSeason, Modifier.section())
+                SectionKind.CAST -> CastShelf(people, model, stops.cast, onPerson, Modifier.section())
+                SectionKind.COLLECTION -> CollectionShelf(page.collection!!, stops.collection, { onCollection(page.collection!!) }, Modifier.section())
                 SectionKind.RECOMMENDATIONS, SectionKind.SIMILAR -> {
                     val relatedKind = if (kind == SectionKind.RECOMMENDATIONS) RelatedKind.RECOMMENDATIONS else RelatedKind.SIMILAR
                     val title = when {
@@ -262,9 +247,9 @@ internal fun TitleSections(
                         page.type == MediaType.MOVIE -> stringResource(R.string.similar_titles)
                         else -> stringResource(R.string.similar_series)
                     }
-                    RelatedShelf(relatedKind, title, related[relatedKind].orEmpty(), model, stops.related.getValue(relatedKind), onTitle, place(kind))
+                    RelatedShelf(relatedKind, title, related[relatedKind].orEmpty(), model, stops.related.getValue(relatedKind), onTitle, Modifier.section())
                 }
-                SectionKind.KEYWORDS -> KeywordShelf(page.keywords, model, stops.keywords, onKeyword, place(kind))
+                SectionKind.KEYWORDS -> KeywordShelf(page.keywords, model, stops.keywords, onKeyword, Modifier.section())
             }
         }
     }

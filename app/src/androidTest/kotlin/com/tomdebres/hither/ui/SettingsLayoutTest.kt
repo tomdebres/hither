@@ -115,7 +115,7 @@ class SettingsLayoutTest {
         }
     }
 
-    /** [mark] centred in the room left of the list (to the left safe edge), at the page's middle height or near it. */
+    /** [mark] centred in the room left of the list (to the left safe edge), halfway down the screen (Tom, 425). */
     private fun assertMarkLeft(mark: String, list: String, what: String) {
         val logo = bounds(mark)
         val row = bounds(list)
@@ -123,6 +123,7 @@ class SettingsLayoutTest {
         val room = row.left - px(40f)
         assertEquals("$what: the mark is centred left of the list (${logo.center.x}, room $left..$room)", (left + room) / 2, logo.center.x, 3f)
         assertTrue("$what: the mark is left of the list", logo.right <= row.left)
+        assertEquals("$what: the mark is halfway down the screen", rule.onRoot().fetchSemanticsNode().size.height / 2f, logo.center.y, 2f)
     }
 
     @Test
@@ -130,7 +131,7 @@ class SettingsLayoutTest {
         openSettings()
         // each row measured at rest: the others while About has focus, then About while Sign Out has it, two rows down
         assertRows(listOf("report problem", "sign out"), "Settings")
-        assertMarkLeft("settings mark", "sign out", "Settings")
+        assertMarkLeft("settings mark", "sign out", what = "Settings")
         // at rest, destructive by its words alone: the row's commonest colour is a row's grey, not a red fill (rule 2)
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         val signOut = bounds("sign out")
@@ -154,7 +155,7 @@ class SettingsLayoutTest {
         press(Key.DirectionDown)
         awaitFocus("diagnostics")
         assertRows(listOf("privacy", "version"), "About")
-        assertMarkLeft("about wordmark", "privacy", "About")
+        assertMarkLeft("about wordmark", "privacy", what = "About")
     }
 
     // ---- the approver's account, kept ---------------------------------------------------------------------------------
@@ -186,6 +187,6 @@ class SettingsLayoutTest {
         press(Key.DirectionUp)
         awaitFocus("admin switch in")
         assertRows(listOf("admin remove"), "Admin Account")
-        assertMarkLeft("admin mark", "admin remove", "Admin Account")
+        assertMarkLeft("admin mark", "admin remove", what = "Admin Account")
     }
 }

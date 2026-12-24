@@ -3,6 +3,7 @@ package com.tomdebres.hither.ui
 import androidx.compose.ui.graphics.Color
 import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.BadgeKind
+import com.tomdebres.hither.ui.media.FACTS_FILL
 import com.tomdebres.hither.ui.media.backdropShade
 import com.tomdebres.hither.ui.theme.HitherColors
 import com.tomdebres.hither.ui.theme.Metrics
@@ -68,9 +69,9 @@ class ThemeColoursTest {
     }
 
     /**
-     * The words over a title's backdrop read when it is white behind them (403): the metadata line's grey ones from its
-     * left end to the furthest it runs ([Metrics.HeroLine]), 4.5:1; the title's white ones across all of [Metrics.HeroWords],
-     * 3:1, WCAG's for words this size. The heights are the title's first line's top and the metadata's, dp.
+     * The words over a title's backdrop read when it is white behind them (403, 424): the grey ones (the metadata, the
+     * crew's jobs) across all of [Metrics.HeroWords], 4.5:1, from the metadata's top down; the title's white ones 4.5:1 too,
+     * from the pills down, as a long title gets smaller. And the grey ones in the facts' box, on its own shade.
      */
     @Test
     fun wordsOverAWhiteBackdropRead() {
@@ -81,10 +82,16 @@ class ThemeColoursTest {
                 contrast(words, Tokens.Background.copy(alpha = backdropShade(x / 960f, y / Metrics.TitleBackdropHeight.value)).over(Color.White))
             }
         }
-        val metadata = worst(Tokens.TextSecondary, Metrics.HeroLine.value, from = 178f)
-        val title = worst(Tokens.Text, Metrics.HeroWords.value, from = 140f)
+        val metadata = worst(Tokens.TextSecondary, Metrics.HeroWords.value, from = 90f)
+        val title = worst(Tokens.Text, Metrics.HeroWords.value, from = Metrics.HeroTop.value)
+        val box = Tokens.Background.copy(alpha = FACTS_FILL)
+        val facts = (0..20).minOf { step ->
+            val x = 960f - Metrics.SideMargin.value - Metrics.FactsWidth.value * step / 20
+            contrast(Tokens.TextSecondary, box.over(Tokens.Background.copy(alpha = backdropShade(x / 960f, Metrics.HeroTop.value / Metrics.TitleBackdropHeight.value)).over(Color.White)))
+        }
         assertTrue("the metadata line over a white backdrop: ${"%.1f".format(metadata)}:1", metadata >= 4.5)
-        assertTrue("the title over a white backdrop: ${"%.1f".format(title)}:1", title >= 3.0)
+        assertTrue("the title over a white backdrop: ${"%.1f".format(title)}:1", title >= 4.5)
+        assertTrue("the facts over a white backdrop: ${"%.1f".format(facts)}:1", facts >= 4.5)
     }
 
     /**

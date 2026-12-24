@@ -6,8 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -27,20 +32,33 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.components.FocusOnArrival
 import com.tomdebres.hither.ui.components.ShowsFocus
 import com.tomdebres.hither.ui.theme.ConfirmDialog
+import com.tomdebres.hither.ui.theme.HitherTypography
 import com.tomdebres.hither.ui.theme.PlainButton
 import com.tomdebres.hither.ui.theme.ProblemDialog
 import com.tomdebres.hither.ui.theme.ProminentButton
+import com.tomdebres.hither.ui.theme.ShelfTitle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +126,48 @@ class ThemeComponentsTest {
     private fun selectUp(down: Long = SystemClock.uptimeMillis()) {
         InstrumentationRegistry.getInstrumentation().sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
         rule.waitForIdle()
+    }
+
+    // ---- the typeface ---------------------------------------------------------------------------------------------
+
+    /**
+     * Inter reaches the screen, each weight its own (DECISIONS 421): a file that won't load falls back to Roboto without a
+     * word, and Compose alone doesn't set a variable font's weight. Read off the widths the device measures.
+     */
+    @Test
+    fun interIsDrawnAtItsWeights() {
+        val widths = mutableMapOf<String, Int>()
+        rule.setContent {
+            val measurer = rememberTextMeasurer()
+            fun wide(style: TextStyle) = measurer.measure("Pending requests 1234", style, softWrap = false).size.width
+            val body = HitherTypography.bodyMedium.copy(fontSize = 60.sp)
+            widths["roboto"] = wide(body.copy(fontFamily = FontFamily.SansSerif))
+            for (weight in listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)) widths["inter ${weight.weight}"] = wide(body.copy(fontWeight = weight))
+        }
+        rule.waitForIdle()
+        assertTrue("Inter is wider than Roboto: $widths", widths.getValue("inter 400") > widths.getValue("roboto") * 1.02)
+        val inter = listOf(400, 500, 600, 700).map { widths.getValue("inter $it") }
+        assertEquals("each weight wider than the last: $widths", inter.distinct().sorted(), inter)
+    }
+
+    /** At a larger text size a shelf's header and a button keep the tails of their letters (g, q), in the room they have at 1. */
+    @Test
+    fun largerWordsAreNotCutOff() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                DpadHost {
+                    Column {
+                        ShelfTitle("Trending")
+                        Row(Modifier.height(40.dp)) { ProminentButton("Request", onClick = {}) }
+                    }
+                }
+            }
+        }
+        for (words in listOf("Trending", "Request")) {
+            val laidOut = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(words, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+            assertFalse("\"$words\" cut off at 1.3", laidOut.single().didOverflowHeight)
+        }
     }
 
     // ---- buttons ---------------------------------------------------------------------------------------------------

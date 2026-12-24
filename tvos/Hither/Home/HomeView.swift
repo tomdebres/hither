@@ -246,7 +246,7 @@ struct HomeView: View {
     private func openLink() {
         guard let link else { return }
         let art = alerts.ready.art.get(link.key)
-        let card = TitleCard(key: link.key, tmdbId: link.tmdbId, type: link.type, title: art?.title ?? "", year: art?.year, poster: art?.poster, badge: nil, overview: nil)
+        let card = TitleCard(key: link.key, tmdbId: link.tmdbId, type: link.type, title: art?.title ?? "", year: art?.year, poster: art?.poster, badge: nil, overview: nil, backdrop: nil)
         tab = .discover
         discoverPath = [.title(card)]
         onLinkTaken()

@@ -21,7 +21,7 @@ final class PrivacyTextTests: XCTestCase {
         ])
         guard case .bullet(let runs) = blocks[3] else { return XCTFail("a bullet after the first heading's paragraph: \(blocks[3])") }
         XCTAssertEqual(runs.first, PrivacyRun(text: "The server's address", bold: true), "bold runs from **…**")
-        XCTAssertTrue(PrivacyText.plain(runs).hasSuffix("as you typed it when signing in."), "continuation lines joined")
+        XCTAssertTrue(PrivacyText.plain(runs).hasSuffix("as you typed it, or picked it from those found, when signing in."), "continuation lines joined")
     }
 
     func testCodeAndLinksArePlainText() {

@@ -12,7 +12,7 @@ import java.io.File
  *
  * **What it covers:** both ways round. Each of `Words`' sentences is in `strings.xml` ([everySentenceOfTvosIsInAndroidsStrings],
  * the brief's rule), and every Android string that names the same thing as one of `Words`' (each pair below, most by
- * name: `sign_in_heading` is `Words.signInHeading`) says it word for word, once each side's placeholders are written
+ * name: `choose_server` is `Words.chooseServer`) says it word for word, once each side's placeholders are written
  * alike (`%1$s` and `\(server)`). A `Words` function that says more than one thing (a switch, a condition) holds the
  * string if any of its sentences is it.
  *
@@ -80,26 +80,29 @@ class WordsParityTest {
         "TalkBack's words for Android's own admin mark" to listOf("admin_mark_said"),
         "Android's Switch with no name to hand (tvOS always has one)" to listOf("admin_switch_in"),
         "built in code on tvOS: the code spelt out, the wait as minutes and seconds" to listOf("code_described", "switch_wait"),
-        "the scores as words on a title's first screen (403); tvOS draws each source's mark" to listOf("score_critics", "score_audience"),
         "the empty person page's line, a stop for focus (A5; A4's follow-up): tvOS's page shows its header alone" to listOf("person_empty"),
+        "Android 17 asks before an app may use the home network (DECISIONS 418); tvOS does not" to
+            listOf("network_refused", "error_network_refused", "error_unreachable_refused"),
     )
 
     /** `Words` that Android has no string for, by why (constants and functions by name). */
     private val tvosOwn = mapOf(
         "Android takes a title's kind from core (`kindLabel`)" to listOf("movie"),
         "VoiceOver's words for a lockup's placeholder bar" to listOf("loadingTitle"),
+        "the facts' section at a title page's foot: Android has them in a box on the first screen, with no heading (424)" to listOf("information"),
         "on tvOS but used by nothing there either (Android's went with A8's titled sort list and A5's season table)" to
             listOf("sortBy", "status"),
         "the list rows' words; Android's went with A6's lockups (tvOS keeps them in hints and an approver's line)" to
             listOf("requested", "modified", "issueType", "issueOpened", "openedBy", "waitingForApproval"),
         "helpers with no sentence of their own (the sentences are their callers')" to
-            listOf("capitalisedFirst", "sorts", "signInFailure", "mediaServerFailure"),
+            listOf("capitalisedFirst", "sorts", "signInFailure", "mediaServerFailure", "address"),
         "built in code on tvOS, or plural forms (Android's are listed in androidOwn or are plurals)" to listOf("codeDescribed", "switchWait", "switchWrong"),
     )
 
     /** Strings both apps have that differ on purpose, by why: each must still differ. */
     private val onPurpose = mapOf(
         "TalkBack's action label, in Android's imperative (\"Double-tap to open…\"); tvOS's is a VoiceOver hint" to listOf("waiting_open"),
+        "a phone types through the Google TV app here, through the iPhone's own offer there (DECISIONS 417, 418)" to listOf("phone_hint"),
     )
 
     @Test
