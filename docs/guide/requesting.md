@@ -1,6 +1,6 @@
 # Requesting
 
-**Guide:** [Signing in](signing-in.md) · Requesting · [Approving](approving.md) · [Common problems](problems.md)
+**Guide:** [Installing](installing.md) · [Signing in](signing-in.md) · Requesting · [Approving](approving.md) · [Common problems](problems.md)
 
 Find something in Discover, or search for it by name, and press Select to open its page.
 
