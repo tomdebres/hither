@@ -53,10 +53,10 @@ For anyone who already uses `adb`, Android's own tool
 1. Turn on developer options, as in step 1 above. Then, in **Developer options**, turn on **USB debugging** (on a Shield, **Network
    debugging** too) or **Wireless debugging**.
 2. Download `hither.apk` from [the latest release](https://github.com/tomdebres/hither/releases/latest).
-3. Connect and install, with your TV's own address, and say yes when the TV asks:
+3. Connect and install, with your TV's address in place of `YOUR-TV-ADDRESS`, and say yes when the TV asks:
 
    ```sh
-   adb connect 192.168.1.30
+   adb connect YOUR-TV-ADDRESS
    adb install hither.apk
    ```
 
@@ -65,10 +65,10 @@ For anyone who already uses `adb`, Android's own tool
 #### Or ask your AI agent
 
 An agent that can run commands on your computer, such as Claude Code or Codex, can do steps 2 and 3. The computer and the TV need to
-be on the same network. Do step 1 yourself, then paste this, with your TV's address:
+be on the same network. Do step 1 yourself, then paste this, with your TV's address in place of `YOUR-TV-ADDRESS`:
 
 ```text
-Install Hither on my Android TV over adb. The TV's address is 192.168.1.30 and debugging is on.
+Install Hither on my Android TV over adb. The TV's address is YOUR-TV-ADDRESS and debugging is on.
 Download hither.apk and the .sha256 file from https://github.com/tomdebres/hither/releases/latest
 and check that they match. Get adb from Google's Platform Tools if I don't have it.
 Connect to the TV, wait while I accept the prompt on its screen, then install with "adb install -r".
