@@ -74,6 +74,10 @@ step 'the old name stays out (scripts/old-name)' scripts/old-name
 # The pinned Xcode and the minimum tvOS (devkit's scripts/xcode.sh, DECISIONS 394): a deployment target below it without
 # its reason, or an xcodebuild the pin isn't sourced for. Reads files only, under a second, on Linux too.
 step 'Xcode pin (scripts/xcode-pin.mjs)' scripts/xcode-pin.mjs
+# The Apple TV app draws with tvOS's own controls and glass (devkit's scripts/glass-lint.mjs, DECISIONS 429): a painted
+# bar, a fixed font, a raw colour outside Tokens.swift or a style that loses focus fails here. Reads files only, under a
+# second, on Linux too.
+step 'glass lint (scripts/glass-lint.mjs)' scripts/glass-lint.mjs tvos
 # The launcher icon, banner and logos are written from the masters in docs/brand/: a hand edit
 # to either side shows here (DECISIONS 72). Python's standard library, under a second.
 step 'brand drawables match docs/brand (scripts/brand-drawables --check)' scripts/brand-drawables --check

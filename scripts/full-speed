@@ -4,17 +4,20 @@
 #   scripts/full-speed <command> [<arg>]...
 #   scripts/full-speed --needed     # exit 0 if this process runs slow and launchd can lift it
 #
-# From bodyops scripts/full-speed (0baa1eb, 29 Oct): the code is the same but
-# for BODYOPS_ renamed HITHER_ and the job label (via shield-launcher). ./verify is its only caller.
+# devkit's templates/full-speed, copied in by kit-install --android; ./verify
+# re-runs itself through it. FULL_SPEED, FULL_SPEED_JOB and the job label are the
+# same in every repo that has it, and the label carries the pid, so two repos'
+# jobs never meet.
 #
 # Everything started from an Orca terminal, or from the coordinator's Claude
 # session, runs at background QoS (ps -o pri 4) on the M1 Max's two efficiency
 # cores: under load npm test took 6–12 min instead of 1, the iOS unit tests 12+
-# instead of 1.5, the archive 15 instead of 3 (29 Oct). Here, a fresh worktree's
-# unit tests after one edit took 247 s at 4 and 23 s at 31 (7 Nov). No process can lift its
-# own priority or its children's (taskpolicy -B succeeds and changes nothing),
-# but launchd starts a job afresh, and a ProcessType Interactive job runs at 31,
-# like an app (none or Standard gives 20).
+# instead of 1.5, the archive 15 instead of 3 (29 Oct), and an Android repo's unit
+# tests in a fresh worktree after one edit 247 s at 4 and 23 s at 31 (7 Nov).
+# No process can lift its own priority or its children's (taskpolicy -B
+# succeeds and changes nothing), but launchd starts a job afresh, and a
+# ProcessType Interactive job runs at 31, like an app (none or Standard gives
+# 20).
 #
 # So the command runs as a one-shot launchd job in the user's gui domain (the
 # login session: the keychain that codesign and git need is there), in the
@@ -32,11 +35,11 @@
 # launchctl print and the logs show no values.
 #
 # Where it isn't needed it runs the command in place: at normal priority
-# already, inside a full-speed job (HITHER_FULL_SPEED_JOB is set there), off
-# macOS, with no gui domain (ssh only), or with HITHER_FULL_SPEED=0.
+# already, inside a full-speed job (FULL_SPEED_JOB is set there), off
+# macOS, with no gui domain (ssh only), or with FULL_SPEED=0.
 set -uo pipefail
 
-PREFIX=com.tomdebres.hither.full-speed
+PREFIX=com.tomdebres.full-speed
 NORMAL=31        # the default QoS's priority; Orca's terminals give 4
 GRACE=30         # seconds a signalled command gets to stop before it is killed
 START=60         # seconds launchd gets to start the job
@@ -46,7 +49,7 @@ say() { printf 'full-speed: %s\n' "$*" >&2; }
 
 needed() {
   local pri
-  [ "${HITHER_FULL_SPEED:-1}" != 0 ] && [ -z "${HITHER_FULL_SPEED_JOB:-}" ] &&
+  [ "${FULL_SPEED:-1}" != 0 ] && [ -z "${FULL_SPEED_JOB:-}" ] &&
     [ "$(uname -s)" = Darwin ] && command -v launchctl >/dev/null &&
     launchctl print "$DOMAIN" >/dev/null 2>&1 || return 1
   pri=$(ps -o pri= -p $$ 2>/dev/null)
@@ -161,7 +164,7 @@ trap 'stop INT 2' INT
 trap 'stop TERM 15' TERM
 trap 'stop HUP 1' HUP
 
-HITHER_FULL_SPEED_JOB=$LABEL env -0 >"$DIR/env" &&
+FULL_SPEED_JOB=$LABEL env -0 >"$DIR/env" &&
   printf '%s\0' "$@" >"$DIR/args" &&
   printf '%s %s\n' "$caller_umask" "$(ulimit -n)" >"$DIR/limits" &&
   printf '%s' "$PWD" >"$DIR/cwd" &&
@@ -204,7 +207,7 @@ cat "$DIR/err" >&2 &
 ERR_CAT=$!
 LOADED=1   # from here on, cleanup boots it out, even half-loaded
 if ! why=$(launchctl bootstrap "$DOMAIN" "$DIR/job.plist" 2>&1); then
-  say "launchctl bootstrap failed (${why:-no reason given}); HITHER_FULL_SPEED=0 runs the command at this terminal's priority"
+  say "launchctl bootstrap failed (${why:-no reason given}); FULL_SPEED=0 runs the command at this terminal's priority"
   exit 125
 fi
 
