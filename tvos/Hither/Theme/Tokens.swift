@@ -22,6 +22,7 @@ import UIKit
 /// place of 189's and 190's black and greys): Seerr's slate for the ground and every surface, its indigo, its status
 /// colours; the structure, the focus and the controls stay tvOS's. They are Tailwind 3.4's default palette, with the
 /// Tailwind name beside each; this is the one file that names a raw colour.
+// glass-lint: allow-file fixed-colour: the theme's palette; the app is always dark, on Seerr's slate, so none has a light twin
 enum Tokens {
     /// The page: gray-900, Seerr's `body`.
     static let background = Color(hex: 0x111827)

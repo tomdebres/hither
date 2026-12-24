@@ -8,7 +8,7 @@
 
 Browse, search and request films and series on your own [Seerr](https://github.com/seerr-team/seerr) server, from the sofa.
 
-**[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [Install](#installing) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
+**[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [Install](#installing) &nbsp;·&nbsp; [Guide](docs/guide/signing-in.md) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
 
 <img src="docs/pictures/walk.webp" alt="On Android TV: moving through Trending, opening Spider-Man: Across the Spider-Verse and requesting it" width="860">
 
@@ -54,6 +54,13 @@ to install apps, or install it from a computer with `adb install`. Hither never 
 over the one you have and keeps your sign-in.
 
 **Apple TV:** in testing; not in the App Store yet.
+
+## Guide
+
+- [Signing in](docs/guide/signing-in.md): finding your server, and the ways in
+- [Requesting](docs/guide/requesting.md): films, series, and what the labels mean
+- [Approving](docs/guide/approving.md): from the TV, behind a PIN
+- [Common problems](docs/guide/problems.md): and how to report one
 
 ## Everything it does
 
