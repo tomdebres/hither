@@ -8,7 +8,7 @@
 
 Browse, search and request films and series on your own [Seerr](https://github.com/seerr-team/seerr) server, from the sofa.
 
-**[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [Install](#installing) &nbsp;·&nbsp; [Guide](docs/guide/signing-in.md) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
+**[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [How to install](docs/guide/installing.md) &nbsp;·&nbsp; [Guide](docs/guide/signing-in.md) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
 
 <img src="docs/pictures/walk.webp" alt="On Android TV: moving through Trending, opening Spider-Man: Across the Spider-Verse and requesting it" width="860">
 
@@ -48,15 +48,20 @@ The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the m
 
 ## Installing
 
-**Android TV and Google TV** (Android 9 or later): download the `.apk` from
-[the latest release](https://github.com/tomdebres/hither/releases/latest) and open it on the TV, from an app the TV allows
-to install apps, or install it from a computer with `adb install`. Hither never updates itself: a later release installs
-over the one you have and keeps your sign-in.
+**Android TV and Google TV** (Android 9 or later). Hither isn't in the Play Store yet, so it takes a few more steps, once:
+
+1. In the TV's Settings, open System, then About, and press OK on **Android TV OS build** seven times.
+2. Install **Downloader by AFTVnews** from the Play Store on the TV.
+3. In Downloader, type the code **`6285894`** and choose **Load**.
+4. Allow Downloader to install apps when the TV asks, then choose **Install**.
+
+**[Every step in full](docs/guide/installing.md)**, with installing from a computer, updating, and what to do if the TV refuses.
 
 **Apple TV:** in testing; not in the App Store yet.
 
 ## Guide
 
+- [Installing](docs/guide/installing.md): getting Hither onto the TV, and updating it
 - [Signing in](docs/guide/signing-in.md): finding your server, and the ways in
 - [Requesting](docs/guide/requesting.md): films, series, and what the labels mean
 - [Approving](docs/guide/approving.md): from the TV, behind a PIN

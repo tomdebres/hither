@@ -1,6 +1,6 @@
 # Signing in
 
-**Guide:** Signing in · [Requesting](requesting.md) · [Approving](approving.md) · [Common problems](problems.md)
+**Guide:** [Installing](installing.md) · Signing in · [Requesting](requesting.md) · [Approving](approving.md) · [Common problems](problems.md)
 
 You need a Seerr server that you, or someone you know, runs. Hither has no server and no accounts of its own.
 

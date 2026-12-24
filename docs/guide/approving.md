@@ -1,6 +1,6 @@
 # Approving
 
-**Guide:** [Signing in](signing-in.md) · [Requesting](requesting.md) · Approving · [Common problems](problems.md)
+**Guide:** [Installing](installing.md) · [Signing in](signing-in.md) · [Requesting](requesting.md) · Approving · [Common problems](problems.md)
 
 A parent, or whoever looks after the server, can approve and decline requests from the TV. The TV keeps the family's own account,
 and approving sits behind a 4-digit PIN.

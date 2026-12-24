@@ -1,6 +1,6 @@
 # Common problems
 
-**Guide:** [Signing in](signing-in.md) · [Requesting](requesting.md) · [Approving](approving.md) · Common problems
+**Guide:** [Installing](installing.md) · [Signing in](signing-in.md) · [Requesting](requesting.md) · [Approving](approving.md) · Common problems
 
 ## Hither can't find my server
 
@@ -38,10 +38,9 @@ Hither passes requests to Seerr and shows what Seerr says back. If a request sta
 When your server doesn't keep its own copies of pictures, the TV fetches them from TMDB (`image.tmdb.org`). An ad blocker or
 a filter on your network can stop that.
 
-## Updating Hither
+## Installing or updating Hither
 
-Hither doesn't update itself. Download [the latest release](https://github.com/tomdebres/hither/releases/latest) and install it
-over the one you have. Your sign-in stays.
+The steps, and what to do if the TV refuses, are in [Installing](installing.md). Hither doesn't update itself.
 
 ## Still stuck?
 
