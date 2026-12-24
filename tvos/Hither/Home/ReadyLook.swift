@@ -80,6 +80,8 @@ final class ReadyLook {
             TitleArtStore(defaults: defaults).forget()
             ReadyShelf().clear()
         }
+        // The posters and pictures it looked at: what a household asks for shows in them (DECISIONS 438).
+        ImageLoader.shared.forget()
     }
 }
 
@@ -264,7 +266,7 @@ final class ReadyShelf {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 20
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     /// Writes the shelf for [ready]; nothing once [epoch] is no longer current (a sign-out while the look was out).
@@ -322,8 +324,28 @@ enum BackgroundLook {
     @MainActor
     static func run() async {
         schedule()
-        let gateway = SessionGateway()
-        guard case .signedIn(let session) = await gateway.restore() else { return }
-        await ReadyLook().look(baseUrl: session.baseUrl, userId: session.user.id, gateway: gateway, background: true)
+        await run(gateway: SessionGateway(), admin: AdminGateway())
+    }
+
+    /// One run. An account that ends in it goes as it does under a page, and why is kept for the next opening to say
+    /// (DECISIONS 438): before, the reason was lost, and the admin and the Top Shelf stayed.
+    @MainActor
+    static func run(gateway: SessionGateway, admin: AdminGateway, defaults: UserDefaults = .standard) async {
+        // With no account there is nothing to look for, and a reason kept earlier waits for the opening.
+        guard gateway.storedServer() != nil else { return }
+        var ended: EndedAccount?
+        gateway.onLost = { ended = EndedAccount(failure: $0, server: $1) }
+        switch await gateway.restore() {
+        case .signedIn(let session):
+            await ReadyLook(defaults: defaults).look(baseUrl: session.baseUrl, userId: session.user.id, gateway: gateway, background: true)
+        case .rejected(let failure, let server):
+            ended = EndedAccount(failure: failure, server: server)
+        default:
+            return
+        }
+        guard let ended else { return }
+        ended.keep(defaults)
+        ReadyLook.forget(defaults: defaults)
+        await admin.remove()
     }
 }

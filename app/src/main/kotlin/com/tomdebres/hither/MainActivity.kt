@@ -167,7 +167,7 @@ fun HitherApp(
                     serverTitle = screen.offer?.title,
                     address = screen.offer?.address(),
                 )
-                is SignInPage.Code -> CodeSignInScreen(page, onNewCode = session::newCode, onCancel = session::closePage, serverTitle = screen.offer?.title)
+                is SignInPage.Code -> CodeSignInScreen(page, onNewCode = session::newCode, onCancel = session::closePage, serverTitle = screen.offer?.title, address = screen.offer?.address())
             }
         }
         is Screen.Home -> HomeScreen(screen, access, onSignOut = session::signOut, link = link, onLinkTaken = onLinkTaken, side = side, startOnTrending = startOnTrending, admin = admin, adminCalls = adminCalls)

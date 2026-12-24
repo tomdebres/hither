@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -179,6 +180,9 @@ class AdminGateway(
         val cookies = AcceptAllCookiesStorage()
         val client = SeerrClient(engine(), request.baseUrl, cookies, Diagnostics.log)
         val user = try {
+            // The settings first, as every sign-in: with Seerr's CSRF protection on, a client that has asked nothing yet
+            // has no token to send, and the right password was refused (DECISIONS 438).
+            client.publicSettings()
             client.signIn(request.email, request.password)
         } catch (e: CancellationException) {
             client.close()
@@ -236,19 +240,30 @@ class AdminGateway(
 
     override suspend fun remove() = lock.withLock { removeLocked() }
 
-    private suspend fun removeLocked() {
-        dropPending()
+    private suspend fun removeLocked() = endSessions(forgetKept())
+
+    /**
+     * The TV forgets the kept account, whatever becomes of the caller; it is returned for [endSessions]. Before the server
+     * is asked anything: one that did not answer kept the account here meanwhile, and Hither closed then kept it for good
+     * (DECISIONS 438).
+     */
+    private suspend fun forgetKept(): KeptAdmin? {
         endActive()
-        val kept = runCatching { store.admin() }.getOrNull()
+        return withContext(NonCancellable) {
+            runCatching { store.admin() }.getOrNull().also { runCatching { store.clear() } }
+        }
+    }
+
+    /** Best effort: the forgotten account's session ends on its server too, and that of one signed in and not kept. */
+    private suspend fun endSessions(kept: KeptAdmin?) {
+        dropPending()
         if (kept != null && kept.cookies.isNotEmpty()) {
-            // Best effort: the session ends on the server too. The TV forgets it either way.
             val cookies = AcceptAllCookiesStorage()
             kept.cookies.forEach { cookies.addCookie(Url(kept.baseUrl), it.toCookie()) }
             val client = SeerrClient(engine(), kept.baseUrl, cookies, Diagnostics.log)
             runCatching { client.signOut() }
             client.close()
         }
-        runCatching { store.clear() }
     }
 
     private suspend fun dropPending() {
@@ -258,8 +273,10 @@ class AdminGateway(
         waiting.client.close()
     }
 
-    override suspend fun switchIn(pin: String): AdminSwitch = lock.withLock {
-        val closingsAtStart = closings
+    // Closings are counted from the press, not from its turn: a PIN closed at once stops it too (DECISIONS 438).
+    override suspend fun switchIn(pin: String): AdminSwitch = switchIn(pin, closingsAtStart = closings)
+
+    private suspend fun switchIn(pin: String, closingsAtStart: Int): AdminSwitch = lock.withLock {
         val kept = try {
             store.admin()
         } catch (e: CancellationException) {
@@ -267,22 +284,18 @@ class AdminGateway(
         } catch (_: Exception) {
             null
         } ?: return@withLock AdminSwitch.NoneKept
-        // The PIN first, against the kept tries; slow on purpose, so off the main thread.
-        val (check, tries) = withContext(Dispatchers.Default) { checkPin(kept.tries, clock(), pin, kept.pin::matches) }
-        if (tries != kept.tries) {
-            if (check == PinCheck.Removed) {
-                removeLocked()
-                return@withLock AdminSwitch.Pin(check)
+        // The PIN first, against the kept tries; slow on purpose, so off the main thread. Checking and keeping the try are
+        // one step that leaving the screen does not stop: a PIN checked and not counted could be guessed for free (438).
+        var removed: KeptAdmin? = null
+        val check = withContext(NonCancellable) {
+            val (check, tries) = withContext(Dispatchers.Default) { checkPin(kept.tries, clock(), pin, kept.pin::matches) }
+            if (tries != kept.tries) {
+                // A store that will not keep a wrong try still answers it as wrong.
+                if (check == PinCheck.Removed) removed = forgetKept() else runCatching { store.save(kept.copy(tries = tries)) }
             }
-            try {
-                store.save(kept.copy(tries = tries))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // A store that will not keep a wrong try must not let the PIN be guessed for free.
-                if (check != PinCheck.Right) return@withLock AdminSwitch.Pin(check)
-            }
+            check
         }
+        if (check == PinCheck.Removed) endSessions(removed)
         if (check != PinCheck.Right) return@withLock AdminSwitch.Pin(check)
         // The session: opened from the kept cookies, signed in again from the password when it has ended
         // or is past 25 days (Seerr's last 30, and use does not extend them).

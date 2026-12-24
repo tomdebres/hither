@@ -11,7 +11,11 @@ import io.ktor.client.plugins.cookies.CookiesStorage
  * only place a session lives and forgetting it signs the device out; `DarwinSessionTest` goes red if
  * that ever changes. The Darwin engine has no connect timeout: the client's request timeout applies.
  */
-fun darwinEngine(): HttpClientEngine = Darwin.create()
+fun darwinEngine(): HttpClientEngine = Darwin.create {
+    // Nothing a server answers is written to the device's disk: with Apple's own cache the answers outlived a sign-out
+    // (DECISIONS 438).
+    configureSession { setURLCache(null) }
+}
 
 /**
  * A [SeerrClient] for [baseUrl] on tvOS: the Darwin engine and the given cookie storage. [tmdbImages] is TMDB's image

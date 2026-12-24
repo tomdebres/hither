@@ -96,6 +96,9 @@ fun SidePanel(
             withFrameNanos { }
             if (runCatching { (entry ?: rows).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
+        // The entry can take no focus (every season past the quota): the first row that can. Before, focus stayed on the
+        // page under the panel (DECISIONS 438).
+        if (entry != null) runCatching { rows.requestFocus() }
     }
     // An open list's row takes focus back as the list closes.
     LaunchedEffect(scope.backTo) {

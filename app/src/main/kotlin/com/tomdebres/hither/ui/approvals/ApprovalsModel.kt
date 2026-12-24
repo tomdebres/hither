@@ -17,6 +17,8 @@ import com.tomdebres.hither.core.rules.afterDecision
 import com.tomdebres.hither.core.rules.decisionsFor
 import com.tomdebres.hither.core.rules.mayDecide
 import com.tomdebres.hither.core.rules.nextToDecide
+import com.tomdebres.hither.core.rules.pageCount
+import com.tomdebres.hither.core.rules.pageSkip
 import com.tomdebres.hither.core.rules.requestRows
 import com.tomdebres.hither.core.rules.requestTitle
 import com.tomdebres.hither.core.rules.wantsNextPage
@@ -179,6 +181,13 @@ class ApprovalsModel(
     private var generation = 0
     private var pages = 0
     private var totalPages = 1
+
+    /**
+     * How many requests the decisions made here have taken off the server's Pending since the list was read. Its pages
+     * are counted in rows from the top, so the next one is asked for that many rows earlier: without it, as many
+     * undecided requests as were decided were passed over until the queue was opened again (DECISIONS 438).
+     */
+    private var gone = 0
     private var waiting: Pair<MediaRequest, Boolean>? = null
     private val titleSlots = Semaphore(4)
 
@@ -186,10 +195,14 @@ class ApprovalsModel(
 
     /** The page has come up: the rights read again, and the list from the top. */
     fun open() {
+        readRights()
+        load()
+    }
+
+    private fun readRights() {
         scope.launch {
             approver = runCatching { withContext(work) { source.me() } }.getOrNull()
         }
-        load()
     }
 
     /** A filter chosen: the list under it, from the top. */
@@ -205,6 +218,8 @@ class ApprovalsModel(
      */
     fun retry() {
         if (loading) return
+        // The rights could not be read as the queue opened: its rows would have no Approve or Decline for good (438).
+        if (approver == null) readRights()
         if (rows.isNotEmpty() && failed) {
             retryingMore = true
             nextPage()
@@ -249,6 +264,7 @@ class ApprovalsModel(
                 onDecided(Decided.Failed)
                 return@launch
             }
+            if (filter == RequestFilter.PENDING) gone++
             waiting = request to approve
             focusAfter = nextToDecide(requests, requestId)?.let { FocusAfter.Row(it) } ?: FocusAfter.Filters
             onDecided(Decided.Done(name, approve))
@@ -274,6 +290,7 @@ class ApprovalsModel(
         val generation = ++generation
         requests = emptyList()
         pages = 0
+        gone = 0
         totalPages = 1
         failed = false
         retryingMore = false
@@ -296,6 +313,7 @@ class ApprovalsModel(
         val generation = ++generation
         val upTo = (pages.coerceAtLeast(1)) * TAKE
         loading = true
+        val before = gone
         scope.launch {
             val fresh = try {
                 withContext(work) { source.page(filter, 0, upTo) }
@@ -308,7 +326,9 @@ class ApprovalsModel(
             loading = false
             if (fresh != null) {
                 requests = fresh.results
-                totalPages = (fresh.pageInfo.results + TAKE - 1) / TAKE
+                // One decided while the list was out may or may not be in it: counted, so that nothing is passed over.
+                gone -= before
+                totalPages = pageCount(fresh.pageInfo.results, TAKE, gone)
                 fetchTitles()
             }
             if (retryingMore || failed) {
@@ -327,8 +347,16 @@ class ApprovalsModel(
     }
 
     private suspend fun take(generation: Int, page: Int) {
+        val filter = filter
         val answer = try {
-            withContext(work) { source.page(filter, (page - 1) * TAKE, TAKE) }
+            var before = gone
+            var got = withContext(work) { source.page(filter, pageSkip(page, TAKE, before), TAKE) }
+            // Asked again if a decision landed meanwhile: the rows had moved up under it.
+            while (gone != before && this.generation == generation) {
+                before = gone
+                got = withContext(work) { source.page(filter, pageSkip(page, TAKE, before), TAKE) }
+            }
+            got
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -344,7 +372,7 @@ class ApprovalsModel(
         val known = requests.mapTo(HashSet()) { it.id }
         requests = if (page == 1) answer.results else requests + answer.results.filter { known.add(it.id) }
         pages = page
-        totalPages = (answer.pageInfo.results + TAKE - 1) / TAKE
+        totalPages = pageCount(answer.pageInfo.results, TAKE, gone)
         loading = false
         fetchTitles()
     }

@@ -134,3 +134,18 @@ fun requestCard(row: RequestRow, title: RequestTitle?): TitleCard = TitleCard(
 )
 
 private fun year(date: String?): String? = date?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+
+/**
+ * Where page [page] of a list of requests starts, [take] a page: Seerr counts from the top of the list as it is now, so
+ * the [gone] requests decided or cancelled here since it was read have moved every later one up. Without them as many
+ * were passed over as had gone (DECISIONS 438).
+ */
+fun pageSkip(page: Int, take: Int, gone: Int): Int = ((page - 1) * take - gone).coerceAtLeast(0)
+
+/**
+ * How many pages of [take] a list has by the server's count of [results], with the [gone] that left it since its first
+ * page was read. Counted in Long: a count near Int's end, which only a broken server sends, wrapped here and stopped the
+ * Apple TV app in Swift (438).
+ */
+fun pageCount(results: Int, take: Int, gone: Int): Int =
+    ((results.toLong() + gone + take - 1) / take).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()

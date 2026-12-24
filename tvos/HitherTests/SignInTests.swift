@@ -46,6 +46,29 @@ final class PlexIdentityTests: XCTestCase {
     }
 }
 
+/// The Keychain outlives the app, its defaults do not (DECISIONS 438): a new install starts signed out, an update does not.
+final class InstallTests: XCTestCase {
+    private let suite = "hither-tests-install"
+
+    override func setUp() { UserDefaults().removePersistentDomain(forName: suite) }
+    override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
+
+    func testANewInstallIsNewOnce() {
+        let defaults = UserDefaults(suiteName: suite)!
+        XCTAssertTrue(Install.isNew(defaults))
+        XCTAssertFalse(Install.isNew(defaults), "the next start is not")
+    }
+
+    /// Every build before the mark noted when it last looked as soon as the home came up: that is an update, still signed in.
+    func testAnUpdateIsNotNew() {
+        let defaults = UserDefaults(suiteName: suite)!
+        DeviceLastSeen(defaults: defaults).lastLookAt = 1_800_000_000_000
+        XCTAssertFalse(Install.isNew(defaults))
+        DeviceLastSeen(defaults: defaults).forget()
+        XCTAssertFalse(Install.isNew(defaults), "marked: signing out does not make it new")
+    }
+}
+
 /// Where plex.tv is: plex.tv itself unless a debug build's environment names the fake (release: always plex.tv, which
 /// `scripts/tvos-testflight` checks in the built binary).
 final class PlexAddressTests: XCTestCase {
@@ -404,6 +427,74 @@ final class MediaSignInGatewayTests: XCTestCase {
         guard case .rejected(let failure, let server) = await gateway.restore() else { return XCTFail("rejected at launch") }
         XCTAssertEqual(failure, .sessionEnded)
         XCTAssertEqual(server, try fake)
+    }
+
+    // MARK: - DECISIONS 438: what the reviews before 0.8.1 found
+
+    private func signedIn() async throws -> SessionGateway {
+        let gateway = try gateway()
+        _ = try await gateway.signIn(SignInRequest(baseUrl: try fake, email: "family@example.invalid", password: "right-password"))
+        return gateway
+    }
+
+    /// Whether the Keychain still holds a session for the fake.
+    private func sessionKept() throws -> Bool {
+        SecItemCopyMatching([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: SessionItem.service,
+                             kSecAttrAccount as String: try fake] as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// Signing out leaves neither the account nor its session, with a client open or without one.
+    func testSignOutLeavesNothing() async throws {
+        let gateway = try await signedIn()
+        XCTAssertTrue(try sessionKept())
+        await gateway.signOut()
+        XCTAssertNil(try AccountStore().load())
+        XCTAssertFalse(try sessionKept())
+        _ = try await signedIn()
+        await (try self.gateway()).signOut()
+        XCTAssertNil(try AccountStore().load())
+        XCTAssertFalse(try sessionKept(), "a gateway that never opened a client signs out too")
+    }
+
+    /// A server that does not answer holds a sign-out for five seconds, not for the client's thirty.
+    func testTheServerIsToldBriefly() async {
+        let start = ContinuousClock.now
+        await SessionGateway.briefly(.milliseconds(200)) { try await Task.sleep(for: .seconds(4)) }
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+
+    /// The background refresh finds the account over: the reason waits for the next opening, which says it once; the admin
+    /// goes with the account.
+    func testAnAccountThatEndsInTheBackgroundIsSaidAtTheNextOpening() async throws {
+        let defaults = UserDefaults(suiteName: suite)!
+        try await post("/fake/signin?type=jellyfin&newlogin=0")
+        _ = try await (try gateway()).signInWithMediaServer(SignInRequest(baseUrl: try fake, email: "robin", password: "robin-password"))
+        try await post("/fake/expire")
+        try await post("/fake/signin?mediaserver=0")
+        let approver = MemoryAdminStore()
+        approver.kept = KeptAdmin(baseUrl: "http://localhost:1", email: "a@example.invalid", password: "p", userId: 9, displayName: "Approver",
+                                  pin: try XCTUnwrap(PinHash.of("2580", iterations: 1_000)))
+        await BackgroundLook.run(gateway: SessionGateway(defaults: defaults), admin: AdminGateway(store: approver), defaults: defaults)
+        XCTAssertNil(try AccountStore().load(), "forgotten")
+        XCTAssertNil(approver.kept, "the admin with it")
+        // A second refresh finds nobody and uses nothing up.
+        await BackgroundLook.run(gateway: SessionGateway(defaults: defaults), admin: AdminGateway(store: approver), defaults: defaults)
+        guard case .rejected(.methodOff, nil) = await SessionGateway(defaults: defaults).restore() else { return XCTFail("the reason") }
+        guard case .noAccount = await SessionGateway(defaults: defaults).restore() else { return XCTFail("said once") }
+    }
+
+    /// Hither was suspended while the refresh found its account over: its next call goes to the form with the reason.
+    func testAnAccountClearedMeanwhileIsLostAtTheNextCall() async throws {
+        let gateway = try await signedIn()
+        try AccountStore().clear()
+        EndedAccount(failure: .wrongCredentials, server: nil).keep()
+        try await post("/fake/expire")
+        do {
+            _ = try await gateway.call { try await $0.me() }
+            XCTFail("nobody is signed in")
+        } catch {}
+        XCTAssertEqual(lost.map { $0.0 }, [.wrongCredentials])
+        XCTAssertNil(EndedAccount.take(), "said")
     }
 
     /// plex.tv is sent the product name and this install's client identifier and nothing else, the same id each time;

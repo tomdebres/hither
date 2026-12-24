@@ -77,8 +77,16 @@ final class ImageLoader: @unchecked Sendable {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 128 << 20)
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         decoded.countLimit = 300
+    }
+
+    /// Signed out: no picture stays, in memory or on disk; nor any answer Apple's own cache kept for an earlier build,
+    /// whose calls to the server went through it (DECISIONS 438).
+    func forget() {
+        decoded.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+        URLCache.shared.removeAllCachedResponses()
     }
 
     /// The picture at [url], decoded just large enough to fill [pixels] (cropped to fill, as it is drawn); nil if it
@@ -121,5 +129,16 @@ final class ImageLoader: @unchecked Sendable {
         ] as CFDictionary
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail) else { return nil }
         return UIImage(cgImage: cgImage)
+    }
+}
+
+/// A picture's address is followed no further than the server it names, as Android's loader and the API client do
+/// (REVIEW.md, DECISIONS 438).
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }

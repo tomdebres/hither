@@ -330,7 +330,7 @@ struct SeasonRun: Equatable {
     static func runs(_ seasons: [SeasonLine]) -> [SeasonRun] {
         var runs: [SeasonRun] = []
         for season in seasons where !season.badges.isEmpty {
-            if let run = runs.last, run.first != 0, season.number != 0, season.number == run.last + 1, run.badges == season.badges {
+            if let run = runs.last, run.first != 0, season.number != 0, season.number == run.last &+ 1, run.badges == season.badges {
                 runs[runs.count - 1] = SeasonRun(first: run.first, last: season.number, badges: run.badges)
             } else {
                 runs.append(SeasonRun(first: season.number, last: season.number, badges: season.badges))

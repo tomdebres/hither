@@ -24,7 +24,7 @@ import com.tomdebres.hither.core.rules.discoverPlan
 import com.tomdebres.hither.core.rules.recentlyAddedResult
 import com.tomdebres.hither.core.rules.StatusBadge
 import com.tomdebres.hither.core.rules.TitleCard
-import com.tomdebres.hither.core.rules.appendPage
+import com.tomdebres.hither.core.rules.rowPage
 import com.tomdebres.hither.core.rules.titleCard
 import com.tomdebres.hither.core.rules.rowWantsNextPage
 import com.tomdebres.hither.core.rules.withBadge
@@ -383,7 +383,7 @@ class DiscoverModel(
         }
         // Appended here, on the main thread, to the row as it is now: a badge refresh that
         // landed meanwhile is kept.
-        row.cards = appendPage(row.cards, answer.page.results, answer.images, session.settings, session.user.permissions)
+        row.cards = rowPage(row.row, row.cards, answer.page.results, answer.images, session.settings, session.user.permissions)
         row.page = page
         row.totalPages = answer.page.totalPages
         row.loading = false

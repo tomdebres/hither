@@ -3,19 +3,21 @@ import SwiftUI
 
 @main
 struct HitherApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
 
     init() {
+        // Before anything reads the Keychain.
+        if Install.isNew() { Install.clearKeychain() }
         #if DEBUG
         // The UI tests start signed out: the account and every session cookie forgotten. Debug builds only.
         if CommandLine.arguments.contains("-hither-reset") {
-            for service in [AccountStore.service, "com.tomdebres.heerr.session", AdminStore.service] {
-                SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
-            }
+            Install.clearKeychain()
+            _ = EndedAccount.take()
             // And what a sign-out forgets: the look's snapshot, the kept names and the Top Shelf's file.
             ReadyLook.forget()
         }
         #endif
+        _model = State(initialValue: AppModel())
     }
 
     var body: some Scene {

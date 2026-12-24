@@ -112,6 +112,20 @@ final class AdminGuardTests: XCTestCase {
         XCTAssertNil(admin.active)
     }
 
+    /// DECISIONS 438: the TV forgets the account before its server is told, which may never answer.
+    func testForgottenBeforeItsServerIsTold() async throws {
+        try keep()
+        store.kept?.session = "[]"
+        var keptWhenTold: [Bool] = []
+        let admin = AdminGateway(store: store, hash: { PinHash.of($0, iterations: 1_000) }, makeClient: { [store] _, cookies in
+            keptWhenTold.append(store.kept != nil)
+            return DarwinKt.darwinSeerrClient(baseUrl: "http://localhost:1", cookies: cookies, failures: nil, tmdbImages: ImageSource.companion.TMDB_IMAGES)
+        })
+        await admin.remove()
+        XCTAssertEqual(keptWhenTold, [false], "told, with the account gone already")
+        XCTAssertNil(admin.keptName)
+    }
+
     /// The tries are in the record, so a restart (a new gateway) carries on from them.
     func testTriesSurviveARestart() async throws {
         try keep()
@@ -246,6 +260,35 @@ final class AdminServerTests: XCTestCase {
         guard case .switchedIn = await admin.switchIn("2580") else { return XCTFail("switched in a third time") }
         admin.closed()
         XCTAssertNil(admin.active, "Hither left the front")
+    }
+
+    /// DECISIONS 438: Menu while the PIN is checked closed it, and the admin came on all the same.
+    func testClosingThePinStopsTheSwitch() async throws {
+        let admin = gateway()
+        _ = await admin.signIn(try approver(), family: try await family())
+        _ = await admin.setPin("2580")
+        var ins = 0
+        let model = AdminSwitchModel(admin: admin, onIn: { _ in ins += 1 }, onGone: { _ in })
+        let typed = Task { await model.pin("2580") }
+        while !{ if case .checking = model.note { true } else { false } }() { await Task.yield() }
+        model.closed()
+        await typed.value
+        XCTAssertNil(admin.active)
+        XCTAssertEqual(ins, 0)
+        // Closing it once the admin is in (as the page does) leaves the admin in.
+        let again = AdminSwitchModel(admin: admin, onIn: { _ in ins += 1 }, onGone: { _ in })
+        await again.pin("2580")
+        again.closed()
+        XCTAssertNotNil(admin.active)
+        XCTAssertEqual(ins, 1)
+    }
+
+    /// DECISIONS 438: the admin's sign-in works with Seerr's CSRF protection on, as the family's does.
+    func testSignsInWithTheCsrfProtectionOn() async throws {
+        let family = try await family()
+        try await post("/fake/server?csrf=1")
+        let answer = await gateway().signIn(try approver(), family: family)
+        XCTAssertEqual(answer, .accepted(.approver, displayName: "Approver"))
     }
 
     /// Lost rights: kept, not switched to. Removing signs the session out and forgets everything.
@@ -486,7 +529,7 @@ final class ApprovalsModelTests: XCTestCase {
         var held = false
     }
 
-    private func queue(_ script: Script) -> ApprovalsModel {
+    private func queue(_ script: Script, settles: Bool = false) -> ApprovalsModel {
         ApprovalsModel(source: ApprovalsSource(
             me: { self.approver },
             page: { _, skip, take in
@@ -496,8 +539,58 @@ final class ApprovalsModelTests: XCTestCase {
                 return self.page(Array(script.pending.dropFirst(Int(skip)).prefix(Int(take))), total: script.pending.count)
             },
             title: { _, id in RequestTitle(title: "Title \(id)", year: nil, poster: nil, backdrop: nil) },
-            decide: { _, _ in throw SeerrException.NotPending(serverMessage: nil).asError() }
+            decide: { id, _ in
+                guard settles else { throw SeerrException.NotPending(serverMessage: nil).asError() }
+                // A decided request leaves Seerr's Pending, as on a server.
+                script.pending.removeAll { $0 == Int(id) }
+                return self.page([Int(id)]).results[0]
+            }
         ))
+    }
+
+    /// Android's test (DECISIONS 438): each decision takes a request off the server's Pending, and the next page passed
+    /// over as many.
+    func testEveryPendingRequestIsShownHoweverManyWereDecidedBeforeTheNextPage() async throws {
+        let script = Script()
+        script.pending = Array(1...25)
+        let model = queue(script, settles: true)
+        model.open()
+        try await waitFor("the first page and the rights") { model.rows.count == 10 && model.approver != nil }
+        for id in 1...5 {
+            model.decide(Int32(id), approve: true)
+            try await waitFor("decision \(id)") { model.focusAfter != nil }
+            model.focusMoved()
+        }
+        model.focused(9)
+        try await waitFor("the second page") { model.rows.count > 10 && !model.loading }
+        model.focused(model.rows.count - 1)
+        try await waitFor("the third page") { script.skips.count == 3 && !model.loading }
+        XCTAssertEqual(model.rows.map(\.id), Array(1...25))
+        XCTAssertEqual(script.skips, [0, 5, 15])
+    }
+
+    /// Android's test (438): Try Again reads the rights again when they could not be read as the queue opened.
+    func testTryAgainReadsTheRightsThatFailed() async throws {
+        var fails = true
+        let model = ApprovalsModel(source: ApprovalsSource(
+            me: {
+                if fails { throw URLError(.timedOut) }
+                return self.approver
+            },
+            page: { _, _, _ in
+                if fails { throw URLError(.timedOut) }
+                return self.page([1, 2])
+            },
+            title: { _, id in RequestTitle(title: "Title \(id)", year: nil, poster: nil, backdrop: nil) },
+            decide: { _, _ in throw CancellationError() }
+        ))
+        model.open()
+        try await waitFor("the failure") { model.rightsRead && model.failed && !model.loading }
+        fails = false
+        model.retry()
+        try await waitFor("the rows") { model.rows.count == 2 }
+        try await waitFor("the rights") { model.mayDecide }
+        XCTAssertTrue(model.decisions(model.rows[0]))
     }
 
     /// DECISIONS 376 (Android's 365): a later page that fails keeps the rows, and Try Again asks for that page, once,

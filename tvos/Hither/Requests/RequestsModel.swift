@@ -78,6 +78,8 @@ final class RequestsModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pages: Int32 = 0
     @ObservationIgnored private var totalPages: Int32 = 1
+    /// Requests cancelled here since the list was read: the next page is asked for that many rows earlier (DECISIONS 438).
+    @ObservationIgnored private var gone: Int32 = 0
     @ObservationIgnored private var rereading = false
 
     /// Seerr's own page size for the requests list.
@@ -130,6 +132,7 @@ final class RequestsModel {
         }
         let generation = generation
         let take = pages * Self.take
+        let before = gone
         rereading = true
         Task {
             defer { rereading = false }
@@ -140,7 +143,12 @@ final class RequestsModel {
             let focusedKey = rows.indices.contains(focusedIndex) ? rows[focusedIndex].key : nil
             let onTop = focusedIndex == 0
             rows = updated
-            totalPages = Self.pages(of: fresh)
+            // One cancelled while the list was out may or may not be in it: counted, so that nothing is passed over.
+            gone -= before
+            totalPages = pages(of: fresh)
+            // A later page had failed, and the list has since shrunk to the pages read: nothing is left to try again for
+            // (Android's rule).
+            if pages >= totalPages { failed = false }
             if onTop {
                 if updated.first?.key != focusedKey { newTop += 1 }
                 focusedIndex = 0
@@ -190,6 +198,7 @@ final class RequestsModel {
             let outcome: CancelOutcome
             do {
                 try await source.cancel(row.id)
+                gone += 1
                 outcome = .cancelled(id: row.id, title: name)
             } catch where Kotlin.isRefused(error) {
                 outcome = .notPending
@@ -216,6 +225,7 @@ final class RequestsModel {
         let generation = generation
         rows = []
         pages = 0
+        gone = 0
         totalPages = 1
         focusedIndex = 0
         failed = false
@@ -233,9 +243,15 @@ final class RequestsModel {
     }
 
     private func take(_ generation: Int, page: Int32) async {
-        let answer: RequestPage
+        var answer: RequestPage
         do {
-            answer = try await source.page((page - 1) * Self.take, Self.take)
+            var before = gone
+            answer = try await source.page(RequestsKt.pageSkip(page: page, take: Self.take, gone: before), Self.take)
+            // Asked again if a cancel landed meanwhile: the rows had moved up under it.
+            while gone != before, self.generation == generation {
+                before = gone
+                answer = try await source.page(RequestsKt.pageSkip(page: page, take: Self.take, gone: before), Self.take)
+            }
         } catch {
             if self.generation == generation {
                 loading = false
@@ -248,7 +264,7 @@ final class RequestsModel {
         guard self.generation == generation else { return }
         rows = page == 1 ? RequestsKt.requestRows(requests: answer.results) : RequestsKt.appendRequests(rows: rows, page: answer.results)
         pages = page
-        totalPages = Self.pages(of: answer)
+        totalPages = pages(of: answer)
         loading = false
         retrying = false
         retryingMore = false
@@ -264,7 +280,7 @@ final class RequestsModel {
     }
 
     /// How many pages of [take] the server's count makes; a refresh reads them all at once.
-    private static func pages(of page: RequestPage) -> Int32 {
-        (page.pageInfo.results + take - 1) / take
+    private func pages(of page: RequestPage) -> Int32 {
+        RequestsKt.pageCount(results: page.pageInfo.results, take: Self.take, gone: gone)
     }
 }

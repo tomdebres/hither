@@ -147,7 +147,7 @@ final class IssuesModel {
         issues = page == 1 ? answer.results : issues + answer.results.filter { !known.contains($0.id) }
         rows = IssuesKt.issueRows(issues: issues)
         pages = page
-        totalPages = (answer.pageInfo.results + Self.take - 1) / Self.take
+        totalPages = RequestsKt.pageCount(results: answer.pageInfo.results, take: Self.take, gone: 0)
         loading = false
         names.want(rows.compactMap { row in
             guard let key = row.titleKey, let type = row.type else { return nil }

@@ -63,6 +63,8 @@ fun CodeSignInScreen(
     onCancel: () -> Unit,
     /** The server's name, the page's title (tvOS's); none, no title. */
     serverTitle: String? = null,
+    /** Where this sign-in goes and whether in the clear, as every other sign-in page says it (DECISIONS 400, 438). */
+    address: String? = null,
 ) {
     val cancel = remember { FocusRequester() }
     val again = remember { FocusRequester() }
@@ -87,6 +89,9 @@ fun CodeSignInScreen(
                 modifier = Modifier.semantics { heading() }.testTag("code heading"),
                 style = HitherType.Title.copy(color = Tokens.Text),
             )
+            if (address != null) {
+                BasicText(address, modifier = Modifier.padding(top = 4.dp).testTag("found"), style = HitherType.Body.copy(color = Tokens.TextSecondary))
+            }
             if (stuck) {
                 val failure = page.failure?.message(if (plex) MediaServerKind.PLEX else MediaServerKind.JELLYFIN).orEmpty()
                 val expired = page.state == CodeState.EXPIRED
@@ -163,7 +168,8 @@ private fun Waiting(page: SignInPage.Code, cancel: FocusRequester, onCancel: () 
         PlainButton(
             text = stringResource(R.string.code_cancel),
             onClick = onCancel,
-            modifier = Modifier.widthIn(min = 140.dp).focusRequester(cancel).testTag("cancel"),
+            modifier = Modifier.width(140.dp).focusRequester(cancel).testTag("cancel"),
+            centred = true,
         )
     }
 }

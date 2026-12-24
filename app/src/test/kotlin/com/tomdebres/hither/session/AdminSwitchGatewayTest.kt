@@ -16,6 +16,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,7 @@ class AdminSwitchGatewayTest {
     private var password = "approver-password"
     private var down = false
     private var meGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private var logoutGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK, cookie: String? = null) =
         respond(body, status, headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.SetCookie to listOfNotNull(cookie)))
@@ -72,6 +74,7 @@ class AdminSwitchGatewayTest {
             if (down) throw java.io.IOException("no route")
             // a test can hold auth/me's answer, to act while the switch is out
             if (path == "/auth/me") meGate?.await()
+            if (path == "/auth/logout") logoutGate?.await()
             when (path) {
                 "/settings/public" -> json("""{"initialized":true,"applicationTitle":"Seerr","localLogin":true}""")
                 "/auth/local" ->
@@ -120,6 +123,29 @@ class AdminSwitchGatewayTest {
         assertEquals(AdminSwitch.Pin(PinCheck.Removed), gateway.switchIn("0000"))
         assertNull(store.admin)
         assertTrue(seen.contains("POST /auth/logout kept"))
+    }
+
+    /** DECISIONS 438: a PIN checked is a PIN counted, though the screen that asked has gone. */
+    @Test
+    fun aWrongPinCountsThoughItsScreenHasGone() = runTest {
+        val leaving = launch { gateway.switchIn("0000") }
+        testScheduler.runCurrent()
+        leaving.cancel()
+        leaving.join()
+        assertEquals(1, store.admin!!.tries.wrong)
+    }
+
+    /** DECISIONS 438: the TV forgets the account before its server is told, which may never answer. */
+    @Test
+    fun theAccountIsForgottenBeforeItsServerAnswers() = runTest {
+        store.admin = store.admin!!.copy(tries = PinTries(wrong = 9))
+        logoutGate = kotlinx.coroutines.CompletableDeferred()
+        val removing = launch { gateway.switchIn("0000") }
+        while (seen.none { "logout" in it }) kotlinx.coroutines.yield()
+        assertNull(store.admin)
+        logoutGate!!.complete(Unit)
+        removing.join()
+        assertNull(store.admin)
     }
 
     @Test
@@ -198,6 +224,19 @@ class AdminSwitchGatewayTest {
         meGate!!.complete(Unit)
         assertEquals(AdminSwitch.Closed, switching.await())
         assertNull("a closed Hither is the family's", gateway.active.value)
+    }
+
+    @Test
+    fun leavingWhileASwitchWaitsItsTurnStopsThatOneToo() = runTest {
+        meGate = kotlinx.coroutines.CompletableDeferred()
+        val first = async { gateway.switchIn("5632") }
+        while (seen.none { it.startsWith("GET /auth/me") }) kotlinx.coroutines.yield()
+        val second = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { gateway.switchIn("5632") }
+        gateway.back()
+        meGate!!.complete(Unit)
+        assertEquals(AdminSwitch.Closed, first.await())
+        assertEquals(AdminSwitch.Closed, second.await())
+        assertNull(gateway.active.value)
     }
 
     @Test

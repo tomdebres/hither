@@ -56,7 +56,7 @@ class ServerAddressTest {
 
     @Test
     fun nothingUsableIsNothing() {
-        for (typed in listOf("", "   ", "http://", "https:///login", "ftp://seerr.example.com", "my server", "nas:99999", "nas:port", ":5055")) {
+        for (typed in listOf("", "   ", "http://", "https:///login", "ftp://seerr.example.com", "my server", "nas:99999", "nas:port", ":5055", "nas:5055]", "a:b]", "[nas", "nas]", "[]", "[::1]x")) {
             assertNull(ServerAddress.normalise(typed), "'$typed'")
         }
     }

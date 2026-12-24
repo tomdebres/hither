@@ -114,6 +114,9 @@ class QuickConnectSignIn(
     /** A new Quick Connect code from Seerr (Jellyfin makes it). */
     @Throws(SeerrException::class, CancellationException::class)
     suspend fun newCode(): SignInCode {
+        // The settings first, as every sign-in: with Seerr's CSRF protection on, a client that has asked nothing yet has no
+        // token to send, and no code came (DECISIONS 438).
+        seerr.publicSettings()
         val started = seerr.startQuickConnect()
         return SignInCode(started.code, (lifeMillis / 1000).toInt(), pinId = 0, secret = started.secret, deadline = time.markNow() + lifeMillis.milliseconds)
     }

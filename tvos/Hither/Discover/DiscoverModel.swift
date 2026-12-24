@@ -196,12 +196,13 @@ final class DiscoverModel: TakesBadges {
             rows.removeAll { $0 === row }
             return
         }
-        row.cards = DiscoverKt.appendPage(cards: row.cards, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
+        row.cards = DiscoverKt.rowPage(row: row.row, cards: row.cards, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
         row.page = page
         row.totalPages = answer.totalPages
         row.loading = false
-        // A row that the filters left short fills itself.
-        if DiscoverKt.rowWantsNextPage(row: row.row, count: Int32(row.cards.count), focused: -1, page: row.page, totalPages: row.totalPages, busy: false) {
+        // A row that the filters left short fills itself; one with focus near its end carries on (Android's rule).
+        let focus = row.lastFocused.flatMap { key in row.cards.firstIndex { $0.key == key } } ?? -1
+        if DiscoverKt.rowWantsNextPage(row: row.row, count: Int32(row.cards.count), focused: Int32(focus), page: row.page, totalPages: row.totalPages, busy: false) {
             nextPage(row)
         }
     }
@@ -263,6 +264,8 @@ final class DiscoverModel: TakesBadges {
     /// Discover mounts, DECISIONS 118): the newest requests and their statuses, in place, focus kept by key.
     func refreshRecent() {
         guard planned, recentShown, !recent.loading, !recentReading else { return }
+        // A title that would not load is asked for again: before, one failure left its card bare until Hither closed (438).
+        recent.failedTitles = []
         Task { await readRecent(again: true) }
     }
 
@@ -308,7 +311,7 @@ final class DiscoverModel: TakesBadges {
                     for page in 1...max(1, pages) {
                         let answer = try await gateway.call { client in try await self.page(client, row.row, page) }
                         let results = answer.results.compactMap { $0 as? MediaResult }
-                        fresh = DiscoverKt.appendPage(cards: fresh, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
+                        fresh = DiscoverKt.rowPage(row: row.row, cards: fresh, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
                     }
                 } catch {
                     return

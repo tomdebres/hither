@@ -95,6 +95,9 @@ final class ApprovalsModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pages: Int32 = 0
     @ObservationIgnored private var totalPages: Int32 = 1
+    /// How many requests the decisions made here have taken off the server's Pending since the list was read: the next
+    /// page is asked for that many rows earlier, or as many undecided ones would be passed over (DECISIONS 438).
+    @ObservationIgnored private var gone: Int32 = 0
     @ObservationIgnored private var waiting: (request: MediaRequest, approve: Bool)?
     @ObservationIgnored private var started = false
 
@@ -137,11 +140,15 @@ final class ApprovalsModel {
     func open() {
         guard !started else { return }
         started = true
+        readRights()
+        load()
+    }
+
+    private func readRights() {
         Task {
             approver = try? await source.me()
             rightsRead = true
         }
-        load()
     }
 
     /// A filter chosen: the list under it, from the top.
@@ -156,6 +163,8 @@ final class ApprovalsModel {
     /// follow): the press is not taken.
     func retry() {
         guard !loading else { return }
+        // The rights could not be read as the queue opened: its rows would have no Approve or Decline for good (438).
+        if approver == nil { readRights() }
         if !rows.isEmpty, failed {
             retryingMore = true
             nextPage()
@@ -201,6 +210,7 @@ final class ApprovalsModel {
                 onDecided(outcome)
                 return
             }
+            if filter == .pending { gone += 1 }
             waiting = (request, approve)
             let next = ApprovalsKt.nextToDecide(rows: requests, decided: requestId)?.int32Value
             focusAfter = next.map { .row(key: "request:\($0)") } ?? .filters
@@ -244,6 +254,7 @@ final class ApprovalsModel {
         requests = []
         rows = []
         pages = 0
+        gone = 0
         totalPages = 1
         failed = false
         retryingMore = false
@@ -261,6 +272,7 @@ final class ApprovalsModel {
         generation += 1
         let generation = generation
         let upTo = pages * Self.take
+        let before = gone
         loading = true
         Task {
             let fresh = try? await source.page(filter, 0, upTo)
@@ -269,7 +281,9 @@ final class ApprovalsModel {
             if let fresh {
                 requests = fresh.results
                 rows = RequestsKt.requestRows(requests: requests)
-                totalPages = Self.pages(of: fresh)
+                // One decided while the list was out may or may not be in it: counted, so that nothing is passed over.
+                gone -= before
+                totalPages = pages(of: fresh)
                 names.want(rows.map(\.wanted))
             }
             if retryingMore || failed {
@@ -289,9 +303,16 @@ final class ApprovalsModel {
     }
 
     private func take(_ generation: Int, page: Int32) async {
-        let answer: RequestPage
+        var answer: RequestPage
+        let filter = filter
         do {
-            answer = try await source.page(filter, (page - 1) * Self.take, Self.take)
+            var before = gone
+            answer = try await source.page(filter, RequestsKt.pageSkip(page: page, take: Self.take, gone: before), Self.take)
+            // Asked again if a decision landed meanwhile: the rows had moved up under it.
+            while gone != before, self.generation == generation {
+                before = gone
+                answer = try await source.page(filter, RequestsKt.pageSkip(page: page, take: Self.take, gone: before), Self.take)
+            }
         } catch {
             if self.generation == generation {
                 loading = false
@@ -310,12 +331,12 @@ final class ApprovalsModel {
         }
         rows = RequestsKt.requestRows(requests: requests)
         pages = page
-        totalPages = Self.pages(of: answer)
+        totalPages = pages(of: answer)
         loading = false
         names.want(rows.map(\.wanted))
     }
 
-    private static func pages(of page: RequestPage) -> Int32 {
-        (page.pageInfo.results + take - 1) / take
+    private func pages(of page: RequestPage) -> Int32 {
+        RequestsKt.pageCount(results: page.pageInfo.results, take: Self.take, gone: gone)
     }
 }

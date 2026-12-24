@@ -145,6 +145,24 @@ fun appendPage(
 }
 
 /**
+ * [row]'s cards after a further page ([appendPage]). Recently Added leaves nothing out: the server's switches for hiding
+ * titles are not asked there on Seerr's web either (`RecentlyAddedSlider`), and "hide available" emptied a row that holds
+ * nothing else (DECISIONS 438).
+ */
+fun rowPage(
+    row: DiscoverRow,
+    cards: List<TitleCard>,
+    page: List<MediaResult>,
+    images: ImageSource,
+    settings: PublicSettings,
+    permissions: Int?,
+): List<TitleCard> = appendPage(
+    cards, page, images,
+    if (row.source == RowSource.RecentlyAdded) settings.copy(hideAvailable = false, hideBlocklisted = false, hideRequested = false) else settings,
+    permissions,
+)
+
+/**
  * Whether a row should ask for its next page now: there is one, nothing is on its way, and
  * either the row does not yet fill the screen (filters can leave a page nearly empty) or
  * focus has come within [LOOKAHEAD] cards of the end, so the next cards are there before the

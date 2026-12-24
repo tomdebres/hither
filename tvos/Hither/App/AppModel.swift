@@ -182,6 +182,8 @@ final class AppModel {
             csrfStuck = true
             screen = .unavailable
         case .rejected(let failure, let server):
+            // The account has gone while Hither was away: nothing of it stays, as when it goes under a page (438).
+            ReadyLook.forget()
             Task { await admin.remove() }
             form = SignInForm(failure: failure)
             screen = .signIn
@@ -486,12 +488,15 @@ final class AppModel {
     func signOut() async {
         offerTask?.cancel()
         codeTask?.cancel()
-        // The admin goes with the family's account: its session signed out on the server, its item deleted.
-        await admin.remove()
-        await gateway.signOut()
         // Nothing of the last account's stays (Android's `ReadyLook.forget`): the requests' snapshot, the count, the
-        // titles' names and the Top Shelf.
+        // titles' names, the pictures and the Top Shelf. Before the servers are told, which may take a while (438).
         ReadyLook.forget()
+        // The admin goes with the family's account: each leaves the TV first, then its session on the server.
+        async let approver: Void = admin.remove()
+        await gateway.signOut()
+        await approver
+        // And what the page behind drew meanwhile.
+        ImageLoader.shared.forget()
         session = nil
         form = SignInForm()
         screen = .signIn

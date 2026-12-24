@@ -23,6 +23,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tomdebres.hither.core.Permission
 import com.tomdebres.hither.core.SeerrException
 import com.tomdebres.hither.core.model.MediaRequest
+import com.tomdebres.hither.core.model.Quota
+import com.tomdebres.hither.core.model.QuotaStatus
 import com.tomdebres.hither.core.model.RequestBody
 import com.tomdebres.hither.core.model.RequestSeason
 import com.tomdebres.hither.core.model.RequestStatus
@@ -204,6 +206,19 @@ class RequestModalTest {
         gone("request modal")
         assertFocused("action Request in 4K")
         assertEquals(emptyList<RequestBody>(), sent)
+    }
+
+    /** DECISIONS 438: with no season left in the quota every open season is greyed, and focus stayed on the page under the panel. */
+    @Test
+    fun aSeriesPastTheQuotaOpensWithFocusInThePanel() {
+        show(MediaPages.series().copy(quota = Quota(tv = QuotaStatus(days = 7, limit = 3, used = 3, remaining = 0, restricted = true))), MediaPages.seriesCard())
+        openModal("action Request More")
+        val inside = isFocused() and hasAnyAncestor(hasTestTag("request modal"))
+        runCatching { rule.waitUntil(3_000) { rule.onAllNodes(inside).fetchSemanticsNodes().isNotEmpty() } }
+        assertTrue("focus is on ${focusedTag()}, outside the panel", rule.onAllNodes(inside).fetchSemanticsNodes().isNotEmpty())
+        back()
+        gone("request modal")
+        assertFocused("action Request More")
     }
 
     @Test

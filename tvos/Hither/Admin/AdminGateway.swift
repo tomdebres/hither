@@ -108,6 +108,9 @@ final class AdminGateway {
             let seerr = self.makeClient(request.baseUrl, SessionCookies(baseUrl: request.baseUrl, vault: vault))
             let user: User
             do {
+                // The settings first, as every sign-in: with Seerr's CSRF protection on, a client that has asked nothing yet
+                // has no token to send, and the right password was refused (DECISIONS 438).
+                _ = try await seerr.publicSettings()
                 user = try await seerr.signIn(email: request.email, password: request.password)
             } catch {
                 seerr.close()
@@ -174,15 +177,17 @@ final class AdminGateway {
     }
 
     private func removeLocked() async {
-        await dropPending()
         endActive()
-        if let kept = (try? store.admin()) ?? nil, kept.session != nil {
-            let seerr = makeClient(kept.baseUrl, SessionCookies(baseUrl: kept.baseUrl, vault: AdminSessionVault(store: store)))
-            try? await seerr.signOut()
-            seerr.close()
-        }
+        // The TV forgets it first; the server's session after, best effort, from a copy in memory. Before, a server that did
+        // not answer kept the account here meanwhile, and Hither closed then kept it for good (DECISIONS 438).
+        let kept = (try? store.admin()) ?? nil
         try? store.clear()
         keptName = nil
+        await dropPending()
+        guard let kept, let session = kept.session else { return }
+        let seerr = makeClient(kept.baseUrl, SessionCookies(baseUrl: kept.baseUrl, vault: MemoryVault(session)))
+        await SessionGateway.briefly { try await seerr.signOut() }
+        seerr.close()
     }
 
     private func dropPending() async {
@@ -197,11 +202,12 @@ final class AdminGateway {
     /// Switches to the admin with [pin] (DECISIONS 93): the PIN against its kept hash and the wrong tries, then its
     /// session, signed in again from the kept password if it has ended or is past 25 days, then its rights read live.
     func switchIn(_ pin: String) async -> AdminSwitch {
-        await serial { await self.switchLocked(pin) }
+        // Counted from the press, not from its turn: a PIN closed at once stops it too (DECISIONS 438).
+        let closingsAtStart = closings
+        return await serial { await self.switchLocked(pin, closingsAtStart: closingsAtStart) }
     }
 
-    private func switchLocked(_ pin: String) async -> AdminSwitch {
-        let closingsAtStart = closings
+    private func switchLocked(_ pin: String, closingsAtStart: Int) async -> AdminSwitch {
         guard let kept = (try? store.admin()) ?? nil else { return .noneKept }
         // The PIN first, against the kept tries; slow on purpose, so off the main thread. Nothing is checked during a wait.
         let tries = kept.tries.core

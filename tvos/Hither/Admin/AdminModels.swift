@@ -208,10 +208,20 @@ final class AdminSwitchModel {
         }
     }
 
+    /// The PIN has been closed by hand: a switch still out does not take, though its wrong try counts (DECISIONS 438).
+    func closed() {
+        if switching { admin.back() }
+    }
+
+    @ObservationIgnored private var switching = false
+
     func pin(_ digits: String) async {
         guard takesPin else { return }
         note = .checking
-        switch await admin.switchIn(digits) {
+        switching = true
+        let answer = await admin.switchIn(digits)
+        switching = false
+        switch answer {
         case .switchedIn(let active):
             onIn(active)
         case .pin(let check):

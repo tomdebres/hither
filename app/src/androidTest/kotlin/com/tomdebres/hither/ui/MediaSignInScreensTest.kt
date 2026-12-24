@@ -4,17 +4,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -175,7 +179,7 @@ class MediaSignInScreensTest {
     private var newCodes = 0
 
     private fun codePage() = rule.setContent {
-        DpadHost { CodeSignInScreen(code, onNewCode = { newCodes++ }, onCancel = { cancels++ }) }
+        DpadHost { CodeSignInScreen(code, onNewCode = { newCodes++ }, onCancel = { cancels++ }, serverTitle = "Seerr", address = "seerr.test · Not encrypted") }
     }
 
     @Test
@@ -185,6 +189,7 @@ class MediaSignInScreensTest {
         codePage()
         rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithTag("code heading").assertTextEquals("Sign in with Plex")
+        rule.onNodeWithTag("found").assertTextEquals("seerr.test · Not encrypted")
         rule.onNodeWithTag("plex link").assertTextEquals("plex.tv/link")
         // spelt out for a screen reader, one character at a time
         rule.onNodeWithTag("code").assertContentDescriptionEquals("Code X 7 K 6")
@@ -241,6 +246,23 @@ class MediaSignInScreensTest {
             "Signed in to Jellyfin at jellyfin.example.invalid on a phone or computer: your profile, then Quick Connect.",
         )
         rule.onNodeWithTag("waiting").assertTextEquals("Waiting for the code to be approved…")
+    }
+
+    /** The button is wider than its word (DECISIONS 437). */
+    @Test
+    fun cancelsWordIsInTheMiddleOfItsButton() {
+        rule.mainClock.autoAdvance = false
+        code = SignInPage.Code(CodeKind.QUICK_CONNECT, code = "525562", state = CodeState.WAITING)
+        codePage()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithTag("cancel").assertWidthIsEqualTo(140.dp)
+        val button = rule.onNodeWithTag("cancel").fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithText("Cancel", useUnmergedTree = true).fetchSemanticsNode()
+        val lines = mutableListOf<TextLayoutResult>().also { text.config[SemanticsActions.GetTextLayoutResult].action!!(it) }
+        // where the word is drawn, not the box it is in, at the focused button's scale
+        val scale = text.boundsInRoot.width / text.size.width
+        val word = text.boundsInRoot.left + scale * (lines.single().getLineLeft(0) + lines.single().getLineRight(0)) / 2
+        assertEquals("Cancel is in the middle", button.center.x, word, 2f)
     }
 
     @Test

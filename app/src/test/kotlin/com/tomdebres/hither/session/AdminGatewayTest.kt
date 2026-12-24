@@ -64,6 +64,7 @@ class AdminGatewayTest {
                     } else {
                         json("""{"message":"Access denied."}""", HttpStatusCode.Forbidden)
                     }
+                "/settings/public" -> json("""{"initialized":true,"applicationTitle":"Seerr","localLogin":true}""")
                 "/auth/me" -> json(me)
                 "/auth/logout" -> json("""{"status":"ok"}""")
                 else -> json("""{"message":"Not Found"}""", HttpStatusCode.NotFound)

@@ -15,13 +15,22 @@ request as any code that would make it untrue.
   server's session ends. It is encrypted with a key held in the Android Keystore and never
   written to a log. A Plex or Quick Connect sign-in cannot be renewed that way: when its
   session ends, you sign in again.
-- **The session cookie** the server issues after sign-in (`connect.sid`).
+- **The session cookie** the server issues after sign-in (`connect.sid`), encrypted the same way.
 - **Plex's client identifier**, only once you have used Plex sign-in: a random identifier made
   on the device the first time, which plex.tv uses to tell this TV apart from your other
   devices. It identifies nothing but this installation of Hither, and it stays when you sign
   out; clearing the app's data or uninstalling it removes it.
-- **Cached artwork:** the posters it has shown, in its cache directory, which Android may
-  clear at any time.
+- **The TV's admin account, only if someone sets one up** (Settings › Admin Account, for
+  approving the household's requests from the TV): that account's server, email address, password and
+  session cookie, its name, a one-way hash of the 4-digit PIN that guards it (never the PIN
+  itself) and how many wrong PINs were typed in a row. All of it is encrypted with an Android
+  Keystore key of its own. Removing the admin account, ten wrong PINs in a row, or signing out
+  deletes it.
+- **Cached artwork:** the pictures it has shown, in its cache directory, which Android may
+  clear at any time and signing out clears.
+- **Why the last account ended, only if that happened while nobody was using Hither:** the reason, and
+  for a Plex or Quick Connect sign-in the server's address, so the next opening can say it and offer
+  that server again. It is said once, then forgotten.
 - **Where your requests stood when it last looked:** each request's id and stage (pending,
   approved, declined, ready), the changes it has not shown you yet and those since you last
   opened My Requests, the names, years and picture addresses of your titles that are ready or
@@ -33,8 +42,8 @@ request as any code that would make it untrue.
 Nothing else is kept: no viewing history, no other identifier, no usage counters. The list of your
 requests itself is read from the server each time. Android backup is switched off for
 the app (`android:allowBackup="false"`), so none of this is copied to a cloud backup or to
-another device. Signing out, clearing the app's data or uninstalling it removes all of it, and
-signing out also takes Hither's cards off the home screen.
+another device. Signing out removes all of it but Plex's client identifier, and takes Hither's cards
+off the home screen; clearing the app's data or uninstalling it removes everything.
 
 ## What the app sends, and to whom
 
@@ -42,7 +51,8 @@ signing out also takes Hither's cards off the home screen.
   during a Plex sign-in and TMDB's image server for pictures (all below). Signing in sends that server your email address and password, or your
   Jellyfin or Emby username and password (the server checks them with its Jellyfin or Emby).
   Browsing, searching and requesting send what those actions need: a search query, the id of
-  a film or series, the seasons chosen.
+  a film or series, the seasons chosen, the words of an issue you report. The TV's admin account, if
+  there is one, signs in to the same server and sends what approving and declining need.
 - **Your home network, only while you choose a server to sign in to.** To save you typing an address,
   Hither asks each address on the TV's own network whether a Seerr server is there: up to 254
   on a wire or on Wi-Fi, on the port Seerr uses. The question is the one Seerr answers for anybody,

@@ -9,6 +9,7 @@ import com.tomdebres.hither.core.SeerrException
 import com.tomdebres.hither.core.model.Issue
 import com.tomdebres.hither.core.model.IssuePage
 import com.tomdebres.hither.core.model.MediaType
+import com.tomdebres.hither.core.rules.pageCount
 import com.tomdebres.hither.core.rules.IssueFilter
 import com.tomdebres.hither.core.rules.IssueRow
 import com.tomdebres.hither.core.rules.RequestTitle
@@ -190,7 +191,7 @@ class IssuesModel(
         val known = issues.mapTo(HashSet()) { it.id }
         issues = if (page == 1) answer.results else issues + answer.results.filter { known.add(it.id) }
         pages = page
-        totalPages = (answer.pageInfo.results + TAKE - 1) / TAKE
+        totalPages = pageCount(answer.pageInfo.results, TAKE, gone = 0)
         loading = false
         fetchTitles()
     }

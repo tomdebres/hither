@@ -478,7 +478,9 @@ fun HomeScreen(
             )
             is Place.Media -> {
                 BackHandler {
-                    place = current.from
+                    // Opened from everyone's requests, and the admin has gone back meanwhile (idle, Home, Switch Back): that
+                    // page is the admin's, so Back passes it by. Before, it opened it with nobody to read it as (438).
+                    place = if (current.from == Place.Approvals && activeAdmin == null) placeOf(tab) else current.from
                     if (current.leaves) side.onLeave()
                 }
                 // Opened in Hither: the title leaves Watch Next (M4).

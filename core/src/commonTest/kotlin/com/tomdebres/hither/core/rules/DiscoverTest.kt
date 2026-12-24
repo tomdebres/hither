@@ -136,6 +136,14 @@ class DiscoverTest {
         assertTrue(shownOnDiscover(result(1, status = MediaStatus.PENDING, activeRequest = true), open, Permission.REQUEST))
     }
 
+    @Test
+    fun `Recently Added hides nothing - as on the web - and every other row follows the switches`() {
+        val hide = PublicSettings(hideAvailable = true, hideRequested = true)
+        val page = listOf(result(1, status = MediaStatus.AVAILABLE), result(2, status = MediaStatus.PARTIALLY_AVAILABLE), result(3))
+        assertEquals(listOf("movie:1", "movie:2", "movie:3"), rowPage(DiscoverRow.RECENTLY_ADDED, emptyList(), page, images, hide, Permission.REQUEST).map { it.key })
+        assertEquals(listOf("movie:3"), rowPage(DiscoverRow.TRENDING, emptyList(), page, images, hide, Permission.REQUEST).map { it.key })
+    }
+
     // ---- pages ---------------------------------------------------------------------------------------
 
     @Test

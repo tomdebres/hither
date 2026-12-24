@@ -6,6 +6,7 @@ import com.tomdebres.hither.core.model.RequestBody
 import com.tomdebres.hither.core.rules.SignInRequest
 import com.tomdebres.hither.data.Account
 import com.tomdebres.hither.data.AccountStorage
+import com.tomdebres.hither.data.EndedAccount
 import com.tomdebres.hither.data.SavedCookie
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -16,7 +17,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch as start
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -24,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -44,6 +49,12 @@ class SessionGatewayRulesTest {
         var cookies: List<SavedCookie> = emptyList()
         var failOnClear = false
         var failOnRead = false
+        var ended: EndedAccount? = null
+
+        override suspend fun ended() = ended
+        override suspend fun saveEnded(ended: EndedAccount) {
+            this.ended = ended
+        }
 
         override suspend fun account(): Account? = if (failOnRead) throw IOException("store will not open") else account
         override suspend fun save(account: Account) {
@@ -57,6 +68,7 @@ class SessionGatewayRulesTest {
             if (failOnClear) throw IOException("store will not open")
             account = null
             cookies = emptyList()
+            ended = null
         }
     }
 
@@ -402,14 +414,92 @@ class SessionGatewayRulesTest {
         server.ended = true
         server.password = "changed on the server"
 
+        // the app's screen is listening, as it does while Hither is open
+        val told = async(start = CoroutineStart.UNDISPATCHED) { gateway.lost.first() }
         failsWith<SeerrException.SignedOut> { gateway.call { it.trending() } }
         assertNull(store.account)
         assertTrue(store.cookies.isEmpty())
-        assertEquals(SignInFailure.WRONG_CREDENTIALS, withTimeout(1_000) { gateway.lost.first() })
+        assertEquals(SignInFailure.WRONG_CREDENTIALS, withTimeout(1_000) { told.await() })
+        assertNull("said on screen: nothing is kept for the next opening", store.ended)
         // and nothing more is sent: there is no client to send it
         seen.clear()
         failsWith<SeerrException.SignedOut> { gateway.call { it.trending() } }
         assertTrue(seen.isEmpty())
+    }
+
+    // ---- DECISIONS 438: what the reviews before 0.8.1 found -----------------------------------------------------
+
+    @Test
+    fun `an account that ends with nobody at the TV is said at the next opening, once`() = runTest {
+        val server = Server()
+        val gateway = launched(server)
+        server.ended = true
+        server.password = "changed on the server"
+        failsWith<SeerrException.SignedOut> { gateway.call { it.trending() } }
+        assertNull(store.account)
+
+        // The background look alone says nothing and uses nothing up.
+        assertFalse(gateway { healthy(it) }.resume())
+        assertEquals(Restored.Rejected(SignInFailure.WRONG_CREDENTIALS), gateway { healthy(it) }.restore())
+        assertEquals(Restored.NoAccount, gateway { healthy(it) }.restore())
+    }
+
+    @Test
+    fun `a background look that finds the password refused keeps the reason for the next opening`() = runTest {
+        signedInBefore()
+        val refusing: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = {
+            when (it.url.encodedPath) {
+                "/api/v1/auth/local" -> json("""{"message":"Access denied."}""", HttpStatusCode.Forbidden)
+                else -> healthy(it)
+            }
+        }
+        assertFalse(gateway(refusing).resume())
+        assertNull(store.account)
+        assertEquals(Restored.Rejected(SignInFailure.WRONG_CREDENTIALS), gateway(refusing).restore())
+    }
+
+    @Test
+    fun `sign-out forgets the account before the server answers, and whatever becomes of the screen`() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val gateway = gateway {
+            if (it.url.encodedPath == "/api/v1/auth/logout") {
+                asked.complete(Unit)
+                answer.await()
+                // its answer may set a cookie: that is not kept either
+                json("""{"status":"ok"}""", cookie = "connect.sid=after; Path=/; HttpOnly")
+            } else healthy(it)
+        }
+        gateway.signIn(request)
+        assertEquals(1, store.cookies.size)
+        val leaving = start { gateway.signOut() }
+        asked.await()
+        assertNull("the account is gone while the server is still being told", store.account)
+        assertTrue(store.cookies.isEmpty())
+        leaving.cancel()
+        answer.complete(Unit)
+        leaving.join()
+        assertTrue(store.cookies.isEmpty())
+        assertFalse("nobody is signed in", gateway.resume())
+    }
+
+    @Test
+    fun `a sign-in stopped half-way leaves no session behind`() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        val gateway = gateway {
+            // the server has said yes and set its cookie; what follows is still out
+            if (it.url.encodedPath == "/api/v1/auth/me") {
+                asked.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+            healthy(it)
+        }
+        val signingIn = start { gateway.signIn(request) }
+        asked.await()
+        signingIn.cancelAndJoin()
+        assertNull(store.account)
+        assertTrue("its cookie is not kept", store.cookies.isEmpty())
+        assertFalse("nobody is signed in", gateway.resume())
     }
 
     @Test
