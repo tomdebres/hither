@@ -276,6 +276,7 @@ struct SwitchPin: View {
                 model.waited()
             }
         }
+        .onDisappear { model.closed() }
         .accessibilityIdentifier("pin entry")
     }
 

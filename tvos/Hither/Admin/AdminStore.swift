@@ -149,6 +149,10 @@ final class MemoryVault: NSObject, CookieVault, @unchecked Sendable {
     private let lock = NSLock()
     private var text: String?
 
+    init(_ text: String? = nil) {
+        self.text = text
+    }
+
     var current: String? { lock.withLock { text } }
 
     func read() -> String? { current }

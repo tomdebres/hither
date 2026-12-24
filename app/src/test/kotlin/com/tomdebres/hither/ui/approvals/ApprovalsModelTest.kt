@@ -38,12 +38,14 @@ class ApprovalsModelTest {
         val decided = mutableListOf<Pair<Int, Boolean>>()
         var gate: CompletableDeferred<Unit>? = null
         var failure: Exception? = null
-        override suspend fun me() = me
+        var meFails = false
+        override suspend fun me() = if (meFails) throw java.io.IOException("no answer") else me
         var pageGate: CompletableDeferred<Unit>? = null
         var firstPageGate: CompletableDeferred<Unit>? = null
         var allReads = 0
         var failSecondAllRead = false
         var pagesFail = false
+        var settles = false
         override suspend fun page(filter: RequestFilter, skip: Int, take: Int): RequestPage {
             asked += filter
             skips += skip
@@ -59,6 +61,8 @@ class ApprovalsModelTest {
             decided += requestId to approve
             gate?.await()
             failure?.let { throw it }
+            // A decided request leaves Seerr's Pending, as on a server.
+            if (settles) requests.replaceAll { if (it.id == requestId) it.copy(status = if (approve) RequestStatus.APPROVED else RequestStatus.DECLINED) else it }
             return requests.single { it.id == requestId }
         }
     }
@@ -67,6 +71,53 @@ class ApprovalsModelTest {
     private val outcomes = mutableListOf<Decided>()
     private fun TestScope.model() =
         ApprovalsModel(source, backgroundScope, onDecided = { outcomes += it }, work = UnconfinedTestDispatcher(testScheduler)).also { it.open() }
+
+    /** The reviews before 0.8.1: each decision takes a row off the server's Pending, and the next page passed over as many (438). */
+    @Test
+    fun everyPendingRequestIsShownHoweverManyWereDecidedBeforeTheNextPage() = runTest(UnconfinedTestDispatcher()) {
+        source.requests = (1..25).map { film(it) }.toMutableList()
+        source.settles = true
+        val model = model()
+        for (id in 1..5) {
+            model.decide(id, approve = id % 2 == 0)
+            model.focusMoved()
+        }
+        model.focused(9)
+        model.focused(19)
+        assertEquals("all 25, in order, none twice", (1..25).toList(), model.rows.map { it.id })
+        assertEquals(listOf(0, 5, 15), source.skips)
+        // with everything read, the end is the end
+        model.focused(24)
+        assertEquals(3, source.skips.size)
+    }
+
+    /** A decision that lands while the next page is out moves the rows up under it: the page is asked for again. */
+    @Test
+    fun aDecisionWhileAPageIsOutLosesNothing() = runTest(UnconfinedTestDispatcher()) {
+        source.requests = (1..20).map { film(it) }.toMutableList()
+        source.settles = true
+        val model = model()
+        source.pageGate = CompletableDeferred()
+        model.focused(9)
+        model.decide(1, approve = true)
+        model.focusMoved()
+        source.pageGate!!.complete(Unit)
+        assertEquals((1..20).toList(), model.rows.map { it.id })
+    }
+
+    /** Try Again reads the rights again when they could not be read as the queue opened: its rows had no buttons for good. */
+    @Test
+    fun tryAgainReadsTheRightsThatFailed() = runTest(UnconfinedTestDispatcher()) {
+        source.meFails = true
+        source.pagesFail = true
+        val model = model()
+        assertFalse(model.mayDecide)
+        source.meFails = false
+        source.pagesFail = false
+        model.retry()
+        assertTrue(model.mayDecide)
+        assertTrue(model.decisions(model.rows.first()))
+    }
 
     /**
      * A9 (the review of A6's merged code): a later page that fails keeps the rows, and Try Again at the list's end asks

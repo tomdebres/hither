@@ -19,6 +19,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.toList
@@ -295,12 +296,14 @@ class MediaSignInGatewayTest {
         }
         assertTrue(gateway.restore() is Restored.SignedIn)
         ended = true
+        // the app's screen is listening, as it does while Hither is open
+        val told = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { gateway.lost.first() }
         try {
             gateway.call { it.trending() }
             fail("the call went through")
         } catch (_: com.tomdebres.hither.core.SeerrException.SignedOut) {
         }
-        assertEquals(SignInFailure.SESSION_ENDED, withTimeout(5_000) { gateway.lost.first() })
+        assertEquals(SignInFailure.SESSION_ENDED, withTimeout(5_000) { told.await() })
         assertNull(store.account)
     }
 

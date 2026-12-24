@@ -117,12 +117,15 @@ final class SessionGateway {
     private let tmdbImages: () -> String
     /// Where the search of the home network looks: `SearchPlaces` (the TV's own subnet in a release build); a test names its own.
     private let searchPlaces: () -> [String]?
+    /// Where [EndedAccount] is kept.
+    private let defaults: UserDefaults
 
     init(
         store: AccountStore = AccountStore(), identity: PlexIdentity = PlexIdentity(),
         plexAddress: @escaping () -> String = { PlexAddress.base }, tmdbImages: @escaping () -> String = { TmdbAddress.base },
-        searchPlaces: @escaping () -> [String]? = { SearchPlaces.named }
+        searchPlaces: @escaping () -> [String]? = { SearchPlaces.named }, defaults: UserDefaults = .standard
     ) {
+        self.defaults = defaults
         self.store = store
         self.identity = identity
         self.plexAddress = plexAddress
@@ -151,14 +154,20 @@ final class SessionGateway {
         guard let current = client else { throw NotSignedIn() }
         if current !== seen || session != number { return current }
         let task = Task { @MainActor () throws -> SeerrClient in
-            guard let account = try self.store.load() else { throw NotSignedIn() }
+            guard let account = try self.store.load() else {
+                // The background refresh found the account ended while this Hither was suspended, and cleared it: the
+                // same as finding it here (DECISIONS 438). Before, every page failed until Hither was closed.
+                await self.forget()
+                let ended = EndedAccount.take(self.defaults)
+                self.onLost?(ended?.failure ?? .sessionEnded, ended?.server)
+                throw NotSignedIn()
+            }
             do {
                 _ = try await self.signInAgain(current, account)
             } catch let gone as AccountGone {
                 // The password changed or the account went (or, M8, a session Hither cannot renew ended): only Seerr's
                 // word about the account forgets it.
-                self.drop()
-                try? self.store.clear()
+                await self.forget()
                 self.onLost?(gone.failure, gone.failure == .sessionEnded ? account.baseUrl : nil)
                 throw gone
             }
@@ -205,7 +214,11 @@ final class SessionGateway {
         } catch {
             return .serverUnavailable(nil)
         }
-        guard let account else { return .noAccount }
+        guard let account else {
+            // One that ended with nobody at the TV: said once.
+            if let ended = EndedAccount.take(defaults) { return .rejected(ended.failure, server: ended.server) }
+            return .noAccount
+        }
         let seerr = open(account.baseUrl)
         do {
             let settings = try await seerr.publicSettings()
@@ -219,8 +232,7 @@ final class SessionGateway {
                 } catch let gone as AccountGone {
                     // Only Seerr's own refusal is about the account; a session Hither could not renew (Plex, Quick
                     // Connect) offers its server again in the form.
-                    drop()
-                    try? store.clear()
+                    await forget()
                     return .rejected(gone.failure, server: gone.failure == .sessionEnded ? account.baseUrl : nil)
                 }
             }
@@ -246,6 +258,7 @@ final class SessionGateway {
     ) async throws -> Session {
         do {
             try store.clear()
+            _ = EndedAccount.take(defaults)
             let seerr = open(baseUrl)
             // A session kept for this address from before is not this sign-in's.
             try await cookies?.forget()
@@ -255,9 +268,9 @@ final class SessionGateway {
             try store.save(account)
             return Session(user: user, settings: settings, baseUrl: baseUrl, images: seerr.images)
         } catch {
-            // Whatever went wrong, nothing half-stored is left.
-            drop()
-            try? store.clear()
+            // Whatever went wrong, nothing half-stored is left, the session's cookie among it: the server may have said yes
+            // before it did (DECISIONS 438).
+            await forget()
             if let failed = error as? SignInFailed { throw failed }
             if Kotlin.isCancellation(error) { throw CancellationError() }
             throw SignInFailed(failure: Kotlin.throwable(error).map { signInFailure(error: $0) } ?? .other)
@@ -395,11 +408,39 @@ final class SessionGateway {
     }
 
     func signOut() async {
-        // Best effort on the server; the device forgets the account either way.
-        if let client { try? await client.signOut() }
-        try? await cookies?.forget()
+        // The device first: before, a server that did not answer held the account here for as long as the call took, and
+        // Hither closed meanwhile kept it for good (DECISIONS 438).
+        let baseUrl = (try? store.load())?.baseUrl
+        // Taken from the Keychain here, so it goes with no client open too (a server that never answered).
+        let session = baseUrl.flatMap { SessionItem.take($0) }
+        await forget()
+        // Then the session on the server, best effort, from a copy in memory.
+        guard let baseUrl, let session else { return }
+        let seerr = DarwinKt.darwinSeerrClient(
+            baseUrl: baseUrl, cookies: SessionCookies(baseUrl: baseUrl, vault: MemoryVault(session)), failures: Diagnostics.log, tmdbImages: tmdbImages()
+        )
+        await Self.briefly { try await seerr.signOut() }
+        seerr.close()
+    }
+
+    /// [work] for five seconds at most (Android's `SIGN_OUT_WAIT_MS`): what a server is told of a sign-out keeps nobody waiting.
+    static func briefly(_ longest: Duration = .seconds(5), _ work: @escaping @MainActor () async throws -> Void) async {
+        let telling = Task { @MainActor in try? await work() }
+        let limit = Task {
+            try? await Task.sleep(for: longest)
+            telling.cancel()
+        }
+        await telling.value
+        limit.cancel()
+    }
+
+    /// The account and its session leave the TV, whatever becomes of the caller: a task cancelled half-way must not leave a
+    /// part of them (a cancelled call into core stops at once, so this one is a task of its own).
+    private func forget() async {
+        let jar = cookies
         drop()
         try? store.clear()
+        await Task { try? await jar?.forget() }.value
     }
 
     private func open(_ baseUrl: String) -> SeerrClient {

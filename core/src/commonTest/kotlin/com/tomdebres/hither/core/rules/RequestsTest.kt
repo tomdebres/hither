@@ -126,4 +126,15 @@ class RequestsTest {
         // before the title has come, the page reads its own
         assertEquals("", requestCard(row, null).title)
     }
+
+    @Test
+    fun `the next page starts earlier by what has gone - and a count at Int's end does not wrap`() {
+        assertEquals(10, pageSkip(page = 2, take = 10, gone = 0))
+        assertEquals(5, pageSkip(page = 2, take = 10, gone = 5))
+        assertEquals(0, pageSkip(page = 2, take = 10, gone = 12))
+        assertEquals(3, pageCount(results = 20, take = 10, gone = 5))
+        assertEquals(2, pageCount(results = 20, take = 10, gone = 0))
+        assertEquals(214_748_365, pageCount(results = Int.MAX_VALUE, take = 10, gone = 0))
+        assertEquals(0, pageCount(results = -50, take = 10, gone = 0))
+    }
 }

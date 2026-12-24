@@ -16,6 +16,7 @@ import com.tomdebres.hither.session.AdminAccess
 import com.tomdebres.hither.session.AdminSwitch
 import com.tomdebres.hither.ui.components.PinEntry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -57,10 +58,16 @@ class AdminSwitchModel(
 
     val takesPin: Boolean get() = note !is SwitchNote.Checking && note !is SwitchNote.Wait
 
+    /** The PIN has been closed by hand: a switch still out does not take, though its wrong try counts (438). */
+    fun closed() {
+        if (note is SwitchNote.Checking) admin.back()
+    }
+
     fun pin(digits: String) {
         if (!takesPin) return
         note = SwitchNote.Checking
-        scope.launch {
+        // At once, not in the scope's next turn: closed() may come in between (438).
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             when (val answer = admin.switchIn(digits)) {
                 is AdminSwitch.In -> onIn(answer.admin)
                 is AdminSwitch.Pin -> when (val check = answer.check) {
@@ -95,6 +102,10 @@ class AdminSwitchModel(
  */
 @Composable
 fun AdminPinDialog(model: AdminSwitchModel, adminName: String, onCancel: () -> Unit) {
+    val close = {
+        model.closed()
+        onCancel()
+    }
     val note = model.note
     // A wait counts down where it is said, and gives the pad back when it is over.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -126,7 +137,7 @@ fun AdminPinDialog(model: AdminSwitchModel, adminName: String, onCancel: () -> U
         line = words,
         trouble = note is SwitchNote.Wrong || note is SwitchNote.Wait || note == SwitchNote.NoRight || note == SwitchNote.Failed,
         onPin = model::pin,
-        onBack = onCancel,
+        onBack = close,
         entryKey = model.entry,
         enabled = model.takesPin,
         tag = "admin pin dialog",

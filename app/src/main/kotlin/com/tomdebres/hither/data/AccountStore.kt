@@ -52,8 +52,19 @@ interface AccountStorage {
     suspend fun cookies(): List<SavedCookie>
     suspend fun saveCookies(cookies: List<SavedCookie>)
 
-    /** Sign-out: nothing of the account or the session stays behind. */
+    /** Sign-out: nothing of the account or the session stays behind, nor of [ended]. */
     suspend fun clear()
+
+    /** An account that ended with nobody at the TV, for the next opening to say (DECISIONS 438); null when none did. */
+    suspend fun ended(): EndedAccount? = null
+
+    /** Keeps [ended], until the next [clear]: after the account has been cleared. */
+    suspend fun saveEnded(ended: EndedAccount) = Unit
+}
+
+/** Why the last account ended ([failure], a `SignInFailure`'s name), and its [server] where the form offers it again. */
+data class EndedAccount(val failure: String, val server: String?) {
+    override fun toString(): String = "EndedAccount($failure)"
 }
 
 /**
@@ -95,7 +106,21 @@ class AccountStore(context: Context, private val box: SecretBox) : AccountStorag
         store.edit { it.clear() }
     }
 
+    override suspend fun ended(): EndedAccount? {
+        val prefs = store.data.first()
+        return prefs[ENDED]?.let { EndedAccount(it, prefs[ENDED_SERVER]) }
+    }
+
+    override suspend fun saveEnded(ended: EndedAccount) {
+        store.edit {
+            it[ENDED] = ended.failure
+            if (ended.server != null) it[ENDED_SERVER] = ended.server else it.remove(ENDED_SERVER)
+        }
+    }
+
     private companion object {
+        val ENDED = stringPreferencesKey("ended")
+        val ENDED_SERVER = stringPreferencesKey("ended_server")
         val SERVER = stringPreferencesKey("server")
         val EMAIL = stringPreferencesKey("email")
         val PASSWORD = stringPreferencesKey("password")

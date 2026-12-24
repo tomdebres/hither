@@ -64,7 +64,12 @@ class CodeSignInTest {
             MockEngine { request ->
                 check(seerrSeen.size < LOOKS_AT_MOST) { "Seerr asked $LOOKS_AT_MOST times: the wait does not end" }
                 seerrSeen += request to request.body.toByteArray().decodeToString()
-                answer(request)
+                // read before any code is asked for (DECISIONS 438), with the token Seerr sets while its CSRF protection is on
+                if (request.url.encodedPath == "/api/v1/settings/public") {
+                    json("""{"initialized":true,"applicationTitle":"Seerr"}""", setCookie = arrayOf("XSRF-TOKEN=tok123; Path=/"))
+                } else {
+                    answer(request)
+                }
             },
             "http://seerr.test:5055",
             AcceptAllCookiesStorage(),
@@ -251,6 +256,15 @@ class CodeSignInTest {
         val (authenticate, body) = seerrSeen.first { it.first.url.encodedPath.endsWith("/authenticate") }
         assertEquals(HttpMethod.Post, authenticate.method)
         assertEquals("""{"secret":"$secret"}""", body)
+    }
+
+    @Test
+    fun `a Quick Connect code is asked for with the token Seerr's CSRF protection wants`() = runTest {
+        val seerr = seerr { request ->
+            if (request.headers["X-XSRF-TOKEN"] == "tok123") json("""{"code":"525562","secret":"$secret"}""")
+            else json("""{"message":"invalid csrf token"}""", HttpStatusCode.Forbidden)
+        }
+        assertEquals("525562", QuickConnectSignIn(seerr, PollPace.STANDARD, testTimeSource, 600_000).newCode().code)
     }
 
     @Test

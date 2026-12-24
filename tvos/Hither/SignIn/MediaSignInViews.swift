@@ -96,6 +96,14 @@ struct CodeSignInView: View {
                     .font(.title3.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("code heading")
+                // Where this sign-in goes and whether in the clear, as every other sign-in page says it (DECISIONS 400, 438).
+                if let offer = model.form.offer {
+                    Text(Words.address(offer))
+                        .font(.body)
+                        .foregroundStyle(Tokens.note)
+                        .padding(.top, 8)
+                        .accessibilityIdentifier("found")
+                }
                 if stuck { trouble } else { waiting }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

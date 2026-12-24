@@ -17,6 +17,8 @@ import com.tomdebres.hither.core.model.RequestPage
 import com.tomdebres.hither.core.rules.RequestRow
 import com.tomdebres.hither.core.rules.RequestTitle
 import com.tomdebres.hither.core.rules.appendRequests
+import com.tomdebres.hither.core.rules.pageCount
+import com.tomdebres.hither.core.rules.pageSkip
 import com.tomdebres.hither.core.rules.requestRows
 import com.tomdebres.hither.core.rules.requestTitle
 import com.tomdebres.hither.core.rules.wantsNextPage
@@ -114,6 +116,7 @@ class RequestsModel(
         scope.launch {
             val outcome = try {
                 withContext(work) { source.cancel(row.id) }
+                gone++
                 CancelOutcome.Cancelled(row.id, name)
             } catch (e: CancellationException) {
                 cancelling = null
@@ -169,6 +172,9 @@ class RequestsModel(
     private var generation = 0
     private var pages = 0
     private var totalPages = 1
+
+    /** Requests cancelled here since the list was read: the next page is asked for that many rows earlier (DECISIONS 438). */
+    private var gone = 0
     private var rereading = false
     private var listHasFocus = false
     private val titleSlots = Semaphore(TITLES_AT_ONCE)
@@ -197,6 +203,7 @@ class RequestsModel(
             return
         }
         val generation = generation
+        val before = gone
         rereading = true
         scope.launch {
             val fresh = try {
@@ -215,6 +222,8 @@ class RequestsModel(
             val focusedKey = rows.getOrNull(focusedIndex)?.key
             val onTop = focusedIndex == 0
             rows = updated
+            // One cancelled while the list was out may or may not be in it: counted, so that nothing is passed over.
+            gone -= before
             totalPages = pagesOf(fresh)
             // A later page had failed, and the list has since shrunk to the pages read: nothing is left to try again for,
             // and Try Again would read "Trying…" for a page never asked for.
@@ -266,6 +275,7 @@ class RequestsModel(
         val generation = ++generation
         rows = emptyList()
         pages = 0
+        gone = 0
         totalPages = 1
         focusedIndex = 0
         failed = false
@@ -283,7 +293,14 @@ class RequestsModel(
 
     private suspend fun take(generation: Int, page: Int) {
         val answer = try {
-            withContext(work) { source.page(skip = (page - 1) * TAKE, take = TAKE) }
+            var before = gone
+            var got = withContext(work) { source.page(skip = pageSkip(page, TAKE, before), take = TAKE) }
+            // Asked again if a cancel landed meanwhile: the rows had moved up under it.
+            while (gone != before && this.generation == generation) {
+                before = gone
+                got = withContext(work) { source.page(skip = pageSkip(page, TAKE, before), take = TAKE) }
+            }
+            got
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -329,7 +346,7 @@ class RequestsModel(
     }
 
     /** How many pages of [TAKE] the server's count makes; a refresh reads several at once. */
-    private fun pagesOf(page: RequestPage): Int = (page.pageInfo.results + TAKE - 1) / TAKE
+    private fun pagesOf(page: RequestPage): Int = pageCount(page.pageInfo.results, TAKE, gone)
 
     companion object {
         /** Seerr's own page size for the requests list. */

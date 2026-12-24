@@ -1,4 +1,5 @@
 import Foundation
+import HitherCore
 import Security
 
 /// How the account signed in (M8, Android's `AccountMethod`), and so how it signs in again when Seerr ends the session.
@@ -94,5 +95,63 @@ struct AccountStore {
     func clear() throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(operation: "delete", status: status) }
+    }
+}
+
+/// The session's cookies for one server as core's `KeychainVault` keeps them, for signing out.
+enum SessionItem {
+    static let service = "com.tomdebres.heerr.session"
+
+    /// The text kept for [baseUrl], if any, and kept no longer.
+    static func take(_ baseUrl: String) -> String? {
+        let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: baseUrl]
+        var result: AnyObject?
+        let read = item.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
+        let found = SecItemCopyMatching(read as CFDictionary, &result) == errSecSuccess
+        SecItemDelete(item as CFDictionary)
+        return found ? (result as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+    }
+}
+
+/// Why the last account ended and, where the form should offer it again, its server: kept when that happened with nobody
+/// at the TV (tvOS's background refresh), for the next opening to say once (Android's `EndedAccount`, DECISIONS 438).
+struct EndedAccount: Equatable {
+    static let key = "hither.ended"
+    let failure: SignInFailure
+    let server: String?
+
+    func keep(_ defaults: UserDefaults = .standard) {
+        defaults.set(["failure": String(failure.ordinal), "server": server].compactMapValues { $0 }, forKey: Self.key)
+    }
+
+    /// The reason kept, and kept no longer.
+    static func take(_ defaults: UserDefaults = .standard) -> EndedAccount? {
+        guard let kept = defaults.dictionary(forKey: key) as? [String: String] else { return nil }
+        defaults.removeObject(forKey: key)
+        guard let failure = SignInFailure.allCases.first(where: { String($0.ordinal) == kept["failure"] }) else { return nil }
+        return EndedAccount(failure: failure, server: kept["server"])
+    }
+}
+
+/// A Keychain item outlives its app, so deleting Hither and installing it again found the last account still signed in
+/// (DECISIONS 438). The app's defaults do go with it: an install without this mark starts with nothing in the Keychain.
+enum Install {
+    static let key = "hither.installed"
+    /// What builds before the mark kept once an account was signed in: with any of these, this is an update.
+    private static let before = ["heerr.lastSeen", "heerr.lastLookAt", "heerr.waiting", "heerr.titleArt", PlexIdentity.key]
+    static let services = [AccountStore.service, SessionItem.service, AdminStore.service]
+
+    /// Whether this is the first start of a new install; the mark is made.
+    static func isNew(_ defaults: UserDefaults = .standard) -> Bool {
+        guard !defaults.bool(forKey: key) else { return false }
+        defaults.set(true, forKey: key)
+        return !before.contains { defaults.object(forKey: $0) != nil }
+    }
+
+    /// The account, every session's cookies and the TV's admin leave the Keychain.
+    static func clearKeychain() {
+        for service in services {
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+        }
     }
 }

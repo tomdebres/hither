@@ -54,6 +54,12 @@ class HitherApplication : Application(), SingletonImageLoader.Factory {
             onAccountGone = {
                 scope.launch { ready.forget() }
                 scope.launch { admin.remove() }
+                // The posters and pictures it looked at (438): what a household asks for shows in them.
+                scope.launch {
+                    val pictures = SingletonImageLoader.get(this@HitherApplication)
+                    pictures.memoryCache?.clear()
+                    pictures.diskCache?.clear()
+                }
             },
         )
     }

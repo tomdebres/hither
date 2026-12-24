@@ -37,7 +37,10 @@ class AdminSwitchModelTest {
             gate?.await()
             return answer
         }
-        override fun back() = Unit
+        var backs = 0
+        override fun back() {
+            backs++
+        }
     }
 
     private val fake = Fake()
@@ -62,6 +65,28 @@ class AdminSwitchModelTest {
         assertFalse(model.takesPin)
         model.pin("5632")
         assertEquals(1, fake.pins.size)
+        fake.gate!!.complete(Unit)
+    }
+
+    /** DECISIONS 438: Back during "Checking…" closed the PIN, and the admin came on all the same. */
+    @Test
+    fun closingWhileItIsCheckedDoesNotSwitch() = runTest(UnconfinedTestDispatcher()) {
+        val model = model()
+        model.closed()
+        assertEquals("nothing is out: nothing to stop", 0, fake.backs)
+        fake.gate = CompletableDeferred()
+        model.pin("5632")
+        model.closed()
+        assertEquals("the gateway is told, so the switch does not take", 1, fake.backs)
+        fake.gate!!.complete(Unit)
+    }
+
+    /** Closed in the same moment as the last digit: the gateway has the PIN before it hears of the closing. */
+    @Test
+    fun thePinIsWithTheGatewayAtOnce() = runTest {
+        fake.gate = CompletableDeferred()
+        model().pin("5632")
+        assertEquals(listOf("5632"), fake.pins)
         fake.gate!!.complete(Unit)
     }
 

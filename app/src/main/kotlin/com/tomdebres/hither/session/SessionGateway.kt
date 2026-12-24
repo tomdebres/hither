@@ -25,19 +25,27 @@ import com.tomdebres.hither.core.signInFailure
 import com.tomdebres.hither.data.Account
 import com.tomdebres.hither.data.AccountMethod
 import com.tomdebres.hither.data.AccountStorage
+import com.tomdebres.hither.data.EndedAccount
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import kotlin.time.TimeSource
 import com.tomdebres.hither.data.PersistedCookies
 import com.tomdebres.hither.data.SavedCookie
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.http.Url
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A signed-in user on a server that has answered, at [baseUrl]. */
 data class Session(
@@ -198,7 +206,17 @@ class SeerrSessionGateway(
     /** Counts the sessions [client] has held, so calls that found the same one over renew it once. */
     private var session = 0
     private val lostChannel = Channel<SignInFailure>(Channel.CONFLATED)
-    override val lost: Flow<SignInFailure> = lostChannel.receiveAsFlow()
+
+    /** How many screens are listening to [lost]: with none, the reason is kept for the next opening (DECISIONS 438). */
+    private val listening = AtomicInteger()
+    override val lost: Flow<SignInFailure> = flow {
+        listening.incrementAndGet()
+        try {
+            emitAll(lostChannel.receiveAsFlow())
+        } finally {
+            listening.decrementAndGet()
+        }
+    }
     private val stuckChannel = Channel<SignInFailure>(Channel.CONFLATED)
     override val stuck: Flow<SignInFailure> = stuckChannel.receiveAsFlow()
 
@@ -228,10 +246,8 @@ class SeerrSessionGateway(
         } catch (e: AccountGone) {
             // The password has been changed or the account removed (or, M8, a session Hither cannot renew has ended):
             // the same rule as at launch, and the app goes to sign-in.
-            drop()
-            runCatching { store.clear() }
-            runCatching { onAccountGone() }
-            lostChannel.trySend(e.failure)
+            forget()
+            if (listening.get() > 0) lostChannel.trySend(e.failure) else keepEnded(e.failure, account)
             throw SeerrException.SignedOut(e.message)
         } catch (e: SeerrException.CsrfRefused) {
             // Not a refused password: the account stays (DECISIONS 70). The app says why.
@@ -271,6 +287,24 @@ class SeerrSessionGateway(
             .also { client = it }
     }
 
+    /**
+     * The account and everything of it leaves the TV, whatever becomes of the caller: a screen closed or a background look
+     * stopped half-way must not leave a part of it behind (DECISIONS 438).
+     */
+    private suspend fun forget() = withContext(NonCancellable) {
+        drop()
+        runCatching { store.clear() }
+        runCatching { onAccountGone() }
+    }
+
+    /** The account ended while nobody was there to be told: the next opening says why ([restoreLocked]). */
+    private suspend fun keepEnded(failure: SignInFailure, account: Account) = withContext(NonCancellable) {
+        runCatching { store.saveEnded(EndedAccount(failure.name, offeredAgain(failure, account))) }
+    }
+
+    /** Its server, where the form offers it again: a session Hither could not renew by itself (Plex, Quick Connect). */
+    private fun offeredAgain(failure: SignInFailure, account: Account) = account.baseUrl.takeIf { failure == SignInFailure.SESSION_ENDED }
+
     private fun drop() {
         client?.close()
         client = null
@@ -300,12 +334,17 @@ class SeerrSessionGateway(
      * the app already holds is used as it is, never replaced under a screen that is using it.
      */
     suspend fun resume(): Boolean = lock.withLock {
-        client != null || restoreLocked() is Restored.SignedIn
+        if (client != null) return@withLock true
+        // Read here too, for its method and server: ending clears it. With none, a kept reason stays for the opening.
+        val account = runCatching { store.account() }.getOrNull() ?: return@withLock false
+        val restored = restoreLocked()
+        if (restored is Restored.Rejected) keepEnded(restored.failure, account)
+        restored is Restored.SignedIn
     }
 
     private suspend fun restoreLocked(): Restored {
         return try {
-            val account = store.account() ?: return Restored.NoAccount
+            val account = store.account() ?: return endedMeanwhile() ?: Restored.NoAccount
             val seerr = open(account.baseUrl, store.cookies())
             val settings = seerr.publicSettings()
             val user = try {
@@ -322,10 +361,8 @@ class SeerrSessionGateway(
                     // forgotten for it and for nothing else: a 403 from a proxy in front of
                     // the server must not cost the user their typed-in sign-in. A session Hither
                     // could not renew (Plex, Quick Connect) offers the server again in the form.
-                    drop()
-                    store.clear()
-                    runCatching { onAccountGone() }
-                    return Restored.Rejected(e.failure, server = account.baseUrl.takeIf { e.failure == SignInFailure.SESSION_ENDED })
+                    forget()
+                    return Restored.Rejected(e.failure, server = offeredAgain(e.failure, account))
                 }
             }
             Restored.SignedIn(Session(user, settings, account.baseUrl, account.method))
@@ -340,6 +377,14 @@ class SeerrSessionGateway(
             // there is one, is kept, and the screen offers Try Again and Sign Out.
             Restored.ServerUnavailable
         }
+    }
+
+    /** The account that ended with nobody at the TV, said once: what the form shows is no longer kept after. */
+    private suspend fun endedMeanwhile(): Restored? {
+        val ended = store.ended() ?: return null
+        runCatching { store.clear() }
+        val failure = SignInFailure.entries.firstOrNull { it.name == ended.failure } ?: return null
+        return Restored.Rejected(failure, ended.server)
     }
 
     override suspend fun signIn(request: SignInRequest): Session = lock.withLock {
@@ -374,6 +419,12 @@ class SeerrSessionGateway(
             store.save(account)
             return Session(user, settings, baseUrl, account.method)
         } catch (e: CancellationException) {
+            // Hither closed while it was out: the server may have said yes by now, and its cookie is kept as it comes.
+            // Without this the next opening had a session and no account (438).
+            withContext(NonCancellable) {
+                drop()
+                runCatching { store.clear() }
+            }
             throw e
         } catch (e: Exception) {
             drop()
@@ -481,12 +532,23 @@ class SeerrSessionGateway(
         }
     }
 
-    override suspend fun signOut() = lock.withLock {
-        // Best effort on the server; the device forgets the account either way.
-        runCatching { client?.signOut() }
-        drop()
-        store.clear()
-        runCatching { onAccountGone() }
-        Unit
+    override suspend fun signOut(): Unit = lock.withLock {
+        // The device first, whatever becomes of the screen or the server: before, a server that did not answer held the
+        // account here for as long as the call took, and Hither closed meanwhile kept it for good (DECISIONS 438).
+        withContext(NonCancellable) {
+            val cleared = runCatching { store.clear() }
+            runCatching { onAccountGone() }
+            // Then the session on the server, best effort and not for long.
+            withContext(Dispatchers.Default) { withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { client?.signOut() } } }
+            drop()
+            // Again, for a cookie its answer brought; a store that would not clear the first time is thrown as before.
+            if (cleared.isSuccess) runCatching { store.clear() } else store.clear()
+            Unit
+        }
+    }
+
+    private companion object {
+        /** How long Sign Out waits for the server once the TV has forgotten the account. */
+        const val SIGN_OUT_WAIT_MS = 5_000L
     }
 }

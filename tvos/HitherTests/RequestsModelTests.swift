@@ -58,6 +58,51 @@ final class RequestsModelTests: XCTestCase {
         XCTAssertEqual(model.focusedIndex, 0)
     }
 
+    /// Android's test (DECISIONS 438): a cancel moves every later request up one, and the next page passed one over.
+    func testACancelBeforeTheNextPageHidesNoOtherRequest() async throws {
+        var mine = Array(1...15)
+        let model = RequestsModel(source: RequestsSource(
+            page: { skip, take in self.page(Array(mine.dropFirst(Int(skip)).prefix(Int(take))), total: mine.count) },
+            cancel: { id in mine.removeAll { $0 == Int(id) } }
+        ), names: names())
+        model.open()
+        try await waitFor("the first page") { model.rows.count == 10 }
+        var cancelled = false
+        model.cancel(model.rows[0]) { _ in
+            model.drop(1)
+            cancelled = true
+        }
+        try await waitFor("the cancel") { cancelled }
+        model.focused(8)
+        try await waitFor("the next page") { model.rows.count >= 13 && !model.loading }
+        XCTAssertEqual(model.rows.map(\.id), Array(2...15))
+    }
+
+    /// Android's rule: Try Again at the list's end goes when a refresh finds the list no longer that long. A count no
+    /// server should send does not stop Hither.
+    func testTryAgainGoesWhenTheListHasShrunkAndAnAbsurdCountIsTaken() async throws {
+        var mine = Array(1...15)
+        var fails = false
+        let model = RequestsModel(source: RequestsSource(
+            page: { skip, take in
+                if skip > 0, fails { throw URLError(.timedOut) }
+                return self.page(Array(mine.dropFirst(Int(skip)).prefix(Int(take))), total: mine.count)
+            },
+            cancel: { _ in }
+        ), names: names())
+        model.open()
+        try await waitFor("the first page") { model.rows.count == 10 }
+        fails = true
+        model.focused(8)
+        try await waitFor("the next page's failure") { model.moreFailed }
+        mine = Array(1...10)
+        model.refresh()
+        try await waitFor("the refresh") { !model.moreFailed }
+        let absurd = RequestsModel(source: RequestsSource(page: { _, _ in self.page([1], total: Int(Int32.max)) }, cancel: { _ in }), names: names())
+        absurd.open()
+        try await waitFor("the absurd count's page") { !absurd.rows.isEmpty }
+    }
+
     /// One press, one DELETE: a second press while the first is out sends nothing.
     func testOneCancelAtATime() async throws {
         var cancels: [Int32] = []

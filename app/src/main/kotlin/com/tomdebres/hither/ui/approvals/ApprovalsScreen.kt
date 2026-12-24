@@ -150,85 +150,88 @@ fun ApprovalsScreen(model: ApprovalsModel, onOpen: (TitleCard) -> Unit, onBack: 
         model.focusMoved()
     }
 
-    // A pushed page, its title centred at the top (A1); the split runs to the sides with its own margins.
-    Page(PageKind.Pushed(stringResource(R.string.requests_heading), titleTag = "approvals heading"), bleed = true) {
-        LibrarySplit(
-            top = QueueTop,
-            sideEntry = chosen,
-            contentEntry = contentTarget,
-            side = {
-                if (model.approver != null && !model.mayDecide) {
-                    BasicText(
-                        stringResource(R.string.approvals_no_right, model.approver?.displayName.orEmpty()),
-                        style = HitherType.Caption.copy(color = Tokens.ErrorText),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("approvals no right"),
-                    )
-                }
-                QueueFilters.forEach { filter ->
-                    val isChosen = filter == model.filter
-                    SideRow(
-                        words = filter.words,
-                        onSelect = {
-                            if (isChosen) {
-                                // The chosen one again: into its lockups.
-                                contentTarget()?.let { runCatching { it.requestFocus() } }
-                            } else {
-                                split.forget()
-                                entryKey.value = null
-                                model.choose(filter)
-                            }
-                        },
-                        tag = "filter ${filter.api}",
-                        chosen = isChosen,
-                        modifier = Modifier
-                            .focusRequester(filterFocus.of(filter))
-                            .onFocusChanged { if (isChosen) split.parkHasFocus = it.isFocused },
-                    )
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize().onFocusChanged { split.contentHasFocus = it.hasFocus }) {
-                when (body) {
-                    ApprovalsBody.ROWS -> QueueGrid(
-                        model = model,
-                        grid = grid,
-                        lockups = lockups,
-                        entryKey = entryKey,
-                        onSelect = { row ->
-                            if (model.decisions(row)) {
-                                if (model.deciding == null && model.focusAfter == null) {
-                                    giveBack = row.key
-                                    choosing = row
-                                }
-                            } else {
-                                onOpen(requestCard(row, model.titleOf(row)))
-                            }
-                        },
-                    )
-                    // Each state a `StateView` (A1); the page hands focus on itself (`OwedFocus`), so they do not take it.
-                    ApprovalsBody.LOADING -> StateView(StateKind.LOADING, stringResource(R.string.approvals_loading), Modifier.padding(top = QueueTop + 60.dp), wordsTag = "approvals loading")
-                    ApprovalsBody.FAILED -> StateView(StateKind.FAILED, stringResource(R.string.approvals_failed), Modifier.padding(top = QueueTop + 60.dp), wordsTag = "failure text", focusOnArrival = false) { first ->
-                        ProminentButton(text = stringResource(R.string.try_again), onClick = model::retry, modifier = first.focusRequester(retry).testTag("try again"))
+    // The dialogs lie over the whole page, its title too: drawn inside it, their dimming began under the title.
+    Box(Modifier.fillMaxSize()) {
+        // A pushed page, its title centred at the top (A1); the split runs to the sides with its own margins.
+        Page(PageKind.Pushed(stringResource(R.string.requests_heading), titleTag = "approvals heading"), bleed = true) {
+            LibrarySplit(
+                top = QueueTop,
+                sideEntry = chosen,
+                contentEntry = contentTarget,
+                side = {
+                    if (model.approver != null && !model.mayDecide) {
+                        BasicText(
+                            stringResource(R.string.approvals_no_right, model.approver?.displayName.orEmpty()),
+                            style = HitherType.Caption.copy(color = Tokens.ErrorText),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("approvals no right"),
+                        )
                     }
-                    ApprovalsBody.EMPTY -> StateView(
-                        StateKind.EMPTY,
-                        stringResource(R.string.no_results),
-                        Modifier.padding(top = QueueTop + 60.dp),
-                        wordsTag = "approvals empty",
-                        focusOnArrival = false,
-                        // Seerr's own way out of an empty filter
-                        action = if (model.filter == RequestFilter.ALL) {
-                            null
-                        } else {
-                            { first ->
-                                PlainButton(
-                                    text = stringResource(R.string.show_all_requests),
-                                    onClick = { model.choose(RequestFilter.ALL) },
-                                    modifier = first.focusRequester(showAll).testTag("show all"),
-                                )
-                            }
-                        },
-                    )
+                    QueueFilters.forEach { filter ->
+                        val isChosen = filter == model.filter
+                        SideRow(
+                            words = filter.words,
+                            onSelect = {
+                                if (isChosen) {
+                                    // The chosen one again: into its lockups.
+                                    contentTarget()?.let { runCatching { it.requestFocus() } }
+                                } else {
+                                    split.forget()
+                                    entryKey.value = null
+                                    model.choose(filter)
+                                }
+                            },
+                            tag = "filter ${filter.api}",
+                            chosen = isChosen,
+                            modifier = Modifier
+                                .focusRequester(filterFocus.of(filter))
+                                .onFocusChanged { if (isChosen) split.parkHasFocus = it.isFocused },
+                        )
+                    }
+                },
+            ) {
+                Box(Modifier.fillMaxSize().onFocusChanged { split.contentHasFocus = it.hasFocus }) {
+                    when (body) {
+                        ApprovalsBody.ROWS -> QueueGrid(
+                            model = model,
+                            grid = grid,
+                            lockups = lockups,
+                            entryKey = entryKey,
+                            onSelect = { row ->
+                                if (model.decisions(row)) {
+                                    if (model.deciding == null && model.focusAfter == null) {
+                                        giveBack = row.key
+                                        choosing = row
+                                    }
+                                } else {
+                                    onOpen(requestCard(row, model.titleOf(row)))
+                                }
+                            },
+                        )
+                        // Each state a `StateView` (A1); the page hands focus on itself (`OwedFocus`), so they do not take it.
+                        ApprovalsBody.LOADING -> StateView(StateKind.LOADING, stringResource(R.string.approvals_loading), Modifier.padding(top = QueueTop + 60.dp), wordsTag = "approvals loading")
+                        ApprovalsBody.FAILED -> StateView(StateKind.FAILED, stringResource(R.string.approvals_failed), Modifier.padding(top = QueueTop + 60.dp), wordsTag = "failure text", focusOnArrival = false) { first ->
+                            ProminentButton(text = stringResource(R.string.try_again), onClick = model::retry, modifier = first.focusRequester(retry).testTag("try again"))
+                        }
+                        ApprovalsBody.EMPTY -> StateView(
+                            StateKind.EMPTY,
+                            stringResource(R.string.no_results),
+                            Modifier.padding(top = QueueTop + 60.dp),
+                            wordsTag = "approvals empty",
+                            focusOnArrival = false,
+                            // Seerr's own way out of an empty filter
+                            action = if (model.filter == RequestFilter.ALL) {
+                                null
+                            } else {
+                                { first ->
+                                    PlainButton(
+                                        text = stringResource(R.string.show_all_requests),
+                                        onClick = { model.choose(RequestFilter.ALL) },
+                                        modifier = first.focusRequester(showAll).testTag("show all"),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

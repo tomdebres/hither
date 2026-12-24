@@ -388,6 +388,28 @@ class RequestsModelTest {
         assertEquals("focus stays on its row", 0, requests.focusedIndex)
     }
 
+    /** The reviews before 0.8.1: a cancel moves every later request up one, and the next page passed one over (438). */
+    @Test
+    fun `a request cancelled before the next page does not hide another`() = runTest {
+        val cancels = Cancels(script)
+        val requests = RequestsModel(cancels, CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), StandardTestDispatcher(testScheduler))
+        requests.open()
+        advanceUntilIdle()
+        val all = (1..15).map { request(it).copy(status = RequestStatus.PENDING) }
+        script.pageAt(0).complete(page(all.take(10), total = 15))
+        advanceUntilIdle()
+        requests.cancel(requests.rows[0]) { requests.drop(1) }
+        advanceUntilIdle()
+        cancels.answers.removeFirst().complete(Unit)
+        advanceUntilIdle()
+        requests.focused(8)
+        advanceUntilIdle()
+        assertEquals("one row earlier", 9 to RequestsModel.TAKE, script.pages.last())
+        script.pageAt(9).complete(page(all.drop(10), total = 14))
+        advanceUntilIdle()
+        assertEquals((2..15).toList(), requests.rows.map { it.id })
+    }
+
     @Test
     fun `a request decided meanwhile is not cancelled, and the list is read again`() = runTest {
         val cancels = object : RequestsSource by script {

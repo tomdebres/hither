@@ -88,6 +88,8 @@ object ServerAddress {
 
     private fun hostAndPort(authority: String): Pair<String, Int?>? {
         if (authority.isEmpty() || authority.any { it.isWhitespace() }) return null
+        // Brackets hold an IPv6 address and nothing else: a stray one is no address, and stopped the Apple TV app (438).
+        if (authority.any { it == '[' || it == ']' } && !IPV6.matches(authority)) return null
         // An IPv6 address typed bare has no port to tell from its last group.
         if (!authority.startsWith("[") && authority.count { it == ':' } > 1) {
             return if (authority.all { it.isLetterOrDigit() || it in ":.%" }) "[$authority]" to null else null
@@ -119,6 +121,7 @@ object ServerAddress {
         host.startsWith("[") || IPV4.matches(host) || '.' !in host || LOCAL_SUFFIXES.any { host.endsWith(it) }
 
     private val SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
+    private val IPV6 = Regex("""^\[[0-9A-Za-z:.%]+](:.*)?$""")
     private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain")
 

@@ -33,18 +33,24 @@ for readers of the repository, such as this one.
   itself) and how many wrong PINs were typed in a row. They are kept in a Keychain item of their
   own, readable only while the Apple TV is in use, for this device only, never synced. Removing
   the admin account, ten wrong PINs in a row, or signing out deletes it.
-- **Cached artwork:** the posters it has shown, in its cache directory, which tvOS may clear at
-  any time.
+- **Cached artwork:** the pictures it has shown, in its cache directory, which tvOS may clear at
+  any time and signing out clears.
+- **Why the last account ended, only if that happened while nobody was using Hither:** the reason, and
+  for a Plex or Quick Connect sign-in the server's address, so the next opening can say it and offer
+  that server again. It is said once, then forgotten.
 - **Where your requests stood when it last looked:** each request's id and stage (pending,
   approved, declined, ready), the changes it has not shown you yet and those since you last
   opened My Requests, the names, years and picture addresses of your titles that are ready or
-  have just changed, and when it last asked the server. It keeps these to tell you what changed
+  have just changed, when it last asked the server, and, for an account allowed to approve requests,
+  how many requests on the server wait for approval. It keeps these to tell you what changed
   since you last looked and to fill the Top Shelf (below).
 
 Nothing else is kept: no viewing history, no other identifier, no usage counters. The list of your
 requests itself is read from the server each time. Hither puts nothing in iCloud, and the
 Keychain items it keeps cannot move to another device. Signing out removes all of it but Plex's
-client identifier, and empties Hither's Top Shelf; deleting the app removes everything.
+client identifier, and empties Hither's Top Shelf. Deleting the app removes everything but its
+Keychain items, which tvOS leaves on the Apple TV: no other app can read them, and Hither deletes them
+when it is next installed, before anything else. Sign out first to remove them at once.
 
 ## What the app sends, and to whom
 
@@ -54,7 +60,8 @@ client identifier, and empties Hither's Top Shelf; deleting the app removes ever
   Jellyfin or Emby). Jellyfin's Quick Connect sends nothing you typed: the server gives a code to
   show, and you approve it in Jellyfin. Browsing, searching and requesting send what those
   actions need: a search query, the id of a film or series, the seasons chosen, the words of an
-  issue you report.
+  issue you report. The TV's admin account, if there is one, signs in to the same server and sends what
+  approving and declining need.
 - **Your home network, only while you choose a server to sign in to.** To save you typing an address,
   Hither asks each address on the Apple TV's own network whether a Seerr server is there: up to 254
   on a wire or on Wi-Fi, on the port Seerr uses. The question is the one Seerr answers for anybody,

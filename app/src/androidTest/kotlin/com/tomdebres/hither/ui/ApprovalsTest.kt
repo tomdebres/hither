@@ -59,6 +59,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -255,6 +256,34 @@ class ApprovalsTest {
         val message = rule.onNodeWithTag("dialog message", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
         assertTrue("the message names the seasons: $message", message.endsWith("Seasons 1, 2"))
         assertTrue(decided.isEmpty())
+    }
+
+    /** Each dialog dims the whole screen, the page's title with it: inside the page, the dimming began under the title. */
+    @Test
+    fun everyDialogDimsTheWholePageItsTitleToo() {
+        decideFails = true
+        show(listOf(film(1)))
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        fun covers(tag: String) {
+            rule.waitUntil(5_000) { shown(tag) }
+            assertEquals("$tag covers the screen", screen, rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+        }
+        awaitFocus("approval request:1")
+        press(Key.DirectionCenter)
+        awaitFocus("approve request:1")
+        covers("decision")
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        awaitFocus("cancel decline")
+        covers("confirm decline")
+        Espresso.pressBack()
+        rule.waitForIdle()
+        awaitFocus("approval request:1")
+        press(Key.DirectionCenter)
+        awaitFocus("approve request:1")
+        press(Key.DirectionCenter)
+        awaitFocus("problem ok")
+        covers("decision problem")
     }
 
     @Test
@@ -475,7 +504,10 @@ class ApprovalsTest {
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             when (call.url.encodedPath) {
                 "/api/v1/request/count" -> respond("""{"pending":2}""", HttpStatusCode.OK, json)
-                "/api/v1/request" -> respond("""{"pageInfo":{"results":0},"results":[]}""", HttpStatusCode.OK, json)
+                "/api/v1/request" -> if (call.url.parameters["filter"] == "pending") respond(
+                    """{"pageInfo":{"results":1},"results":[{"id":1,"status":1,"type":"movie","media":{"id":1,"tmdbId":10,"mediaType":"movie","status":2}}]}""",
+                    HttpStatusCode.OK, json,
+                ) else respond("""{"pageInfo":{"results":0},"results":[]}""", HttpStatusCode.OK, json)
                 "/api/v1/auth/me" -> respond("""{"id":9,"displayName":"Approver","permissions":16}""", HttpStatusCode.OK, json)
                 else -> respond("""{"message":"Not Found"}""", HttpStatusCode.NotFound, json)
             }
@@ -542,5 +574,27 @@ class ApprovalsTest {
         admin.back()
         rule.waitUntil(5_000) { !shown("approvals heading") }
         assertTrue("Discover again", shown("bar"))
+    }
+
+    /** DECISIONS 438: the admin gone while a title from the queue was open, Back opened the queue with nobody to read it as. */
+    @Test
+    fun backFromATitleOfTheQueuePassesItByOnceTheAdminHasGone() {
+        val admin = Kept(active = true)
+        showHome(admin)
+        toWaiting()
+        press(Key.DirectionCenter)
+        awaitFocus("approval request:1")
+        press(Key.DirectionCenter)
+        awaitFocus("approve request:1")
+        repeat(2) { press(Key.DirectionDown) }
+        awaitFocus("open title request:1")
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { !shown("approvals heading") }
+        admin.back()
+        rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) { shown("bar") }
+        rule.waitForIdle()
+        assertFalse("the admin's queue is back", shown("approvals heading"))
     }
 }
