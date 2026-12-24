@@ -12,6 +12,10 @@ Browse, search and request films and series on your own [Seerr](https://github.c
 
 <img src="docs/pictures/walk.webp" alt="On Android TV: moving through Trending, opening Spider-Man: Across the Spider-Verse and requesting it" width="860">
 
+**The whole tour, in 44 seconds**
+
+https://github.com/user-attachments/assets/747b2d19-b125-4b32-8fd3-5c5fc69f7789
+
 <br><br>
 
 </div>
