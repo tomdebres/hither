@@ -1,5 +1,6 @@
 package com.tomdebres.hither
 
+import com.tomdebres.hither.data.SearchPlaces
 import com.tomdebres.hither.data.TmdbAddress
 import com.tomdebres.hither.ui.components.keyboardAsInset
 import com.tomdebres.hither.ui.signin.StartingScreen
@@ -11,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.tomdebres.hither.core.rules.TitleCard
@@ -20,11 +22,14 @@ import com.tomdebres.hither.session.AdminAccess
 import com.tomdebres.hither.session.AdminCalls
 import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.SessionViewModel
+import com.tomdebres.hither.ui.components.DescribeOnlyForReaders
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.home.HomeScreen
 import com.tomdebres.hither.ui.home.HomeSide
 import com.tomdebres.hither.ui.home.UnavailableScreen
 import com.tomdebres.hither.ui.signin.SignInScreen
+import com.tomdebres.hither.ui.signin.SignInSteps
+import com.tomdebres.hither.ui.signin.address
 import com.tomdebres.hither.ui.signin.MediaServerSignInScreen
 import com.tomdebres.hither.ui.signin.CodeSignInScreen
 import com.tomdebres.hither.session.SignInPage
@@ -39,7 +44,7 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : ComponentActivity() {
     private val session: SessionViewModel by viewModels {
-        SessionViewModel.Factory((application as HitherApplication).gateway)
+        (application as HitherApplication).let { SessionViewModel.Factory(it.gateway, it.homeNetwork) }
     }
 
     /** A title a home-screen card asked for, until the signed-in screen opens it. */
@@ -56,6 +61,8 @@ class MainActivity : ComponentActivity() {
         // PlexAddress and TmdbAddress ignore them.
         PlexAddress.take(this, intent)
         TmdbAddress.take(this, intent)
+        SearchPlaces.take(this, intent)
+        app.homeNetwork.attach(this)
         // Not again when the activity is only being recreated: the page was opened the first time.
         if (savedInstanceState == null) take(intent)
         startOnTrending = intent?.getBooleanExtra(EXTRA_START_ON_TRENDING, false) == true
@@ -66,7 +73,10 @@ class MainActivity : ComponentActivity() {
             onTitleOpened = { key -> app.scope.launch { app.ready.opened(key) } },
             onLeave = { moveTaskToBack(true) },
         )
-        setContent { HitherApp(session, app.gateway, link, onLinkTaken = { link = null }, side = side, startOnTrending = startOnTrending, admin = app.admin, adminCalls = app.admin) }
+        setContent {
+            DescribeOnlyForReaders()
+            HitherApp(session, app.gateway, link, onLinkTaken = { link = null }, side = side, startOnTrending = startOnTrending, admin = app.admin, adminCalls = app.admin)
+        }
     }
 
     /**
@@ -129,33 +139,36 @@ fun HitherApp(
     when (val screen = session.screen) {
         // The stacked logo, and a spinner once it has taken half a second (the polish audit's item 26).
         Screen.Starting -> StartingScreen()
-        is Screen.SignIn -> when (val page = screen.page) {
-            null -> SignInScreen(
-                state = screen,
-                server = session.server,
-                email = session.email,
-                password = session.password,
-                onServer = session::onServer,
-                onEmail = session::onEmail,
-                onPassword = session::onPassword,
-                onSubmit = session::submit,
-                onServerDone = session::onServerDone,
-                onPlex = session::openPlex,
-                onMediaServer = session::openMediaServer,
-            )
-            // M8: the media server's own form, and the codes entered or approved elsewhere.
-            is SignInPage.MediaServer -> MediaServerSignInScreen(
-                page = page,
-                username = session.username,
-                password = session.mediaPassword,
-                onUsername = session::onUsername,
-                onPassword = session::onMediaPassword,
-                onSubmit = session::submitMediaServer,
-                onQuickConnect = session::openQuickConnect,
-                onBack = session::closePage,
-                serverTitle = screen.offer?.title ?: screen.serverTitle,
-            )
-            is SignInPage.Code -> CodeSignInScreen(page, onNewCode = session::newCode, onCancel = session::closePage, serverTitle = screen.offer?.title ?: screen.serverTitle)
+        is Screen.SignIn -> {
+            val steps = remember(session) {
+                SignInSteps(session::search, session::pick, session::enterAddress, session::continueWithAddress, session::open, session::back)
+            }
+            when (val page = screen.page) {
+                null -> SignInScreen(
+                    state = screen,
+                    server = session.server,
+                    email = session.email,
+                    password = session.password,
+                    onServer = session::onServer,
+                    onEmail = session::onEmail,
+                    onPassword = session::onPassword,
+                    onSubmit = session::submit,
+                    steps = steps,
+                )
+                // M8: the media server's own form, and the codes entered or approved elsewhere.
+                is SignInPage.MediaServer -> MediaServerSignInScreen(
+                    page = page,
+                    username = session.username,
+                    password = session.mediaPassword,
+                    onUsername = session::onUsername,
+                    onPassword = session::onMediaPassword,
+                    onSubmit = session::submitMediaServer,
+                    onBack = session::closePage,
+                    serverTitle = screen.offer?.title,
+                    address = screen.offer?.address(),
+                )
+                is SignInPage.Code -> CodeSignInScreen(page, onNewCode = session::newCode, onCancel = session::closePage, serverTitle = screen.offer?.title)
+            }
         }
         is Screen.Home -> HomeScreen(screen, access, onSignOut = session::signOut, link = link, onLinkTaken = onLinkTaken, side = side, startOnTrending = startOnTrending, admin = admin, adminCalls = adminCalls)
         is Screen.Unavailable -> UnavailableScreen(screen, onRetry = session::retry, onSignOut = session::signOut)

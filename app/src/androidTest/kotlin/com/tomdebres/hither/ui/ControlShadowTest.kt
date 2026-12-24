@@ -24,7 +24,11 @@ import com.tomdebres.hither.core.model.Page
 import com.tomdebres.hither.core.model.PublicSettings
 import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.rules.DiscoverRow
+import com.tomdebres.hither.core.rules.MediaServerKind
+import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.session.Screen
+import com.tomdebres.hither.session.ServerOffer
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.session.Session
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.discover.DiscoverModel
@@ -102,19 +106,24 @@ class ControlShadowTest {
     }
 
     @Test
-    fun theSignInFormsFieldsAndButtonDrawNoShadow() {
+    fun theSignInFormsFieldsRowsAndButtonsDrawNoShadow() {
+        val seerr = ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, true, false, false, MediaServerKind.PLEX))
+        var state by mutableStateOf(Screen.SignIn(step = SignInStep.WAYS, offer = seerr))
         rule.setContent {
             shadows = LocalGraphicsContext.current.shadowContext
             var server by remember { mutableStateOf("") }
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             DpadHost {
-                SignInScreen(Screen.SignIn(), server, email, password, { server = it }, { email = it }, { password = it }, onSubmit = {})
+                SignInScreen(state, server, email, password, { server = it }, { email = it }, { password = it }, onSubmit = {})
             }
         }
+        await("use email")
+        // nothing on these pages is a card: no shadow at all, before or after
+        assertNoShadowAcross("the ways in", before = 0, listOf(Key.DirectionDown, Key.DirectionDown))
+        state = state.copy(step = SignInStep.PASSWORD)
         await("sign in")
-        // nothing on this page is a card: no shadow at all, before or after
-        assertNoShadowAcross("sign-in", before = 0, listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        assertNoShadowAcross("sign-in", before = 0, listOf(Key.DirectionDown, Key.DirectionDown))
     }
 
     @Test

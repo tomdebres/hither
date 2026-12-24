@@ -168,7 +168,7 @@ struct AdminView: View {
     /// fill beside an indigo one is gone; its red bled through the PIN's glass); the note as the section's footer.
     private func kept(_ name: String, removing: Bool) -> some View {
         let active = setup.admin.active != nil
-        return SettingsScaffold(mark: .symbol("person.badge.shield.checkmark"), markId: "admin mark", headed: false) {
+        return SettingsScaffold(mark: .symbol("person.badge.shield.checkmark"), markId: "admin mark") {
             Section {
                 LabeledContent {
                     Text(Words.adminKeptRole)

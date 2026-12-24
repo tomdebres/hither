@@ -88,25 +88,52 @@ private fun server(): String =
     InstrumentationRegistry.getArguments().getString("server") ?: "http://10.0.2.2:5056"
 
 /**
- * The sign-in form, on the first run only (the account is kept between runs), as a remote and its keyboard fill it
- * (A3: since A1 and A7 the fields' words set through accessibility, and a touch on tv-material's Sign In, no longer
- * signed in): Select opens the server field's keyboard; each value typed, Enter goes on to the next field, Done on the
- * password to Sign In; then Select. scripts/fake-seerr takes any email with the password "right-password": made up,
- * never a real account.
+ * The sign-in, on the first run only (the account is kept between runs), a step at a time as a remote and its keyboard go
+ * through it (A3: since A1 and A7 the fields' words set through accessibility, and a touch on tv-material's Sign In, no longer
+ * signed in; DECISIONS 418: the steps). Hither looks for a server first and, finding none, goes on to the address by itself:
+ * whichever is up is walked from. Select opens a field's keyboard; the value typed, Enter goes on, Done on the password to Sign
+ * In; then Select. scripts/fake-seerr takes any email with the password "right-password": made up, never a real account.
  */
 private fun UiDevice.signInIfAsked(server: String) {
-    if (!wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000)) return
+    if (!wait(Until.hasObject(By.text(ENTER_ADDRESS)), 10_000) && !hasObject(By.desc(SERVER_ADDRESS))) return
     Thread.sleep(1_500)
-    presses(1, 1_200) { pressDPadCenter() }
-    for (value in listOf(server, "tv@example.invalid", "right-password")) {
-        executeShellCommand("input text $value")
-        Thread.sleep(800)
-        presses(1, 1_200) { pressEnter() }
+    if (hasObject(By.text(ENTER_ADDRESS))) {
+        // A server found (one on the host's port 5055) is listed above it, with focus: never the one the walk means.
+        downTo(ENTER_ADDRESS)
+        presses(1, 1_200) { pressDPadCenter() }
     }
+    check(wait(Until.hasObject(By.desc(SERVER_ADDRESS)), 5_000)) { "the address step did not come" }
+    type(listOf(server))
+    // The fake offers Plex too: the email and password are the row under it.
+    check(wait(Until.hasObject(By.text(USE_EMAIL)), 10_000)) { "the server's ways in did not come" }
+    downTo(USE_EMAIL)
+    presses(1, 1_200) { pressDPadCenter() }
+    type(listOf("tv@example.invalid", "right-password"))
     // Done on the password leaves focus on Sign In.
     check(wait(Until.hasObject(focusedOn(By.text("Sign In"))), 5_000)) { "focus is not on Sign In after the form" }
     presses(1, 800) { pressDPadCenter() }
 }
+
+/** Down to the row saying [words]. Focus is waited for after each press: it is reported late, and a press too many goes past. */
+private fun UiDevice.downTo(words: String) {
+    val there = Until.hasObject(focusedOn(By.text(words)))
+    repeat(3) { if (!wait(there, 2_000)) pressDPadDown() }
+    check(wait(there, 2_000)) { "focus is not on $words" }
+}
+
+/** Opens the focused field's keyboard and types [values], Enter after each going on to the next. */
+private fun UiDevice.type(values: List<String>) {
+    presses(1, 1_200) { pressDPadCenter() }
+    for (value in values) {
+        executeShellCommand("input text $value")
+        Thread.sleep(800)
+        presses(1, 1_200) { pressEnter() }
+    }
+}
+
+private const val ENTER_ADDRESS = "Enter an Address"
+private const val SERVER_ADDRESS = "Server Address"
+private const val USE_EMAIL = "Use Your Seerr Account"
 
 /**
  * The focused control that carries [what] itself or a few levels under it: a tv-material control's words sit on an

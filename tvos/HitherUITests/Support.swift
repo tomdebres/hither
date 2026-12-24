@@ -58,6 +58,8 @@ class HitherUITestCase: XCTestCase {
         app.launchEnvironment["HITHER_PLEX_TV"] = Fake.address + "/plextv"
         // With the fake's Image Caching off, pictures come from its TMDB stand-in, never the real image.tmdb.org (0.7.1).
         app.launchEnvironment["HITHER_TMDB_IMAGES"] = Fake.address + "/tmdb"
+        // The home network is searched nowhere unless a test says where (DECISIONS 417): sign-in opens on the address.
+        app.launchEnvironment["HITHER_SEARCH"] = "none"
     }
 
     /// Launches Hither signed out: its Keychain items cleared first (a debug build's `-hither-reset`).
@@ -221,12 +223,32 @@ class HitherUITestCase: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
     }
 
-    /// Fills in the form from the Server field and presses Sign In: Select opens the keyboard, Next carries on to Email
-    /// and Password, Done lands on Sign In. Never anything real: fake-seerr's made-up account only.
-    func signIn(server: String = Fake.address, email: String = Fake.email, password: String = Fake.password) {
+    /// Types [server] as the address and goes on with the keyboard's own Continue (DECISIONS 417).
+    func enterServer(_ server: String = Fake.address) {
         waitForFocus("server")
         press(.select)
-        typeAndReturn(server, "next")
+        typeAndReturn(server, "continue")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closing after Continue")
+    }
+
+    /// From the address typed to the email and password: through Use Your Seerr Account where there are other ways in,
+    /// straight there where there are none.
+    func openEmail() {
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, !element("use email").exists, !element("email").exists { Thread.sleep(forTimeInterval: 0.3) }
+        if !element("email").exists {
+            pressUntilFocus(.down, "use email")
+            press(.select)
+        }
+        waitForFocus("email")
+    }
+
+    /// Signs in from the address on: the address, Use Your Seerr Account, Select on Email, whose Next carries on to Password,
+    /// whose Done lands on Sign In. Never anything real: fake-seerr's made-up account only.
+    func signIn(server: String = Fake.address, email: String = Fake.email, password: String = Fake.password) {
+        enterServer(server)
+        openEmail()
+        press(.select)
         typeAndReturn(email, "next")
         typeAndReturn(password, "done")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard closing after Done")

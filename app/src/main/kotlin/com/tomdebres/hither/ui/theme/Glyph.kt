@@ -113,7 +113,7 @@ fun StatusGlyph(badge: StatusBadge, modifier: Modifier = Modifier, size: Dp = Me
  * `status <words>`, as the pill was.
  */
 @Composable
-fun StatusLabel(badge: StatusBadge, modifier: Modifier = Modifier, style: TextStyle = HitherType.Caption) {
+fun StatusLabel(badge: StatusBadge, modifier: Modifier = Modifier, style: TextStyle = HitherType.Caption, maxLines: Int = 1) {
     val progress = badge.progress
     Row(
         modifier
@@ -124,6 +124,6 @@ fun StatusLabel(badge: StatusBadge, modifier: Modifier = Modifier, style: TextSt
     ) {
         Glyph(badge.icon, badge.kind, spinning = badge.inProgress)
         val words = listOfNotNull(badge.text, progress?.episode, progress?.let { "${it.percent}%" })
-        BasicText(words.joinToString(Formats.Separator), style = style.copy(color = Tokens.Text), maxLines = 1, modifier = Modifier.padding(end = 2.dp))
+        BasicText(words.joinToString(Formats.Separator), style = style.copy(color = Tokens.Text), maxLines = maxLines, modifier = Modifier.padding(end = 2.dp))
     }
 }

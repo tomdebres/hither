@@ -12,7 +12,7 @@ for readers of the repository, such as this one.
 
 ## What the app stores, on the device only
 
-- **The server's address**, as you typed it when signing in.
+- **The server's address**, as you typed it, or picked it from those found, when signing in.
 - **Your sign-in for that server**, by the way you signed in: for the server's own account, the
   email address and the password you entered; for a Jellyfin or Emby account, the username and
   the password you entered; for Plex or Jellyfin's Quick Connect, no password and no Plex token,
@@ -48,13 +48,18 @@ client identifier, and empties Hither's Top Shelf; deleting the app removes ever
 
 ## What the app sends, and to whom
 
-- **Requests to the server you named**, and to nothing else apart from plex.tv during a Plex
-  sign-in and TMDB's image server for pictures (both below). Signing in sends that server what you entered: your email address and
+- **Requests to the server you named**, and to nothing else apart from the search for it, plex.tv
+  during a Plex sign-in and TMDB's image server for pictures (all below). Signing in sends that server what you entered: your email address and
   password, or your Jellyfin or Emby username and password (the server checks them with its
   Jellyfin or Emby). Jellyfin's Quick Connect sends nothing you typed: the server gives a code to
   show, and you approve it in Jellyfin. Browsing, searching and requesting send what those
   actions need: a search query, the id of a film or series, the seasons chosen, the words of an
   issue you report.
+- **Your home network, only while you choose a server to sign in to.** To save you typing an address,
+  Hither asks each address on the Apple TV's own network whether a Seerr server is there: up to 254
+  on a wire or on Wi-Fi, on the port Seerr uses. The question is the one Seerr answers for anybody,
+  its public settings; it carries no name, account or password. Nothing outside your own network is
+  asked, what answers stays on the Apple TV, and leaving that screen stops it.
 - **plex.tv, only while a Plex sign-in is on screen.** When you choose Plex, Hither asks plex.tv
   for a code to show you, then asks plex.tv every few seconds whether you have entered it at
   plex.tv/link, until you have, the code runs out, or you cancel. Leaving the code's screen, or

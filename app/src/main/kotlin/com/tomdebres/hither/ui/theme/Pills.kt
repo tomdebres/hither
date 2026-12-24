@@ -13,7 +13,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.BadgeKind
 import com.tomdebres.hither.core.rules.StatusBadge
@@ -40,9 +43,10 @@ val MediaType.pill: PillColours
 
 /** Words on their own colour with round ends, and no outline (beside a button a hard line reads as one). Never focused. */
 @Composable
-private fun Pill(words: String, colours: PillColours, modifier: Modifier = Modifier) {
+private fun Pill(words: String, colours: PillColours, modifier: Modifier = Modifier, spacing: TextUnit = TextUnit.Unspecified) {
     Box(modifier.background(colours.fill, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        BasicText(words, style = HitherType.Label.copy(color = colours.words, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val style = HitherType.Label.copy(color = colours.words, fontWeight = FontWeight.SemiBold)
+        BasicText(words, style = if (spacing.isSpecified) style.copy(letterSpacing = spacing) else style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -63,10 +67,13 @@ fun StatusPill(badge: StatusBadge, modifier: Modifier = Modifier) {
     )
 }
 
-/** "Movie" or "Series" as a pill: on a poster where its row mixes the two, and over a title. */
+/**
+ * "MOVIE" or "SERIES" as a pill, in Seerr's capitals and its wider spacing (DECISIONS 415), as the Apple TV's `KindChip`: on a
+ * poster where its row mixes the two, and over a title. A status keeps its own case, as Seerr's do.
+ */
 @Composable
 fun KindPill(type: MediaType, modifier: Modifier = Modifier) {
-    Pill(type.chip, type.pill, modifier.testTag("kind ${type.chip}"))
+    Pill(type.chip.uppercase(), type.pill, modifier.testTag("kind ${type.chip}"), spacing = 0.05.em)
 }
 
 /**

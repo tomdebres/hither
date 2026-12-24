@@ -7,6 +7,7 @@ import com.tomdebres.hither.core.rules.MediaServerKind
 import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.core.rules.SignInProblem
 import com.tomdebres.hither.core.rules.SignInRequest
+import com.tomdebres.hither.core.rules.SignInWay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ class MediaSignInViewModelTest {
     private val session = Session(User(id = 14, displayName = "Plex Member"), PublicSettings(applicationTitle = "Seerr"), base)
 
     private fun offer(local: Boolean = true, plex: Boolean = false, password: Boolean = false, quickConnect: Boolean = false, kind: MediaServerKind = MediaServerKind.PLEX) =
-        ServerOffer(base, "Seerr", SignInMethods(local, plex, password, quickConnect, kind), approveAt = null, asked = "https://seerr.test:5055")
+        ServerOffer(base, "Seerr", SignInMethods(local, plex, password, quickConnect, kind))
 
     /** A gateway whose every answer a test hands over by hand. */
     private class Fake(var restored: Restored = Restored.NoAccount) : SessionGateway {
@@ -58,12 +59,6 @@ class MediaSignInViewModelTest {
         override suspend fun signIn(request: SignInRequest): Session {
             signIns += request
             return waitAnswer.await()
-        }
-        val finds = mutableListOf<String>()
-        var findAnswer: () -> String = { error("not here") }
-        override suspend fun find(typed: String): String {
-            finds += typed
-            return findAnswer()
         }
         override suspend fun signOut() = Unit
         override suspend fun offer(typed: String): ServerOffer {
@@ -106,142 +101,104 @@ class MediaSignInViewModelTest {
     private suspend fun kotlinx.coroutines.test.TestScope.offered(gateway: Fake, offer: ServerOffer): SessionViewModel {
         val vm = SessionViewModel(gateway)
         advanceUntilIdle()
-        vm.onServer("seerr.test:5055")
-        vm.onServerDone()
+        vm.enterAddress()
+        vm.onServer(typed)
+        vm.continueWithAddress()
         gateway.offerAnswer.complete(offer)
         advanceUntilIdle()
         return vm
     }
 
     @Test
-    fun `the server is read once its field is done with - once per address - and the form keeps its fields`() = runTest(dispatcher) {
+    fun `the typed server is read once - however often Continue is pressed - and its ways in show`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = SessionViewModel(gateway)
         advanceUntilIdle()
-        vm.onServer("seerr.test:5055")
-        vm.onServerDone()
+        vm.enterAddress()
+        vm.onServer(typed)
+        vm.continueWithAddress()
         assertTrue(vm.form.checking)
-        vm.onServerDone()
+        vm.continueWithAddress()
         gateway.offerAnswer.complete(offer(plex = true))
         advanceUntilIdle()
         assertEquals(listOf(typed), gateway.offers)
         assertEquals(offer(plex = true), vm.form.offer)
         assertFalse(vm.form.checking)
-        assertEquals("Seerr", vm.form.serverTitle)
-        vm.onServerDone()
-        advanceUntilIdle()
-        assertEquals(1, gateway.offers.size)
+        assertEquals(SignInStep.WAYS, vm.form.step)
+        assertEquals(listOf(SignInWay.PLEX, SignInWay.EMAIL), vm.form.ways)
     }
 
     @Test
-    fun `nothing is read for a server field that holds no address`() = runTest(dispatcher) {
+    fun `nothing is read for a field that holds no address - which is said`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = SessionViewModel(gateway)
         advanceUntilIdle()
-        vm.onServerDone()
+        vm.enterAddress()
+        vm.continueWithAddress()
+        assertEquals(setOf(SignInProblem.SERVER), vm.form.problems)
         vm.onServer("   ")
-        vm.onServerDone()
+        assertEquals("typing takes the complaint away", emptySet<SignInProblem>(), vm.form.problems)
+        vm.continueWithAddress()
         advanceUntilIdle()
         assertTrue(gateway.offers.isEmpty())
+        assertEquals(SignInStep.ADDRESS, vm.form.step)
     }
 
     @Test
-    fun `another address drops the last one's offer - its buttons cannot act on the wrong server`() = runTest(dispatcher) {
-        val gateway = Fake()
-        val vm = offered(gateway, offer(plex = true))
-        vm.onServer("other.test:5055")
-        assertNull(vm.form.offer)
-        vm.openPlex()
-        assertNull(vm.form.page)
-    }
-
-    @Test
-    fun `an address changed while its offer is read drops that read - even to text that is no address`() = runTest(dispatcher) {
+    fun `an address changed while its server is read drops that read - its ways in never show`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = SessionViewModel(gateway)
         advanceUntilIdle()
-        vm.onServer("seerr.test:5055")
-        vm.onServerDone()
+        vm.enterAddress()
+        vm.onServer(typed)
+        vm.continueWithAddress()
         advanceUntilIdle()
         assertEquals(listOf(typed), gateway.offers)
-        assertTrue(vm.form.checking)
         vm.onServer("")
         assertFalse(vm.form.checking)
         gateway.offerAnswer.complete(offer(plex = true))
         advanceUntilIdle()
         assertNull(vm.form.offer)
-        vm.openPlex()
+        assertEquals(SignInStep.ADDRESS, vm.form.step)
+        vm.open(SignInWay.PLEX)
         assertNull(vm.form.page)
         // The same address again reads it again.
-        vm.onServer("seerr.test:5055")
-        vm.onServerDone()
+        vm.onServer(typed)
+        vm.continueWithAddress()
         advanceUntilIdle()
         assertEquals(listOf(typed, typed), gateway.offers)
         assertEquals(offer(plex = true), vm.form.offer)
     }
 
     @Test
-    fun `a server that cannot be read says so - and the password form stays`() = runTest(dispatcher) {
+    fun `a server that cannot be read says so where it was typed - to put right`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = SessionViewModel(gateway)
         advanceUntilIdle()
-        vm.onServer("seerr.test:5055")
-        vm.onServerDone()
+        vm.enterAddress()
+        vm.onServer(typed)
+        vm.continueWithAddress()
         gateway.offerAnswer.completeExceptionally(SignInFailed(SignInFailure.UNREACHABLE, null))
         advanceUntilIdle()
         assertEquals(SignInFailure.UNREACHABLE, vm.form.failure)
+        assertEquals(SignInStep.ADDRESS, vm.form.step)
+        assertEquals(typed, vm.server)
         assertNull(vm.form.offer)
         assertFalse(vm.form.checking)
-    }
-
-    // ---- the address found (DECISIONS 400) ------------------------------------------------------------------
-
-    private fun SessionViewModel.fill() {
-        onServer(typed)
-        onEmail("tv@example.invalid")
-        onPassword("secret")
+        vm.onServer("seerr.test")
+        assertNull(vm.form.failure)
     }
 
     @Test
-    fun `the password goes to the address that was found - and no other is asked for`() = runTest(dispatcher) {
+    fun `the password goes to the address that was found - never to the one typed`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer())
-        vm.fill()
-        assertEquals("the offer stays while the text is the same address", offer(), vm.form.offer)
+        assertEquals("one way in: straight to it", SignInStep.PASSWORD, vm.form.step)
+        vm.onEmail("tv@example.invalid")
+        vm.onPassword("secret")
         vm.submit()
         advanceUntilIdle()
         assertEquals(listOf(SignInRequest(base, "tv@example.invalid", "secret")), gateway.signIns)
-        assertTrue(gateway.finds.isEmpty())
-    }
-
-    @Test
-    fun `a sign-in sent before the server was read finds it first`() = runTest(dispatcher) {
-        val gateway = Fake().apply { findAnswer = { base } }
-        val vm = SessionViewModel(gateway)
-        advanceUntilIdle()
-        vm.fill()
-        vm.submit()
-        advanceUntilIdle()
-        assertEquals(listOf(typed), gateway.finds)
-        assertEquals(base, gateway.signIns.single().baseUrl)
-    }
-
-    @Test
-    fun `a server that is not found is said - and no password is sent`() = runTest(dispatcher) {
-        val gateway = Fake().apply { findAnswer = { throw SignInFailed(SignInFailure.WEB_LOGIN, null) } }
-        val vm = SessionViewModel(gateway)
-        advanceUntilIdle()
-        vm.fill()
-        vm.submit()
-        advanceUntilIdle()
-        assertTrue(gateway.signIns.isEmpty())
-        assertEquals(SignInFailure.WEB_LOGIN, vm.form.failure)
-        assertFalse(vm.form.submitting)
-        // Read again and found: what was said about the address goes.
-        vm.onServerDone()
-        gateway.offerAnswer.complete(offer())
-        advanceUntilIdle()
-        assertNull(vm.form.failure)
     }
 
     // ---- Plex -----------------------------------------------------------------------------------------------
@@ -250,7 +207,7 @@ class MediaSignInViewModelTest {
     fun `Plex - the code shows once plex-tv gives it - and the wait ends home with the form forgotten`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(plex = true))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         assertEquals(CodeState.STARTING, vm.code.state)
         assertNull(vm.code.code)
         gateway.codeAnswer.complete(PendingCode("X7K6"))
@@ -266,7 +223,7 @@ class MediaSignInViewModelTest {
     fun `Plex - not offered - no page`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, kind = MediaServerKind.JELLYFIN))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         assertNull(vm.form.page)
         assertTrue(gateway.codes.isEmpty())
     }
@@ -275,14 +232,14 @@ class MediaSignInViewModelTest {
     fun `Plex - Cancel stops the wait and returns to the form on the Plex button`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(plex = true))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         gateway.codeAnswer.complete(PendingCode("X7K6"))
         advanceUntilIdle()
         vm.closePage()
         advanceUntilIdle()
         assertEquals(1, gateway.waitsCancelled)
         assertNull(vm.form.page)
-        assertEquals(SignInControl.PLEX, vm.form.returnTo)
+        assertEquals(SignInWay.PLEX, vm.form.returnTo)
         assertEquals(offer(plex = true), vm.form.offer)
     }
 
@@ -292,21 +249,21 @@ class MediaSignInViewModelTest {
         val vm = offered(gateway, offer(plex = true))
         vm.leftFront()
         assertNull(vm.form.page)
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         gateway.codeAnswer.complete(PendingCode("X7K6"))
         advanceUntilIdle()
         vm.leftFront()
         advanceUntilIdle()
         assertEquals(1, gateway.waitsCancelled)
         assertNull(vm.form.page)
-        assertEquals(SignInControl.PLEX, vm.form.returnTo)
+        assertEquals(SignInWay.PLEX, vm.form.returnTo)
     }
 
     @Test
     fun `Plex - a code that ran out offers a new one - which is asked for afresh`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(plex = true))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         gateway.codeAnswer.complete(PendingCode("X7K6"))
         advanceUntilIdle()
         gateway.waitAnswer.completeExceptionally(SignInFailed(SignInFailure.CODE_EXPIRED, null))
@@ -327,7 +284,7 @@ class MediaSignInViewModelTest {
     fun `Plex - plex-tv unreachable is said on the page with Try Again`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(plex = true))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         gateway.codeAnswer.completeExceptionally(SignInFailed(SignInFailure.PLEX_UNREACHABLE, null))
         advanceUntilIdle()
         assertEquals(CodeState.FAILED, vm.code.state)
@@ -338,14 +295,14 @@ class MediaSignInViewModelTest {
     fun `Plex - Seerr refusing the account closes the page - the reason on the form`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(plex = true))
-        vm.openPlex()
+        vm.open(SignInWay.PLEX)
         gateway.codeAnswer.complete(PendingCode("X7K6"))
         advanceUntilIdle()
         gateway.waitAnswer.completeExceptionally(SignInFailed(SignInFailure.NOT_IMPORTED, "Seerr"))
         advanceUntilIdle()
         assertNull(vm.form.page)
         assertEquals(SignInFailure.NOT_IMPORTED, vm.form.failure)
-        assertEquals(SignInControl.PLEX, vm.form.returnTo)
+        assertEquals(SignInWay.PLEX, vm.form.returnTo)
     }
 
     // ---- Jellyfin and Emby ----------------------------------------------------------------------------------------
@@ -354,8 +311,8 @@ class MediaSignInViewModelTest {
     fun `Jellyfin - its form opens - asks for the username - and signs in with it trimmed`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, quickConnect = true, kind = MediaServerKind.JELLYFIN))
-        vm.openMediaServer()
-        assertEquals(SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true), vm.form.page)
+        vm.open(SignInWay.MEDIA_SERVER)
+        assertEquals(SignInPage.MediaServer(MediaServerKind.JELLYFIN), vm.form.page)
         vm.submitMediaServer()
         assertEquals(setOf(SignInProblem.EMAIL), vm.mediaPage.problems)
         assertTrue(gateway.mediaSignIns.isEmpty())
@@ -378,7 +335,7 @@ class MediaSignInViewModelTest {
     fun `Jellyfin - a refusal stays on its form with the reason - Back returns to the form on its button`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, kind = MediaServerKind.EMBY))
-        vm.openMediaServer()
+        vm.open(SignInWay.MEDIA_SERVER)
         vm.onUsername("ash")
         vm.submitMediaServer()
         gateway.mediaAnswer.completeExceptionally(SignInFailed(SignInFailure.NOT_IMPORTED, "Seerr"))
@@ -388,15 +345,14 @@ class MediaSignInViewModelTest {
         assertEquals(MediaServerKind.EMBY, vm.mediaPage.kind)
         vm.closePage()
         assertNull(vm.form.page)
-        assertEquals(SignInControl.MEDIA_SERVER, vm.form.returnTo)
+        assertEquals(SignInWay.MEDIA_SERVER, vm.form.returnTo)
     }
 
     @Test
-    fun `Quick Connect - from the Jellyfin form - Cancel comes back to it on Quick Connect`() = runTest(dispatcher) {
+    fun `Quick Connect - a way in of its own - Cancel comes back to the ways on it`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, quickConnect = true, kind = MediaServerKind.JELLYFIN))
-        vm.openMediaServer()
-        vm.openQuickConnect()
+        vm.open(SignInWay.QUICK_CONNECT)
         assertEquals(CodeKind.QUICK_CONNECT, vm.code.kind)
         gateway.codeAnswer.complete(PendingCode("525562"))
         advanceUntilIdle()
@@ -405,35 +361,36 @@ class MediaSignInViewModelTest {
         vm.closePage()
         advanceUntilIdle()
         assertEquals(1, gateway.waitsCancelled)
-        assertEquals(SignInControl.QUICK_CONNECT, vm.mediaPage.returnTo)
+        assertNull(vm.form.page)
+        assertEquals(SignInWay.QUICK_CONNECT, vm.form.returnTo)
     }
 
     @Test
-    fun `Quick Connect - not offered - no page - and Seerr's refusal comes back on the Jellyfin form`() = runTest(dispatcher) {
+    fun `Quick Connect - not offered - no page - and Seerr's refusal comes back on the ways in`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, quickConnect = false, kind = MediaServerKind.EMBY))
-        vm.openMediaServer()
-        vm.openQuickConnect()
-        assertTrue(vm.form.page is SignInPage.MediaServer)
+        vm.open(SignInWay.QUICK_CONNECT)
+        assertNull(vm.form.page)
+        assertTrue(gateway.codes.isEmpty())
 
         val jellyfin = Fake()
         val vm2 = offered(jellyfin, offer(password = true, quickConnect = true, kind = MediaServerKind.JELLYFIN))
-        vm2.openMediaServer()
-        vm2.openQuickConnect()
+        vm2.open(SignInWay.QUICK_CONNECT)
         jellyfin.codeAnswer.complete(PendingCode("525562"))
         advanceUntilIdle()
         jellyfin.waitAnswer.completeExceptionally(SignInFailed(SignInFailure.NOT_IMPORTED, null))
         advanceUntilIdle()
-        assertEquals(SignInFailure.NOT_IMPORTED, vm2.mediaPage.failure)
-        assertEquals(SignInControl.QUICK_CONNECT, vm2.mediaPage.returnTo)
+        assertNull(vm2.form.page)
+        assertEquals(SignInFailure.NOT_IMPORTED, vm2.form.failure)
+        assertEquals(SignInStep.WAYS, vm2.form.step)
+        assertEquals(SignInWay.QUICK_CONNECT, vm2.form.returnTo)
     }
 
     @Test
     fun `Quick Connect unavailable is said on its page with Try Again`() = runTest(dispatcher) {
         val gateway = Fake()
         val vm = offered(gateway, offer(password = true, quickConnect = true, kind = MediaServerKind.JELLYFIN))
-        vm.openMediaServer()
-        vm.openQuickConnect()
+        vm.open(SignInWay.QUICK_CONNECT)
         gateway.codeAnswer.completeExceptionally(SignInFailed(SignInFailure.QUICK_CONNECT_UNAVAILABLE, null))
         advanceUntilIdle()
         assertEquals(CodeState.FAILED, vm.code.state)
@@ -452,8 +409,9 @@ class MediaSignInViewModelTest {
         advanceUntilIdle()
         assertEquals(SignInFailure.SESSION_ENDED, vm.form.failure)
         assertEquals(offer(plex = true), vm.form.offer)
+        assertEquals(SignInStep.WAYS, vm.form.step)
         // focus to the way back in
-        assertEquals(SignInControl.PLEX, vm.form.returnTo)
+        assertEquals(SignInWay.PLEX, vm.form.returnTo)
     }
 
     @Test

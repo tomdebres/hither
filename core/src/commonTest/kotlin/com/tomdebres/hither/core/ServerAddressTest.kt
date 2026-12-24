@@ -73,4 +73,14 @@ class ServerAddressTest {
         assertEquals("192.0.2.10:5055", ServerAddress.shown("http://192.0.2.10:5055"))
         assertEquals("example.com/seerr", ServerAddress.shown("https://example.com/seerr/"))
     }
+
+    @Test
+    fun briefDropsSeerrsOwnPortAtHomeOnly() {
+        assertEquals("192.0.2.10", ServerAddress.brief("http://192.0.2.10:5055"))
+        assertEquals("nas.local", ServerAddress.brief("http://nas.local:5055"))
+        assertEquals("192.0.2.10:8080", ServerAddress.brief("http://192.0.2.10:8080"))
+        // Typed without its port, this one would not be found.
+        assertEquals("seerr.example.com:5055", ServerAddress.brief("https://seerr.example.com:5055"))
+        assertEquals("example.com/seerr", ServerAddress.brief("https://example.com/seerr/"))
+    }
 }

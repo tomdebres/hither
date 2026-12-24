@@ -31,6 +31,7 @@ import com.tomdebres.hither.core.rules.withBadge
 import com.tomdebres.hither.core.rules.withFreshBadges
 import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.Session
+import com.tomdebres.hither.ui.theme.FocusedPicture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -132,6 +133,9 @@ class DiscoverModel(
      */
     var recentAt: Int by mutableIntStateOf(0)
         private set
+
+    /** The picture behind the page's top (DECISIONS 412), kept here so it is there on the way back from a title. */
+    internal val picture = FocusedPicture()
 
     /** The page's vertical scroll, kept for the same reason as each row's. */
     val columnState = LazyListState()

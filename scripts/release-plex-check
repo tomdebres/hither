@@ -21,8 +21,10 @@ with zipfile.ZipFile(apk) as z:
     dex = b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
 
 # The debug build's switch, by every name it has: none of it may be in a release build.
-FORBIDDEN = [b'com.tomdebres.hither.PLEX_TV', b'hither-debug-switches', b'plex_tv']
-problems = [f'"{w.decode()}" is in the release dex: the debug build\'s plex.tv switch' for w in FORBIDDEN if w in dex]
+FORBIDDEN = [b'com.tomdebres.hither.PLEX_TV', b'hither-debug-switches', b'plex_tv',
+             # The home-network search's places (SearchPlaces, DECISIONS 418), kept in the same file.
+             b'com.tomdebres.hither.SEARCH', b'search_places']
+problems = [f'"{w.decode()}" is in the release dex: a debug build\'s switch' for w in FORBIDDEN if w in dex]
 if b'https://plex.tv' not in dex:
     problems.append('"https://plex.tv" is not in the release dex: where does Plex sign-in go?')
 for p in problems:

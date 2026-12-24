@@ -193,13 +193,13 @@ object Metrics {
     val LockupEdge = 3.dp
 
     /**
-     * A shelf's header (A3): the room above it, its line (titleMedium) and the room under it, so a lifted lockup clears
+     * A shelf's header (A3): the room above it, its line (`HitherType.Shelf`) and the room under it, so a lifted lockup clears
      * it (tvOS's F31: a poster at 1.1 grows 9 dp up and its edge 2 more, and 20 leaves 9), and it sits nearer its own row
-     * than the one over it (403: a 20 dp line, for the 24 it had). 62 dp in all, the rows' 62 before A3, so the focused row's line (DECISIONS 40) does not
-     * move.
+     * than the one over it. 62 dp in all, the rows' 62 before A3, so the focused row's line (DECISIONS 40) does not
+     * move; the larger line's 4 dp (427) come off the room above it.
      */
-    val AboveShelf = 22.dp
-    val ShelfTitleLine = 20.dp
+    val AboveShelf = 18.dp
+    val ShelfTitleLine = 24.dp
     val BelowShelfTitle = 20.dp
     val ShelfHeader = AboveShelf + ShelfTitleLine + BelowShelfTitle
 
@@ -234,24 +234,19 @@ object Metrics {
     // ---- A4: the title and person pages (tvOS's product page, its points halved) ----------------------------------
 
     /**
-     * A title's page (403): the backdrop full-bleed across the top (core's 1920 x 800 picture, drawn 960 x 400), and over
-     * its foot the poster with the words beside it, both from [HeroTop], so nothing moves as the page loads. The first
-     * screen is [HeroHeight] at least, a shelf's header showing under it; the words run [HeroWords] wide.
+     * A title's page (424): the backdrop full-bleed across the top (core's 1920 x 800 picture, drawn 960 x 400), and over
+     * it, all from [HeroTop], the poster, the words ([HeroWords] wide, a title's and its actions') and the facts' box
+     * ([FactsWidth], to the right margin). The first screen is [HeroHeight] at least: a shelf shows under it, whole where
+     * the page has no more to say than the poster is tall.
      */
     val TitleBackdropHeight = 400.dp
-    val HeroHeight = 480.dp
-    val HeroTop = 116.dp
-    val HeroPosterWidth = 150.dp
-    val HeroPosterHeight = 225.dp
+    val HeroHeight = 332.dp
+    val HeroTop = 48.dp
+    val HeroPosterWidth = 180.dp
+    val HeroPosterHeight = 270.dp
     val HeroPosterGap = 24.dp
-    val HeroWords = 620.dp
-
-    /** The metadata line stops short of [HeroWords]: its words are grey, so they keep to the backdrop's shaded side. */
-    val HeroLine = 480.dp
-
-    /** The scores' line, kept while they are on their way, so the buttons under it stay put; a fact's column. */
-    val ScoresLine = 20.dp
-    val HeroFact = 140.dp
+    val HeroWords = 363.dp
+    val FactsWidth = 278.dp
 
     /** A season still to ask for, as a card of words (tvOS's 320 x 190). */
     val SeasonCardWidth = 160.dp
@@ -260,11 +255,6 @@ object Metrics {
     /** The keywords' chips, closer than lockups (tvOS's 32), and their shelf, a chip and room for its lift. */
     val ChipGap = 16.dp
     val ChipShelfHeight = 52.dp
-
-    /** Information at a title page's foot: four columns across (tvOS's 400, 40 apart), rows 18 apart. */
-    val InfoColumn = 200.dp
-    val InfoGap = 20.dp
-    val InfoRowGap = 18.dp
 
     /**
      * Long text: as wide as reading stays comfortable at ten feet, about 80 characters of Body (tvOS's 1400); a

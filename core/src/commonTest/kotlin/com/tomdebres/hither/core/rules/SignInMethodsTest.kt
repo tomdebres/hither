@@ -97,4 +97,17 @@ class SignInMethodsTest {
         assertEquals("10.0.0.5:8096", quickConnectPlace(settings(type = 2, external = "10.0.0.5:8096")))
         assertNull(quickConnectPlace(settings(type = 2, external = "  ")))
     }
+
+    /** What a screen lists (DECISIONS 417): a code before a password, Seerr's own last, and one alone where that is all there is. */
+    @Test
+    fun `the ways in - those with a code first and email and password last`() {
+        fun ways(settings: PublicSettings, version: String? = "3.5.2") = signInWays(signInMethods(settings, version))
+        assertEquals(listOf(SignInWay.PLEX, SignInWay.EMAIL), ways(settings(type = 1)))
+        assertEquals(listOf(SignInWay.QUICK_CONNECT, SignInWay.MEDIA_SERVER, SignInWay.EMAIL), ways(settings(type = 2)))
+        assertEquals(listOf(SignInWay.MEDIA_SERVER, SignInWay.EMAIL), ways(settings(type = 3)))
+        assertEquals(listOf(SignInWay.EMAIL), ways(settings(viaServer = false)))
+        assertEquals(listOf(SignInWay.PLEX), ways(settings(local = false, type = 1)))
+        assertEquals(listOf(SignInWay.MEDIA_SERVER), ways(settings(local = false, type = 2), version = "3.3.0"))
+        assertEquals(emptyList(), ways(settings(local = false, viaServer = false)))
+    }
 }

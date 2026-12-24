@@ -82,14 +82,15 @@ final class ImageLoader: @unchecked Sendable {
     }
 
     /// The picture at [url], decoded just large enough to fill [pixels] (cropped to fill, as it is drawn); nil if it
-    /// will not come or is not a picture.
-    func image(_ url: URL, filling pixels: CGSize) async -> UIImage? {
+    /// will not come or is not a picture. Kept decoded in memory unless [keep] is false (a ground's picture, 6 MB that is
+    /// painted once and done with).
+    func image(_ url: URL, filling pixels: CGSize, keep: Bool = true) async -> UIImage? {
         let key = Self.key(url, pixels)
         if let hit = decoded.object(forKey: key) { return hit }
         guard let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode ?? 200 < 400 else { return nil }
         let image = await Task.detached(priority: .utility) { Self.decode(data, filling: pixels) }.value
-        if let image { decoded.setObject(image, forKey: key) }
+        if keep, let image { decoded.setObject(image, forKey: key) }
         return image
     }
 

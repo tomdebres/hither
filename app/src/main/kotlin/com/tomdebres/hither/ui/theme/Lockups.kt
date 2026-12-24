@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -642,7 +643,7 @@ private fun PlaceholderPicture(width: Dp, height: Dp, focused: Boolean, shape: S
 }
 
 /**
- * A shelf's header (tvOS's `ShelfTitle`): `HitherType.Heading`, in the words Seerr gives the row, with [Metrics.AboveShelf] over it
+ * A shelf's header (tvOS's `ShelfTitle`): `HitherType.Shelf`, in the words Seerr gives the row, with [Metrics.AboveShelf] over it
  * and [Metrics.BelowShelfTitle] under it, so a lifted lockup clears it (tvOS's F31). [Metrics.ShelfHeader] tall.
  */
 @Composable
@@ -651,13 +652,15 @@ fun ShelfTitle(title: String, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(Metrics.AboveShelf))
         Text(
             title,
-            style = HitherType.Heading,
+            style = HitherType.Shelf,
             color = Tokens.Text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(start = Metrics.SideMargin)
                 .height(Metrics.ShelfTitleLine)
+                // larger words keep their tails, over the room above and below
+                .wrapContentHeight(unbounded = true)
                 .testTag("row title"),
         )
         Spacer(Modifier.height(Metrics.BelowShelfTitle))

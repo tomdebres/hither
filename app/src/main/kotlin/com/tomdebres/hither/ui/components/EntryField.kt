@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.tomdebres.hither.ui.theme.EntryNote
 import com.tomdebres.hither.ui.theme.EntryProblem
 import com.tomdebres.hither.ui.theme.HitherType
 import com.tomdebres.hither.ui.theme.Metrics
@@ -94,6 +95,8 @@ fun rememberEntryFieldState(): EntryFieldState = remember { EntryFieldState() }
  * (Next opens the next field, Done lands on the button); Back closes it and stays on the field. Inside an
  * `EntryColumn`, the open field is kept above the keyboard ([EntryLift]).
  *
+ * [note]: a line of help under it (tagged "$tag note"), kept above the keyboard with the field: it is for while one types.
+ *
  * [search]: search's field (A8), the same capsule with a magnifier before the words, as the Apple TV app's search field
  * has one ([Metrics.SearchGlyph]).
  */
@@ -112,6 +115,7 @@ fun EntryField(
     tag: String = placeholder,
     error: String? = null,
     errorTag: String = "$tag error",
+    note: String? = null,
     search: Boolean = false,
     onImeAction: () -> Unit = {},
 ) {
@@ -155,7 +159,9 @@ fun EntryField(
     // for a Back that arrives the ordinary way.
     BackHandler(enabled = state.editing) { finish() }
 
-    Column(modifier) {
+    // What the lift keeps above the keyboard: the field, and its note with it where it has one.
+    val kept = if (lift != null) Modifier.onGloballyPositioned { lift.place(state, it) } else Modifier
+    Column(if (note != null) modifier.then(kept) else modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,7 +170,7 @@ fun EntryField(
                 // The white is the focus (tvOS's field), search's too (A8: Seerr's pill grew 3%)
                 .focusScale(lit, scale = 1f, amount = amount)
                 .height(Metrics.EntryField)
-                .then(if (lift != null) Modifier.onGloballyPositioned { lift.place(state, it) } else Modifier)
+                .then(if (note == null) kept else Modifier)
                 .clip(CircleShape)
                 .focusFill(CircleShape, Tokens.Field, Tokens.FieldFocused, amount)
                 .focusRequester(state.focus)
@@ -233,6 +239,7 @@ fun EntryField(
             )
         }
         if (error != null) EntryProblem(error, errorTag, Modifier.padding(top = 6.dp))
+        if (note != null) EntryNote(note, "$tag note", Modifier.padding(top = 6.dp))
     }
 }
 

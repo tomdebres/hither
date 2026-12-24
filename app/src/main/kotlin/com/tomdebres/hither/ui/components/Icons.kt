@@ -56,6 +56,20 @@ object HitherIcons {
     /** A check, for Approve (Seerr's button carries heroicons' check; lucide's check). */
     val Check = icon("check", "M20 6L9 17l-5-5")
 
+    // The sign-in's rows (DECISIONS 418), all lucide's: a server found, an address to type, the ways in, the phone, the way on.
+    val Server = icon(
+        "server",
+        "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z",
+        "M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z",
+        "M6 6h.01",
+        "M6 18h.01",
+    )
+    val Pencil = icon("pencil", "M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z", "M15 5l4 4")
+    val Mail = icon("mail", "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z", "M22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7")
+    val Hash = icon("hash", "M4 9h16", "M4 15h16", "M10 3L8 21", "M16 3l-2 18")
+    val Phone = icon("smartphone", "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z", "M12 18h.01")
+    val ChevronRight = icon("chevron-right", "M9 18l6-6-6-6")
+
     /** A cross, for Decline (heroicons' x-mark; lucide's x). */
     val Cross = icon("x", "M18 6L6 18", "M6 6l12 12")
 

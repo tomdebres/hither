@@ -26,8 +26,8 @@ import com.tomdebres.hither.session.CodeKind
 import com.tomdebres.hither.session.CodeState
 import com.tomdebres.hither.session.Screen
 import com.tomdebres.hither.session.ServerOffer
-import com.tomdebres.hither.session.SignInControl
 import com.tomdebres.hither.session.SignInPage
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.signin.CodeSignInScreen
 import com.tomdebres.hither.ui.signin.MediaServerSignInScreen
@@ -39,7 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * M8's sign-in screens under a D-pad on tv31: the form offering what the server enables, Jellyfin's and Emby's form,
+ * M8's sign-in screens under a D-pad on tv31: what the steps say about it, Jellyfin's and Emby's form,
  * and the code pages, each with their errors in their words. Needs a device or emulator; CI compiles it only.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -52,82 +52,13 @@ class MediaSignInScreensTest {
     private fun offer(local: Boolean = true, plex: Boolean = false, password: Boolean = false, quickConnect: Boolean = false, kind: MediaServerKind = MediaServerKind.PLEX) =
         ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(local, plex, password, quickConnect, kind))
 
-    // ---- the form ------------------------------------------------------------------------------------------------
+    // ---- the steps' words about a media server -------------------------------------------------------------------
 
-    private var state by mutableStateOf(Screen.SignIn())
-    private var plexes = 0
-    private var mediaServers = 0
-    private var serverDone = 0
-    private var onServerDone: () -> Unit = {}
+    private val ways = Screen.SignIn(step = SignInStep.WAYS, offer = offer(plex = true))
+    private var state by mutableStateOf(ways)
 
     private fun form() = rule.setContent {
-        DpadHost {
-            SignInScreen(
-                state = state, server = "seerr.test:5055", email = "", password = "",
-                onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {},
-                onServerDone = { serverDone++; onServerDone() }, onPlex = { plexes++ }, onMediaServer = { mediaServers++ },
-            )
-        }
-    }
-
-    @Test
-    fun aPlexServerOffersPlexUnderThePasswordFormAndDownReachesIt() {
-        state = Screen.SignIn(offer = offer(plex = true), serverTitle = "Seerr")
-        form()
-        rule.onNodeWithTag("or sign in with").assertTextEquals("Other ways to sign in")
-        rule.onNodeWithTag("plex").assertIsDisplayed()
-        repeat(4) { press(Key.DirectionDown) }
-        rule.onNodeWithTag("plex").assertIsFocused()
-        press(Key.DirectionCenter)
-        assertEquals(1, plexes)
-        // leaving the server field read the server
-        assertEquals(1, serverDone)
-    }
-
-    @Test
-    fun jellyfinAndEmbyAreNamedOnTheirButton() {
-        state = Screen.SignIn(offer = offer(password = true, kind = MediaServerKind.EMBY))
-        form()
-        rule.onNodeWithTag("media server").assertTextEquals("Emby")
-        state = Screen.SignIn(offer = offer(password = true, kind = MediaServerKind.JELLYFIN))
-        rule.onNodeWithTag("media server").assertTextEquals("Jellyfin")
-    }
-
-    @Test
-    fun withPasswordSignInOffTheFormIsTheServerAndTheMediaServersButton() {
-        state = Screen.SignIn(offer = offer(local = false, plex = true))
-        form()
-        rule.onNodeWithTag("email").assertDoesNotExist()
-        rule.onNodeWithTag("sign in").assertDoesNotExist()
-        rule.onNodeWithTag("or sign in with").assertDoesNotExist()
-        press(Key.DirectionDown)
-        rule.onNodeWithTag("plex").assertIsFocused()
-    }
-
-    @Test
-    fun nextOnAServerWithPasswordSignInOffLandsOnItsButton_headedSignInToContinue() {
-        // The server is read as Next is pressed; focus has gone on to the email field, which the offer then takes away.
-        onServerDone = { state = Screen.SignIn(offer = offer(local = false, plex = true), serverTitle = "Seerr") }
-        form()
-        press(Key.DirectionCenter)
-        press(Key.Enter)
-        rule.waitUntil(3_000) { runCatching { rule.onNodeWithTag("plex").assertIsFocused() }.isSuccess }
-        rule.onNodeWithTag("heading").assertTextEquals("Sign in to your server")
-    }
-
-    @Test
-    fun beforeTheServerIsReadTheFormIsTheOneBeforeM8() {
-        form()
-        rule.onNodeWithTag("email").assertIsDisplayed()
-        rule.onNodeWithTag("plex").assertDoesNotExist()
-        rule.onNodeWithTag("media server").assertDoesNotExist()
-    }
-
-    @Test
-    fun aClosedPageGivesFocusBackToItsButton() {
-        state = Screen.SignIn(offer = offer(plex = true), returnTo = SignInControl.PLEX)
-        form()
-        rule.waitUntil(2_000) { runCatching { rule.onNodeWithTag("plex").assertIsFocused() }.isSuccess }
+        DpadHost { SignInScreen(state = state, server = "", email = "", password = "", onServer = {}, onEmail = {}, onPassword = {}, onSubmit = {}) }
     }
 
     @Test
@@ -137,29 +68,25 @@ class MediaSignInScreensTest {
             SignInFailure.METHOD_OFF to "Signing in with Plex is switched off on this server.",
             SignInFailure.SESSION_ENDED to "Your session on this server has ended. Sign in again.",
         )
-        state = Screen.SignIn(offer = offer(plex = true))
+        state = ways
         form()
         for ((failure, said) in words) {
-            state = Screen.SignIn(offer = offer(plex = true), failure = failure)
+            state = ways.copy(failure = failure)
             rule.onNodeWithTag("sign-in error").assertTextEquals(said)
         }
-        state = Screen.SignIn(checking = true)
-        rule.onNodeWithTag("checking").assertTextEquals("Checking the server…")
     }
 
     @Test
-    fun theTallestFormsWithTheMediaServersButtonAreReachedWhole() {
-        // With the button shown, the server is a read address, so its own error cannot show (another address drops the
-        // offer). The two tallest: an error under the email and the password, or the longest refusal.
-        state = Screen.SignIn(offer = offer(plex = true), problems = setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD))
+    fun theTallestStepsAreReachedWhole() {
+        state = ways.copy(offer = offer(password = true, quickConnect = true, kind = MediaServerKind.JELLYFIN), failure = SignInFailure.NOT_IMPORTED)
         form()
-        assertReached("password error", "the fields' errors")
-        state = Screen.SignIn(offer = offer(plex = true), failure = SignInFailure.NOT_IMPORTED)
+        assertReached("sign-in error", "the longest refusal", listOf("use email", "change server"))
+        state = ways.copy(step = SignInStep.PASSWORD, offer = offer(), problems = setOf(SignInProblem.EMAIL, SignInProblem.PASSWORD))
         rule.waitForIdle()
-        assertReached("sign-in error", "the longest refusal")
-        state = Screen.SignIn(offer = offer(plex = true), failure = SignInFailure.CSRF_NEEDS_HTTPS)
+        assertReached("password error", "the fields' errors", listOf("sign in", "change server"))
+        state = ways.copy(step = SignInStep.PASSWORD, offer = offer(), failure = SignInFailure.CSRF_NEEDS_HTTPS)
         rule.waitForIdle()
-        assertReached("sign-in error", "the CSRF failure")
+        assertReached("sign-in error", "the CSRF failure", listOf("sign in", "change server"))
     }
 
     /**
@@ -167,19 +94,19 @@ class MediaSignInScreensTest {
      * `EntryColumn`). So [message] is whole where it is, and each button, walked to by D-pad from the top, is whole and
      * on screen when it has focus, at its full height.
      */
-    private fun assertReached(message: String, what: String) {
+    private fun assertReached(message: String, what: String, tags: List<String>) {
         val screen = rule.onRoot().fetchSemanticsNode().size
         val words = rule.onNodeWithTag(message).fetchSemanticsNode()
         assertEquals("$what: the message is not cut off", words.size.height.toFloat(), words.boundsInRoot.height, 1f)
-        val full = with(rule.density) { 40.dp.toPx() } // tv-material's button height (A1; Seerr's was 32)
+        val least = with(rule.density) { 40.dp.toPx() } // tv-material's button height (A1; Seerr's was 32); a row is taller
         repeat(6) { press(Key.DirectionUp) }
-        for (tag in listOf("sign in", "plex")) {
+        for (tag in tags) {
             repeat(6) { if (runCatching { rule.onNodeWithTag(tag).assertIsFocused() }.isFailure) press(Key.DirectionDown) }
             rule.onNodeWithTag(tag).assertIsFocused()
             rule.waitForIdle()
             val button = rule.onNodeWithTag(tag).fetchSemanticsNode()
-            assertEquals("$what: $tag keeps its full height", full, button.size.height.toFloat(), 1f)
-            // drawn at the focus scale (1.1), never less than whole
+            assertTrue("$what: $tag keeps its full height (${button.size.height} of $least)", button.size.height >= least - 1f)
+            // drawn at the focus scale (1.1 for a button), never less than whole
             assertTrue("$what: $tag is not cut off (${button.boundsInRoot.height} of ${button.size.height})", button.boundsInRoot.height >= button.size.height - 1f)
             assertTrue("$what: $tag starts on screen (${button.boundsInRoot.top})", button.boundsInRoot.top >= 0f)
             assertTrue("$what: $tag ends on screen (${button.boundsInRoot.bottom} of ${screen.height})", button.boundsInRoot.bottom <= screen.height)
@@ -188,24 +115,24 @@ class MediaSignInScreensTest {
 
     // ---- Jellyfin and Emby ----------------------------------------------------------------------------------------
 
-    private var page by mutableStateOf(SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true))
+    private var page by mutableStateOf(SignInPage.MediaServer(MediaServerKind.JELLYFIN))
     private var backs = 0
     private var submits = 0
-    private var quickConnects = 0
 
     private fun mediaServer() = rule.setContent {
         DpadHost {
             MediaServerSignInScreen(
                 page = page, username = "", password = "", onUsername = {}, onPassword = {},
-                onSubmit = { submits++ }, onQuickConnect = { quickConnects++ }, onBack = { backs++ },
+                onSubmit = { submits++ }, onBack = { backs++ }, address = "192.168.1.20 · Not encrypted",
             )
         }
     }
 
     @Test
-    fun jellyfinsFormIsUsernamePasswordSignInAndQuickConnectInThatOrder() {
+    fun jellyfinsFormIsUsernamePasswordAndSignInInThatOrder() {
         mediaServer()
         rule.onNodeWithTag("heading").assertTextEquals("Sign in with Jellyfin")
+        rule.onNodeWithTag("found").assertTextEquals("192.168.1.20 · Not encrypted")
         rule.onNodeWithTag("username").assertIsFocused()
         press(Key.DirectionDown)
         rule.onNodeWithTag("media password").assertIsFocused()
@@ -213,20 +140,17 @@ class MediaSignInScreensTest {
         rule.onNodeWithTag("media sign in").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, submits)
+        // Quick Connect is a way in of its own, not this form's (418)
         press(Key.DirectionDown)
-        rule.onNodeWithTag("quick connect").assertIsFocused()
-        press(Key.DirectionCenter)
-        assertEquals(1, quickConnects)
-        press(Key.DirectionDown)
-        rule.onNodeWithTag("quick connect").assertIsFocused()
+        rule.onNodeWithTag("media sign in").assertIsFocused()
+        rule.onNodeWithTag("quick connect").assertDoesNotExist()
     }
 
     @Test
-    fun embysFormHasNoQuickConnectAndBackLeavesIt() {
-        page = SignInPage.MediaServer(MediaServerKind.EMBY, quickConnect = false)
+    fun embysFormIsNamedAndBackLeavesIt() {
+        page = SignInPage.MediaServer(MediaServerKind.EMBY)
         mediaServer()
         rule.onNodeWithTag("heading").assertTextEquals("Sign in with Emby")
-        rule.onNodeWithTag("quick connect").assertDoesNotExist()
         Espresso.pressBack()
         rule.waitForIdle()
         assertEquals(1, backs)
@@ -234,7 +158,7 @@ class MediaSignInScreensTest {
 
     @Test
     fun jellyfinsErrorsAreSeerrsWords() {
-        page = SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true, problems = setOf(SignInProblem.EMAIL), failure = SignInFailure.WRONG_CREDENTIALS)
+        page = SignInPage.MediaServer(MediaServerKind.JELLYFIN, problems = setOf(SignInProblem.EMAIL), failure = SignInFailure.WRONG_CREDENTIALS)
         mediaServer()
         rule.onNodeWithTag("username error").assertTextEquals("Enter a username.")
         rule.onNodeWithTag("media sign-in error").assertTextEquals("The server did not accept that username and password.")
@@ -242,13 +166,6 @@ class MediaSignInScreensTest {
         rule.onNodeWithTag("media sign-in error").assertTextEquals("Seerr does not know this Jellyfin account yet. Ask whoever runs Seerr to import it as a user, then sign in again.")
         page = page.copy(failure = SignInFailure.MEDIA_SERVER_UNREACHABLE)
         rule.onNodeWithTag("media sign-in error").assertTextEquals("Seerr could not reach its Jellyfin server. Try again later.")
-    }
-
-    @Test
-    fun comingBackFromQuickConnectLandsOnIt() {
-        page = SignInPage.MediaServer(MediaServerKind.JELLYFIN, quickConnect = true, returnTo = SignInControl.QUICK_CONNECT)
-        mediaServer()
-        rule.waitUntil(2_000) { runCatching { rule.onNodeWithTag("quick connect").assertIsFocused() }.isSuccess }
     }
 
     // ---- the codes -------------------------------------------------------------------------------------------------

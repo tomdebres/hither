@@ -58,7 +58,8 @@ sealed interface PageKind {
  * page that lifts itself above the keyboard lifts its title with it while the ground stays. [bleed] lets a pushed
  * page's content, or a screen's, run to the sides, keeping its own margins inside ([Metrics.SideMargin]): a shelf or a
  * grid, so a lifted card is never cut. [trailing] sits at the right of a pushed page's title line (the Movies page's
- * Sort and Filters). Nothing else pads a page from the screen's edges.
+ * Sort and Filters). [picture] lies in the ground, under everything on the page (`PictureStrip`: Discover's, the
+ * sign-in's; DECISIONS 412). Nothing else pads a page from the screen's edges.
  */
 @Composable
 fun Page(
@@ -67,9 +68,11 @@ fun Page(
     bleed: Boolean = false,
     glow: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    picture: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(Modifier.fillMaxSize().then(if (glow) Modifier.glowingGround() else Modifier.background(Tokens.Background))) {
+        picture?.invoke(this)
         when (kind) {
             PageKind.Tab, PageKind.Shelves -> Box(modifier.fillMaxSize(), content = content)
             PageKind.Screen -> Box(

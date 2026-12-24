@@ -136,13 +136,13 @@ struct SettingsPage: View {
 
 /// About (Android's `AboutScreen`, `docs/attribution.md`) as tvOS's Settings draws its own About (`SettingsScaffold`):
 /// Hither's mark on the left; on the right the version, the privacy text and Diagnostics as rows, that Hither is
-/// unofficial as their footer, then the acknowledgements: TMDB's logo and notice word for word, and the credits. Focus
+/// unofficial as their footer, then the acknowledgements: TMDB's logo and notice word for word. Focus
 /// lands on Privacy, the first row that opens something. Diagnostics is here, not on Settings: it is for Tom, not the
 /// family (the review's S41).
 struct AboutView: View {
     var body: some View {
         PageScaffold(.pushed(Words.about), id: "page About") {
-            SettingsScaffold(markId: "about wordmark", headed: false) {
+            SettingsScaffold(markId: "about wordmark") {
                 Section {
                     LabeledContent(Words.versionLabel, value: Self.version)
                         .accessibilityElement(children: .combine)
@@ -177,10 +177,6 @@ struct AboutView: View {
                     }
                 } header: {
                     FormHeader(words: Words.acknowledgements)
-                } footer: {
-                    Text(Words.credits)
-                        .foregroundStyle(Tokens.note)
-                        .accessibilityIdentifier("credits")
                 }
             }
         }

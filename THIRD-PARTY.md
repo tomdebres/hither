@@ -1,8 +1,9 @@
 # Third-party code and assets
 
-- **No typeface ships with either app.** Inter (SIL Open Font License 1.1), Seerr's own, left the tvOS app in M7 part 4
-  (DECISIONS 186) and the Android app in A1 (293); the logo's word, set in it from H1, has letters of its own since
-  DECISIONS 399. The apps' words are SF Pro and Roboto, the systems' own.
+- **Inter** (`app/src/main/res/font/inter_variable.ttf`, Inter 4.001): SIL Open Font License 1.1, copyright the Inter
+  Project Authors (github.com/rsms/inter); the notice and the licence are in the file itself. Android's typeface
+  (DECISIONS 421), and Seerr's own. The OFL lets it be bundled and shipped in an app, not sold on its own. The tvOS app
+  ships none: its words are SF Pro, the system's (DECISIONS 186). The logo's word has letters of its own (399).
 - **SeerrTV** (github.com/devmesh-git/seerrtv, MIT, copyright 2024 DevMesh and the Seerr
   Community): where a file here is lifted or adapted from it, the file's header says so, and the
   MIT notice below applies to that code. A read-only checkout for reference lives outside the
@@ -15,13 +16,13 @@
   poster over its backdrop, as Seerr's does.
   Its rating marks (`src/assets/rt_fresh.svg`, `rt_rotten.svg`, `rt_aud_fresh.svg`, `rt_aud_rotten.svg`,
   `services/imdb.svg`) are in the tvOS app as SVGs (`tvos/Hither/Assets.xcassets/Ratings/`; M6, DECISIONS 98, M7
-  part 3), under the MIT notice below; the marks themselves are Rotten Tomatoes' and IMDb's, used as Seerr uses them,
-  beside their scores. Android names the scores in words (403) and carries no marks.
+  part 3), and converted unchanged into `app/src/main/res/drawable/rating_*.xml` in the Android app (424), under the MIT
+  notice below; the marks themselves are Rotten Tomatoes' and IMDb's, used as Seerr uses them, beside their scores.
 - **Hither's logo** (`docs/brand/hither_*.svg`, H1, DECISIONS 290) is its own: a soft square tile with a dark
   comet cut in it, and the word "hither". No shape or letter of Seerr's logo is used (the app's logo before H1, adapted
   from Seerr's `os_icon.svg` and `logo_full.svg`, is gone). What it keeps of Seerr's is the style: the tile's
   gradient is the two colours of Seerr's icon (`#C395FC` to `#4F65F5`, along the same line), with a white gloss and a
-  dark cut with a soft shadow as Seerr's icon draws them; credited in the app's About and under the MIT notice below.
+  dark cut with a soft shadow as Seerr's icon draws them; credited here, under the MIT notice below, in the copy of this file inside each app.
   The word is drawn for this logo (DECISIONS 399): no font's outline and no letter of Seerr's is in it.
 - **Compose for TV** (`androidx.tv:tv-material`, Apache 2.0, Google; A1, DECISIONS 291) and the **Material icons** it
   brings (`androidx.compose.material:material-icons-core`, Apache 2.0, Google): the Android app's theme, buttons and,

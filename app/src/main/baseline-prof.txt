@@ -1,0 +1,13 @@
+# Compiled when Hither is installed, by whole packages (TOM-28). It is added to the profile the walk makes
+# (generated/baselineProfiles), which names what one run touched: Android compiles only what that run called often enough
+# to be marked hot, and that left the code that builds a row, a page or a panel to the interpreter the first times it
+# ran, which is when a person is waiting for it. These rules are by package, so they do not go stale as code moves.
+HPLcom/tomdebres/hither/**->**(**)**
+HPLandroidx/compose/animation/**->**(**)**
+HPLandroidx/compose/foundation/**->**(**)**
+HPLandroidx/compose/runtime/**->**(**)**
+HPLandroidx/compose/ui/**->**(**)**
+HPLandroidx/collection/**->**(**)**
+HPLandroidx/tv/material3/**->**(**)**
+HPLcoil3/**->**(**)**
+HPLkotlinx/coroutines/**->**(**)**

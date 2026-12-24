@@ -73,12 +73,17 @@ tasks.withType<Test>().configureEach {
 /**
  * The privacy text the app shows (Settings › About › Privacy) is docs/privacy.md itself,
  * copied in as an asset at build time, so the app and the policy a store listing points at
- * cannot say different things.
+ * cannot say different things. THIRD-PARTY.md goes in beside it and is not shown: the MIT licences it
+ * carries ask for their notice in every copy, and About no longer has the credits (425).
  */
 abstract class PrivacyAsset : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val source: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -86,11 +91,13 @@ abstract class PrivacyAsset : DefaultTask() {
     @TaskAction
     fun copy() {
         source.get().asFile.copyTo(output.get().file("privacy.md").asFile, overwrite = true)
+        notices.get().asFile.copyTo(output.get().file("THIRD-PARTY.md").asFile, overwrite = true)
     }
 }
 
 val privacyAsset = tasks.register<PrivacyAsset>("privacyAsset") {
     source.set(rootProject.layout.projectDirectory.file("docs/privacy.md"))
+    notices.set(rootProject.layout.projectDirectory.file("THIRD-PARTY.md"))
 }
 
 androidComponents {

@@ -24,6 +24,12 @@ fun darwinSeerrClient(
     tmdbImages: String = ImageSource.TMDB_IMAGES,
 ): SeerrClient = SeerrClient(darwinEngine(), baseUrl, cookies, failures, tmdbImages)
 
+/**
+ * A search of the home network on tvOS ([ServerSearch]). [places] are asked instead when given: a debug build's test names its
+ * own servers, so a test run never asks the network it is on.
+ */
+fun darwinServerSearch(places: List<String>? = null): ServerSearch = ServerSearch(::darwinEngine, places ?: ServerSearch.places(homeNetworks()))
+
 /** The session's cookies for [baseUrl], kept in the Keychain ([KeychainVault]) between launches. */
 fun keychainCookies(baseUrl: String, service: String = KeychainVault.SERVICE): SessionCookies =
     SessionCookies(baseUrl, KeychainVault(account = baseUrl, service = service))

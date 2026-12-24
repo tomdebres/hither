@@ -45,7 +45,7 @@ object ServerAddress {
     internal fun isExact(typed: String): Boolean = parse(typed)?.let { it.scheme != null || it.port != null } ?: false
 
     /** Whether [typed] names a server in the home ([isLocal]). */
-    internal fun isLocalName(typed: String): Boolean = parse(typed)?.let { isLocal(it.host) } ?: false
+    fun isLocalName(typed: String): Boolean = parse(typed)?.let { isLocal(it.host) } ?: false
 
     /** [typed] over http where a public name was typed with no scheme, to tell a Seerr without https from no Seerr. */
     internal fun withoutEncryption(typed: String): String? =
@@ -57,8 +57,17 @@ object ServerAddress {
     /** [baseUrl] as a person reads it: the host, its port and any path, without the scheme. */
     fun shown(baseUrl: String): String = baseUrl.substringAfter("://").trimEnd('/')
 
+    /**
+     * [baseUrl] in the few words a list or a heading has room for: [shown], without Seerr's own port in the home, where it goes
+     * without saying (typed without it, the same server is found).
+     */
+    fun brief(baseUrl: String): String {
+        val shown = shown(baseUrl)
+        return if (isLocalName(baseUrl)) shown.removeSuffix(":$SEERR_PORT") else shown
+    }
+
     /** The port Seerr listens on unless its owner chose another. */
-    private const val SEERR_PORT = 5055
+    internal const val SEERR_PORT = 5055
 
     private class Parsed(val scheme: String?, val host: String, val port: Int?, val paths: List<String>)
 

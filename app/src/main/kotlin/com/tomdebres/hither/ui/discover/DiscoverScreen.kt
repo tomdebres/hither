@@ -62,6 +62,7 @@ import com.tomdebres.hither.ui.components.selectBeforeKeyboard
 import com.tomdebres.hither.ui.components.showsFocus
 import com.tomdebres.hither.ui.requests.RequestsModel
 import com.tomdebres.hither.ui.theme.ButtonLook
+import com.tomdebres.hither.ui.theme.FocusedPictureStrip
 import com.tomdebres.hither.ui.theme.HitherType
 import com.tomdebres.hither.ui.theme.LockupButton
 import com.tomdebres.hither.ui.theme.Metrics
@@ -281,7 +282,7 @@ fun DiscoverScreen(
         }
     }
 
-    Page(PageKind.Shelves) {
+    Page(PageKind.Shelves, picture = { FocusedPictureStrip(model.picture) }) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides columnPivot) {
             LazyColumn(
                 state = model.columnState,
@@ -299,7 +300,11 @@ fun DiscoverScreen(
                         row = row,
                         entry = entries.of(row.row.name),
                         pivot = rowPivot,
-                        onFocused = { card -> if (!untouched()) model.focused(row, card) else if (entries.of(row.row.name) !== arrivalEntry()) holdArrival() },
+                        onFocused = { card ->
+                            // the page's picture follows focus wherever it came from; See More, after the cards, has none
+                            model.picture.rest { row.cards.getOrNull(card)?.backdrop?.takeIf { card < shownCards(row.row, row.cards.size) } }
+                            if (!untouched()) model.focused(row, card) else if (entries.of(row.row.name) !== arrivalEntry()) holdArrival()
+                        },
                         onLeft = { model.left(row) },
                         onRetry = { model.retry(row) },
                         onOpen = onOpen,

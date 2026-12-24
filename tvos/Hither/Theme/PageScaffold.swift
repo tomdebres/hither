@@ -40,13 +40,19 @@ struct PageScaffold<Content: View, Trailing: View>: View {
     let kind: Kind
     let bleed: Edge.Set
     let id: String
+    /// What lies in its ground under the lights (`PictureGround.swift`), if anything.
+    let picture: AnyView?
     let content: Content
     let trailing: Trailing
 
-    init(_ kind: Kind, bleed: Edge.Set = [], id: String, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+    init(
+        _ kind: Kind, bleed: Edge.Set = [], id: String, picture: AnyView? = nil,
+        @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing
+    ) {
         self.kind = kind
         self.bleed = bleed
         self.id = id
+        self.picture = picture
         self.content = content()
         self.trailing = trailing()
     }
@@ -55,7 +61,7 @@ struct PageScaffold<Content: View, Trailing: View>: View {
         page
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // The ground, under everything and to every edge, once.
-            .background(PageGround(glows: glows).ignoresSafeArea())
+            .background(PageGround(glows: glows, picture: picture).ignoresSafeArea())
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(id)
     }
@@ -106,8 +112,8 @@ struct PageScaffold<Content: View, Trailing: View>: View {
 }
 
 extension PageScaffold where Trailing == EmptyView {
-    init(_ kind: Kind, bleed: Edge.Set = [], id: String, @ViewBuilder content: () -> Content) {
-        self.init(kind, bleed: bleed, id: id, content: content) { EmptyView() }
+    init(_ kind: Kind, bleed: Edge.Set = [], id: String, picture: AnyView? = nil, @ViewBuilder content: () -> Content) {
+        self.init(kind, bleed: bleed, id: id, picture: picture, content: content) { EmptyView() }
     }
 }
 

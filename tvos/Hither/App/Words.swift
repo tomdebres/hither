@@ -10,8 +10,31 @@ import HitherCore
 /// the two apps to it; Hither's own plain words stand where Seerr's sentences were (DECISIONS 288).
 enum Words {
     static let appName = "Hither"
-    static let signInHeading = "Sign in to your server"
-    /// The form's heading once the server has answered, by its title (Seerr's "Login with Seerr" was a second verb over
+    // The sign-in's steps (DECISIONS 417). First which server: those found on the home network, or its address.
+    static let chooseServer = "Choose your server"
+    static let chooseServerDetail = "Hither signs in to your household's Seerr server"
+    static let onYourNetwork = "On your network"
+    static let searchingNetwork = "Looking for your server…"
+    static let noServerFound = "No server was found on your network."
+    static let enterAddress = "Enter an Address"
+    static let addressHeading = "Enter your server's address"
+    static let addressAsk = "Ask whoever runs your Seerr for its address."
+    static let addressExample = "For example seerr.example.com or 192.168.1.20"
+    static let continueOn = "Continue"
+    /// tvOS asks on the iPhones of its own Apple Account as the keyboard opens: seen on a real Apple TV (DECISIONS 420).
+    static let phoneHint = "Type with your iPhone: tap its notification"
+    // Then the ways in it offers.
+    static let useQuickConnect = "Use Quick Connect"
+    // Whose account each takes, then with what (DECISIONS 419).
+    static let usePlex = "Use Your Plex Account"
+    static func useMediaServer(_ server: String) -> String { "Use Your \(server) Account" }
+    static let useSeerr = "Use Your Seerr Account"
+    static let withCode = "With a code"
+    static let withPassword = "With a password"
+    static let changeServer = "Change Server"
+    /// Where the password will go, under the heading, when anyone on that network could read it (DECISIONS 400).
+    static func notEncrypted(_ address: String) -> String { "\(address) · Not encrypted" }
+    /// The heading once the server has answered, by its title (Seerr's "Login with Seerr" was a second verb over
     /// Sign In: the review's S13).
     static func signInHeading(server: String) -> String { "Sign in to \(server)" }
     static let fieldServer = "Server Address"
@@ -19,8 +42,6 @@ enum Words {
     static let fieldPassword = "Password"
     static let signIn = "Sign In"
     static let signingIn = "Signing In…"
-    /// The line over the other ways in, under the password form (Android's `sign_in_or`).
-    static let signInOr = "Other ways to sign in"
 
     // M8: signing in through the media server (Android's M8 block in `strings.xml`), in plain words.
     static let signInChecking = "Checking the server…"
@@ -30,7 +51,6 @@ enum Words {
     static let fieldUsername = "Username"
     static let errorUsername = "Enter a username."
     static let errorMediaCredentials = "The server did not accept that username and password."
-    static let quickConnect = "Quick Connect"
     static func errorNotImported(_ server: String) -> String {
         "Seerr does not know this \(server) account yet. Ask whoever runs Seerr to import it as a user, then sign in again."
     }
@@ -65,6 +85,7 @@ enum Words {
     static let errorEmail = "Enter an email address."
     static let errorPassword = "Enter a password."
     static let errorCredentials = "The email address or password is incorrect."
+    static func errorOtherAccount(_ server: String) -> String { "If you use \(server) for Seerr, go back and choose \(server)." }
     static let errorSignIn = "Signing in did not work. Try again."
     static let errorUnreachable = "Nothing answered at that address. Check it, and that the server is on."
     // The address (DECISIONS 400): what stands there instead of a Seerr, and what to do about it.
@@ -74,10 +95,6 @@ enum Words {
     static let errorNeedsHttps = "This server answers only over https. Type https:// in front of its address."
     static let errorOnlyHttp = "This server answers only without encryption. To use it anyway, type http:// in front of its address."
     static let errorHttpBlocked = "This TV opens an http address only for an IP address or a name ending in .local. Use one of those, or https."
-    /// Where the password will go, under the server field once it is found (DECISIONS 400): the address as a person
-    /// writes it (core's `ServerAddress.shown`).
-    static func signInFound(_ address: String) -> String { "Found at \(address)" }
-    static func signInFoundHttp(_ address: String) -> String { "Found at \(address) · Not encrypted" }
     static let errorLocalLoginOff = "Password sign-in is switched off on this server."
     static let errorCsrf = "This server's CSRF protection needs https. Use its https address, or turn CSRF protection off in Seerr's network settings."
     static func errorUnreachableNamed(_ server: String) -> String {
@@ -302,9 +319,6 @@ enum Words {
     /// TMDB's terms of use, section 3, word for word (`docs/attribution.md`).
     static let tmdbNotice = "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
     static let tmdb = "TMDB"
-    /// What is still Seerr's (DECISIONS 289): its API, its colours (the indigo, the status colours) and the logo's
-    /// gradient; the tvOS look is the Apple TV app's (189), in Seerr's colours (396).
-    static let credits = "API and colours adapted from Seerr (MIT); the logo's gradient is Seerr's icon's. Some code adapted from SeerrTV (MIT)."
     static func diagnosticsAbout(_ kept: Int32) -> String {
         "The last \(kept) problems Hither recovered from since it started, newest first: what, when, and the call. Never the server's address, a search, or anything the server sent."
     }
@@ -395,6 +409,12 @@ enum Words {
     /// A list lockup's place for its title while the title's name is on its way (drawn as a placeholder bar).
     static let loadingTitle = "Loading title"
     static func openedBy(_ who: String) -> String { "Opened by \(who)" }
+
+    /// Where a password will go, as a person writes it, and whether it goes in the clear (DECISIONS 400).
+    static func address(_ offer: ServerOffer) -> String {
+        let address = ServerAddress.shared.brief(baseUrl: offer.baseUrl)
+        return ServerAddress.shared.isUnencrypted(baseUrl: offer.baseUrl) ? notEncrypted(address) : address
+    }
 
     /// A sign-in failure in the form's words (Android's `SignInFailure.message`). [server] is the server's media server,
     /// named in the failures about it ("Jellyfin", "Emby"; "media server" when it is not known); Plex has its own

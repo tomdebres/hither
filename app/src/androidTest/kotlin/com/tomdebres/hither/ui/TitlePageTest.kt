@@ -1,10 +1,14 @@
 package com.tomdebres.hither.ui
 
 import android.view.KeyEvent
+import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,19 +29,26 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tomdebres.hither.core.Permission
 import com.tomdebres.hither.core.SeerrClient
 import com.tomdebres.hither.core.model.CastMember
 import com.tomdebres.hither.core.model.CollectionBrief
 import com.tomdebres.hither.core.model.CollectionDetails
+import com.tomdebres.hither.core.model.Company
+import com.tomdebres.hither.core.model.Country
 import com.tomdebres.hither.core.model.CountryReleases
 import com.tomdebres.hither.core.model.Credits
 import com.tomdebres.hither.core.model.Genre
 import com.tomdebres.hither.core.model.Keyword
+import com.tomdebres.hither.core.model.MediaInfo
 import com.tomdebres.hither.core.model.MediaRequest
 import com.tomdebres.hither.core.model.MediaResult
+import com.tomdebres.hither.core.model.MediaSeason
 import com.tomdebres.hither.core.model.MovieDetails
 import com.tomdebres.hither.core.model.Page
 import com.tomdebres.hither.core.model.PublicSettings
@@ -45,19 +56,28 @@ import com.tomdebres.hither.core.model.ReleaseDate
 import com.tomdebres.hither.core.model.Releases
 import com.tomdebres.hither.core.model.RequestSeason
 import com.tomdebres.hither.core.model.RequestStatus
+import com.tomdebres.hither.core.model.SeasonSummary
+import com.tomdebres.hither.core.model.TvDetails
 import com.tomdebres.hither.core.model.User
+import com.tomdebres.hither.core.model.Video
 import com.tomdebres.hither.core.model.WatchProvider
 import com.tomdebres.hither.core.model.WatchProviders
 import com.tomdebres.hither.core.rules.ImageSource
+import com.tomdebres.hither.core.rules.MEDIA_SERVER_PLEX
 import com.tomdebres.hither.core.rules.MediaPage
 import com.tomdebres.hither.core.rules.TitleCard
 import com.tomdebres.hither.core.rules.afterRequest
 import com.tomdebres.hither.core.rules.moviePage
+import com.tomdebres.hither.core.rules.tvPage
 import com.tomdebres.hither.session.Screen
 import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.Session
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.components.ShowsFocus
+import com.tomdebres.hither.ui.media.LocalPlexApp
+import com.tomdebres.hither.ui.media.LocalTrailerApp
+import com.tomdebres.hither.ui.media.PlexApp
+import com.tomdebres.hither.ui.media.TrailerApp
 import com.tomdebres.hither.ui.home.HomeScreen
 import com.tomdebres.hither.ui.media.MediaModel
 import com.tomdebres.hither.ui.media.MediaScreen
@@ -104,7 +124,7 @@ class TitlePageTest {
     /** The seasons each request asked for. */
     private val asked = CopyOnWriteArrayList<List<Int>>()
 
-    private fun show(page: MediaPage, card: TitleCard = if (page.type.api == "tv") MediaPages.seriesCard(page.tmdbId) else MediaPages.card(page.tmdbId)) {
+    private fun show(page: MediaPage, card: TitleCard = if (page.type.api == "tv") MediaPages.seriesCard(page.tmdbId) else MediaPages.card(page.tmdbId), textSize: Float = 1f) {
         served = page
         rule.setContent {
             val scope = rememberCoroutineScope()
@@ -127,7 +147,7 @@ class TitlePageTest {
                     },
                 )
             }
-            DpadHost { MediaScreen(model) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) { DpadHost { MediaScreen(model) } }
         }
         await("media title")
     }
@@ -187,10 +207,10 @@ class TitlePageTest {
 
     // ---- the first screen ---------------------------------------------------------------------------------------------
 
-    private fun film(backdrop: Boolean = true, genres: List<Genre> = listOf(Genre(1, "Drama"), Genre(2, "Thriller"))) = moviePage(
+    private fun film(title: String = "Film 7", backdrop: Boolean = true, genres: List<Genre> = listOf(Genre(1, "Drama"), Genre(2, "Thriller"))) = moviePage(
         MovieDetails(
             id = 7,
-            title = "Film 7",
+            title = title,
             tagline = "A tagline.",
             overview = "A film to read about.",
             posterPath = "/poster.jpg",
@@ -216,26 +236,34 @@ class TitlePageTest {
         rule.onNodeWithTag("media attributes").assertTextEquals("2026 · 1 hr 34 min · Drama, Thriller")
         rule.onNode(hasText("PG-13") and hasAnyAncestor(hasTestTag("media certification")), useUnmergedTree = true).assertExists()
         assertPosterBesideTheWords()
-        rule.onNode(hasText("Movie") and hasAnyAncestor(hasTestTag("media pills")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("MOVIE") and hasAnyAncestor(hasTestTag("media pills")), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("Theatrical Release") and hasAnyAncestor(hasTestTag("media facts")), useUnmergedTree = true).assertExists()
         // the overview under the actions; the next shelf's header shows under the first screen
         val actions = rule.onNodeWithTag("media actions").fetchSemanticsNode()
         val overview = rule.onNodeWithTag("media overview").fetchSemanticsNode()
         assertTrue("the overview is under the actions", overview.positionInRoot.y >= actions.positionInRoot.y + actions.size.height)
-        val cast = tagged("row title").map { it.positionInRoot.y / density }.minOrNull()
-        val screen = rule.onRoot().fetchSemanticsNode().size.height / density
-        assertTrue("the first shelf's header shows under the first screen (at ${cast} dp of $screen)", cast != null && cast < screen)
+        // the page is filled (424): from the top, the facts to the right margin, and the first shelf's portraits whole
+        val screen = rule.onRoot().getBoundsInRoot()
+        val poster = rule.onNodeWithTag("title poster").getBoundsInRoot()
+        val facts = rule.onNodeWithTag("media facts").getBoundsInRoot()
+        assertTrue("the poster starts at ${poster.top}", poster.top <= 60.dp)
+        assertEquals("the facts are level with the poster", poster.top.value, facts.top.value, 1f)
+        assertEquals("the facts end at the right margin", screen.right.value - 48f, facts.right.value, 1f)
+        val words = rule.onNodeWithTag("media overview").getBoundsInRoot()
+        assertTrue("the overview ($words) stops short of the facts ($facts)", words.right <= facts.left)
+        val portrait = rule.onNodeWithTag("person cast:0:1").getBoundsInRoot()
+        assertTrue("the first portrait is on the screen whole ($portrait of $screen)", portrait.bottom <= screen.bottom)
     }
 
-    /** However many genres it has, its certification comes before the backdrop clears ([Metrics.HeroLine], `ThemeColoursTest`), whole. */
+    /** However many genres it has, its certification stays in the words' column, short of the facts, and whole. */
     @Test
-    fun aLongLineOfGenresKeepsTheCertificationOnTheShade() {
+    fun aLongLineOfGenresKeepsTheCertification() {
         show(film(genres = listOf("Science Fiction", "Adventure", "Animation", "Documentary", "Mystery", "Thriller").mapIndexed { i, name -> Genre(i, name) }))
         await("action Request")
         val box = rule.onNodeWithTag("media certification", useUnmergedTree = true).getBoundsInRoot()
         val words = rule.onNodeWithTag("media title").getBoundsInRoot()
-        val end = words.left + Metrics.HeroLine
-        assertTrue("the certification's box ends at ${box.right}, the shaded side at $end", box.right <= end + 1.dp)
+        val end = words.left + Metrics.HeroWords
+        assertTrue("the certification's box ends at ${box.right}, the words' column at $end", box.right <= end + 1.dp)
         assertTrue("the certification is whole: ${box.right - box.left} wide", box.right - box.left >= 24.dp)
     }
 
@@ -307,7 +335,7 @@ class TitlePageTest {
         rule.onNodeWithTag("primary").assert(SemanticsMatcher("says Request 1 Season") { node ->
             node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.any { it.text == "Request 1 Season" } == true
         })
-        // asked for: the card leaves the shelf, the season is in Information, and focus goes on to the next season along
+        // asked for: the card leaves the shelf, the season is in the facts' box, and focus goes on to the next season along
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("request modal").fetchSemanticsNodes().isEmpty() }
         assertEquals(listOf(listOf(4)), asked.toList())
@@ -329,7 +357,7 @@ class TitlePageTest {
         assertEquals("nothing was asked for", 0, asked.size)
     }
 
-    // ---- Information ----------------------------------------------------------------------------------------------------
+    // ---- the facts and the actions ----------------------------------------------------------------------------------------------------
 
     private fun filmWithEverything(keywords: List<Keyword> = listOf(Keyword(1, "heist"), Keyword(2, "robbery"), Keyword(3, "bank")), cast: Int = 3) = moviePage(
         MovieDetails(
@@ -353,33 +381,214 @@ class TitlePageTest {
         MediaPages.account,
     )
 
+    /** Every fact is on the first screen, whole, and takes no focus: nothing has to be scrolled to (424). */
     @Test
-    fun informationTakesNoFocusAndTheLastShelfBringsItOnScreen() {
+    fun theFactsAreOnTheFirstScreenAndTakeNoFocus() {
         show(filmWithEverything())
         await("action Request")
         assertFocused("action Request")
-        // what Information holds: Seerr's facts, whole dollars, the language's name, where it streams, the ratings
-        for (words in listOf("Le Film", "$1,000,000", "$250,000", "French", "Netflix", "75%")) {
-            rule.onNode(hasText(words), useUnmergedTree = true).assertExists()
+        val inFacts = hasAnyAncestor(hasTestTag("media facts"))
+        // Seerr's facts, whole dollars, the language's name, where it streams, the score
+        for (words in listOf("Released", "Sep 16, 2026", "Le Film", "$1,000,000", "$250,000", "French", "Netflix", "75%")) {
+            rule.onNode(hasText(words) and inFacts, useUnmergedTree = true).assertIsDisplayed()
         }
-        val inInformation = SemanticsMatcher("one of Information's facts") { node -> tag(node)?.startsWith("fact ") == true }
-        // down the whole page: focus never lands on Information or anything in it
-        repeat(6) { n ->
-            press(Key.DirectionDown)
-            val focused = rule.onAllNodes(isFocused() and (hasAnyDescendant(inInformation) or hasAnyAncestor(inInformation) or inInformation), useUnmergedTree = true).fetchSemanticsNodes()
-            if (focused.isNotEmpty()) throw AssertionError("Down ${n + 1} put focus on Information: ${focused.map { tag(it) }} (focus on ${focusedTag()})")
+        val facts = rule.onNodeWithTag("media facts").getBoundsInRoot()
+        val screen = rule.onRoot().getBoundsInRoot()
+        assertTrue("the facts end on the screen ($facts of $screen)", facts.bottom <= screen.bottom)
+        val focusables = rule.onAllNodes(inFacts and SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("focusable things in the facts", emptyList<String?>(), focusables.map { tag(it) })
+    }
+
+    /** A title with no shelf under it cannot scroll, so its facts must not need to (424; 403's left-over). */
+    @Test
+    fun aTitleWithNoShelvesStillShowsItsFacts() {
+        show(filmWithEverything(keywords = emptyList(), cast = 0))
+        await("action Request")
+        assertEquals("shelves", 0, tagged("row title").size)
+        rule.onNode(hasText("$250,000"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Netflix"), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** A film with [studios] studios and seven countries, and a long overview; [more] adds a release, an original title and a service. */
+    private fun crowded(studios: Int, more: Boolean) = moviePage(
+        MovieDetails(
+            id = 7,
+            title = "Film 7",
+            originalTitle = "Le Film",
+            tagline = "A tagline.",
+            overview = "Two brothers become entangled in a scheme that turns out to be too good to be true. ".repeat(8),
+            releaseDate = "2026-09-16",
+            runtime = 94,
+            status = "Released",
+            revenue = 6_194_824,
+            budget = 15_000_000,
+            originalLanguage = if (more) "fr" else "en",
+            genres = listOf(Genre(1, "Drama")),
+            productionCountries = (1..7).map { Country(name = "Country number $it") },
+            productionCompanies = (1..studios).map { Company(id = it, name = "Studio number $it") },
+            releases = Releases(listOf(CountryReleases("US", (3..if (more) 5 else 4).map { ReleaseDate(certification = "R", type = it, releaseDate = "2026-1${it - 3}-15") }))),
+            credits = Credits(cast = (1..3).map { CastMember(id = it, name = "Person $it", character = "Part $it") }),
+            watchProviders = if (more) listOf(WatchProviders("US", flatrate = listOf(WatchProvider(id = 8, name = "Netflix")))) else emptyList(),
+        ),
+        ImageSource.unknown(MediaPages.BASE),
+        MediaPages.server,
+        MediaPages.account,
+    )
+
+    /** Tom's film on the Shield (425): twelve studios made the box half as tall again as the poster, and the page empty beside it. */
+    @Test
+    fun aLongListOfStudiosDoesNotPushTheShelfDown() {
+        show(crowded(studios = 12, more = false))
+        await("fact Studios")
+        rule.onNode(hasText("+9", substring = true) and hasAnyAncestor(hasTestTag("fact Studios")), useUnmergedTree = true).assertExists()
+        val screen = rule.onRoot().getBoundsInRoot()
+        val portrait = rule.onNodeWithTag("person cast:0:1").getBoundsInRoot()
+        assertTrue("the first portrait is on the screen whole ($portrait of $screen)", portrait.bottom <= screen.bottom)
+    }
+
+    /** Where the facts are taller than the words all the same, the overview takes the room (425), and never more than it. */
+    @Test
+    fun theOverviewFillsTheRoomBesideTheFacts() {
+        show(crowded(studios = 12, more = true))
+        await("fact Original Title")
+        val facts = rule.onNodeWithTag("media facts").getBoundsInRoot()
+        val poster = rule.onNodeWithTag("title poster").getBoundsInRoot()
+        assertTrue("the case needs a box taller than the poster ($facts, $poster)", facts.bottom > poster.bottom + 40.dp)
+        val words = rule.onNodeWithTag("media overview").getBoundsInRoot()
+        assertTrue("the overview ends at ${words.bottom}, the facts at ${facts.bottom}", words.bottom in (facts.bottom - 32.dp)..(facts.bottom + 9.dp))
+    }
+
+    /** At the TV's larger text a season's status takes a second line beside a long name, as every fact does, and is not cut. */
+    @Test
+    fun aSeasonsStatusIsNotCutAtLargerText() {
+        val page = tvPage(
+            TvDetails(
+                id = 9,
+                name = "Series 9",
+                seasons = (1..12).map { SeasonSummary(seasonNumber = it, episodeCount = 10) },
+                mediaInfo = MediaInfo(tmdbId = 9, status = 4, seasons = (1..12).map { MediaSeason(seasonNumber = it, status = if (it < 10) 5 else 4) }),
+            ),
+            ImageSource.unknown(MediaPages.BASE),
+            MediaPages.server.copy(series4kEnabled = false),
+            MediaPages.account,
+        )
+        show(page, textSize = 1.3f)
+        await("fact Seasons 10–12")
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText("Partially Available") and hasAnyAncestor(hasTestTag("fact Seasons 10–12")), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        assertTrue("the status is cut", !layouts.single().hasVisualOverflow)
+    }
+
+    /** A film in Plex whose 4K copy can be asked for, with a trailer and the right to report: every kind of action at once. */
+    private fun showEveryAction(trailer: Boolean = true, rightToLeft: Boolean = false) {
+        val page = moviePage(
+            MovieDetails(
+                id = 7,
+                title = "Film 7",
+                overview = "A film to read about.",
+                originalLanguage = "fr",
+                relatedVideos = if (trailer) listOf(Video(site = "YouTube", key = "abcdefghijk", name = "Trailer", size = 1080, type = "Trailer")) else emptyList(),
+                mediaInfo = MediaInfo(id = 3, tmdbId = 7, status = 5, iOSPlexUrl = "plex://preplay/?metadataKey=%2Flibrary%2Fmetadata%2F8531&server=f00dfacecafe0000000000000000000000000000"),
+            ),
+            ImageSource.unknown(MediaPages.BASE),
+            MediaPages.server.copy(mediaServerType = MEDIA_SERVER_PLEX),
+            MediaPages.account.copy(permissions = MediaPages.account.permissions!! or Permission.CREATE_ISSUES),
+        )
+        // the window's, as the TV's language sets it: focus reads the view's direction, not the composition's
+        if (rightToLeft) rule.runOnUiThread { rule.activity.window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val model = remember {
+                MediaModel(source = { _, _ -> page }, card = MediaPages.card(7), scope = scope, issues = { throw AssertionError("nothing is reported here") })
+            }
+            CompositionLocalProvider(
+                LocalPlexApp provides { _ -> PlexApp { "com.plexapp.android" } },
+                LocalTrailerApp provides { _ -> TrailerApp { "com.google.android.youtube.tv" } },
+            ) { DpadHost { MediaScreen(model) } }
         }
-        assertTrue("focus ended on the keywords, the last shelf (it is on ${focusedTag()})", focusedTag().startsWith("keyword "))
-        val focusables = rule.onAllNodes(hasAnyAncestor(hasTestTag("media information")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused), useUnmergedTree = true).fetchSemanticsNodes()
-        assertEquals("focusable things in Information", emptyList<String?>(), focusables.map { tag(it) })
-        // the last shelf brought the page's foot up: Information is on the screen, whole
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
-        val information = rule.onNodeWithTag("media information").fetchSemanticsNode()
-        val screen = rule.onRoot().fetchSemanticsNode().size.height
-        val foot = information.positionInRoot.y + information.size.height
-        assertTrue("Information ends at ${foot / density} dp, below the screen's ${screen / density}", foot <= screen + 1)
-        assertTrue("Information starts at ${information.positionInRoot.y / density} dp, above the screen", information.positionInRoot.y >= 0)
+        await("media title")
+    }
+
+    /** Four actions take two lines (424): the remote reaches each, a short line is never jumped, each line is fenced. */
+    @Test
+    fun theActionsOnTwoLinesAreAllReached() {
+        showEveryAction()
+        val names = listOf("action Play on Plex", "action Request in 4K", "action watch trailer", "action report issue")
+        names.forEach { await(it) }
+        val at = names.associateWith { rule.onNodeWithTag(it).getBoundsInRoot() }
+        // by their middles: the focused one is lifted
+        val lines = at.values.map { Math.round((it.top + it.bottom).value / 2) }.distinct()
+        assertEquals("the actions' lines ($at)", 2, lines.size)
+        val facts = rule.onNodeWithTag("media facts").getBoundsInRoot()
+        assertTrue("the actions stop short of the facts", at.values.all { it.right < facts.left })
+        assertFocused(names[0])
+        press(Key.DirectionRight)
+        assertFocused(names[1])
+        press(Key.DirectionRight)
+        assertFocused(names[1])
+        press(Key.DirectionDown)
+        assertFocused(names[3])
+        press(Key.DirectionRight)
+        assertFocused(names[3])
+        press(Key.DirectionLeft)
+        assertFocused(names[2])
+        press(Key.DirectionLeft)
+        assertFocused(names[2])
+        press(Key.DirectionDown)
+        assertFocused("media overview")
+        press(Key.DirectionUp)
+        assertFocused(names[2])
+        press(Key.DirectionUp)
+        assertFocused(names[0])
+    }
+
+    /** On a TV read from right to left the first action is at the right: the lines are fenced at their ends, not between. */
+    @Test
+    fun theActionsAreReachedFromRightToLeftToo() {
+        showEveryAction(rightToLeft = true)
+        await("action report issue")
+        val first = rule.onNodeWithTag("action Play on Plex").getBoundsInRoot()
+        val second = rule.onNodeWithTag("action Request in 4K").getBoundsInRoot()
+        assertTrue("the case needs the first action at the right ($first, $second)", first.left > second.right)
+        assertFocused("action Play on Plex")
+        press(Key.DirectionRight)
+        assertFocused("action Play on Plex")
+        press(Key.DirectionLeft)
+        assertFocused("action Request in 4K")
+        press(Key.DirectionLeft)
+        assertFocused("action Request in 4K")
+    }
+
+    /** An action alone on the second line, with nothing of it under the one before: Down still goes to it, not past it. */
+    @Test
+    fun aShortSecondLineIsNotJumped() {
+        showEveryAction(trailer = false)
+        await("action report issue")
+        press(Key.DirectionRight)
+        assertFocused("action Request in 4K")
+        val over = rule.onNodeWithTag("action Request in 4K").getBoundsInRoot()
+        val under = rule.onNodeWithTag("action report issue").getBoundsInRoot()
+        assertTrue("the case needs the second line clear of the first's end ($under, $over)", under.right <= over.left + 4.dp && under.top > over.top)
+        press(Key.DirectionDown)
+        assertFocused("action report issue")
+        press(Key.DirectionDown)
+        assertFocused("media overview")
+        press(Key.DirectionUp)
+        assertFocused("action report issue")
+    }
+
+    /** A title too long for two lines at its size gets smaller before it is cut. */
+    @Test
+    fun aLongTitleIsNotCut() {
+        val long = "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb"
+        show(film(title = long))
+        await("action Request")
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("media title").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val last = layouts.single().lineCount - 1
+        assertTrue("on ${last + 1} lines", last <= 1)
+        assertTrue("the title is cut", !layouts.single().isLineEllipsized(last))
     }
 
     // ---- Keywords -------------------------------------------------------------------------------------------------------

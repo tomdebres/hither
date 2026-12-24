@@ -690,7 +690,7 @@ fun UnavailableScreen(state: Screen.Unavailable, onRetry: () -> Unit, onSignOut:
                 // which server, and that the sign-in is kept (the polish audit's item 28)
                 words = when {
                     state.csrfNeedsHttps -> stringResource(R.string.error_csrf_later)
-                    state.server != null -> stringResource(R.string.error_unreachable_named, state.server)
+                    state.server != null -> stringResource(if (state.refused) R.string.error_unreachable_refused else R.string.error_unreachable_named, state.server)
                     else -> stringResource(R.string.error_unreachable_kept)
                 },
                 wordsTag = "unavailable",

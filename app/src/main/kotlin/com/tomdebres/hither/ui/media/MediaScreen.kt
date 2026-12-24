@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,16 +21,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,13 +39,18 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +66,7 @@ import com.tomdebres.hither.core.model.Keyword
 import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.CastCard
 import com.tomdebres.hither.core.rules.CollectionCard
+import com.tomdebres.hither.core.rules.CrewLine
 import com.tomdebres.hither.core.rules.MediaPage
 import com.tomdebres.hither.core.rules.PlayAction
 import com.tomdebres.hither.core.rules.RequestButton
@@ -92,6 +100,8 @@ import com.tomdebres.hither.ui.theme.Tokens
 import com.tomdebres.hither.ui.theme.easedAcross
 import com.tomdebres.hither.ui.theme.easedDown
 import kotlinx.coroutines.delay
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 // A title's page (A4's sections and focus, as tvOS's `TitleView.swift`; the first screen since 403 Hither's own, the poster
 // beside the words), in dp on the 960 x 540 dp panel (`Metrics`).
@@ -103,20 +113,20 @@ private val LoadingWidth = 120.dp
 /** The backdrop is drawn at most 1920 px wide; it is decoded smaller (DECISIONS 62). */
 private const val BACKDROP_WIDTH_PX = 1280
 private const val BACKDROP_HEIGHT_PX = 533
-private const val POSTER_WIDTH_PX = 300
-private const val POSTER_HEIGHT_PX = 450
+private const val POSTER_WIDTH_PX = 360
+private const val POSTER_HEIGHT_PX = 540
 
 /** Seerr's download sync runs once a minute: the page reads the title no oftener while it downloads. */
 private const val RE_READ_MS = 60_000L
 
 /**
- * A title's page (403, over A4's): the backdrop full-bleed across the top, fading into the page; over its foot the
- * poster, and beside it the kind of title and its status as pills, the title, one line of what it is (the year, the
- * runtime or the seasons, the genres, the certification boxed), the scores as a line of words, the actions as
- * tv-material's buttons in a row (focused on arrival), the tagline and the overview's first lines with "More"
- * (`TextStop`; Select opens the whole in `ReadingScreen`), and up to four facts. Below (`TitleSections`): the seasons a series can still be asked for, each opening the
- * request with itself ticked; Cast & Crew as portraits; the collection; Recommendations and Similar; the keywords as one
- * shelf; and Information at the foot, which takes no focus.
+ * A title's page (424, over A4's): the backdrop full-bleed across the top, fading into the page; over it the poster, and
+ * beside it the kind of title, its certification and its status, the title, what it is (the year, the runtime or the
+ * seasons, the genres), the actions as tv-material's buttons (focused on arrival), the tagline and the
+ * overview's first lines with "More" (`TextStop`; Select opens the whole in `ReadingScreen`), and the first of the crew;
+ * at the right every fact in a box with the scores (`FactsBox`), which takes no focus. Below (`TitleSections`), the first
+ * of them on the screen as the page opens: the seasons a series can still be asked for, each opening the request with
+ * itself ticked; Cast & Crew as portraits; the collection; Recommendations and Similar; the keywords as one shelf.
  *
  * While the title loads, the card's title and status stand in and a placeholder holds focus; if it fails, Try Again
  * does. A film's request button asks in a dialog (`RequestQuestion`); a series' opens its seasons in a side panel
@@ -151,7 +161,6 @@ fun MediaScreen(
     val loading = remember { FocusRequester() }
     val retry = remember { FocusRequester() }
     val stops = remember { TitleStops() }
-    val foot = remember { PageFoot() }
     // One per copy: focus comes back to the button that opened the modal.
     val buttonFor = remember { mapOf(false to FocusRequester(), true to FocusRequester()) }
     val playFor = remember { mapOf(false to FocusRequester(), true to FocusRequester()) }
@@ -339,7 +348,6 @@ fun MediaScreen(
                     report = report,
                     reportButton = reportButton,
                     overview = stops.overview,
-                    up = if (hasActions) firstButton else null,
                     onOverview = { reading = true },
                     sendingCopy = sendingCopy,
                     modifier = Modifier.section(),
@@ -349,7 +357,6 @@ fun MediaScreen(
                         page = page,
                         model = model,
                         stops = stops,
-                        foot = foot,
                         rowPivot = rowPivot,
                         onSeason = { offer -> model.open(offer.button, season = offer.line.number) },
                         onPerson = { index, person ->
@@ -369,7 +376,6 @@ fun MediaScreen(
                             onKeyword(keyword)
                         },
                     )
-                    Information(page, Modifier.onSizeChanged { foot.height = it.height })
                 }
                 Spacer(Modifier.height(Metrics.BottomMargin))
             }
@@ -467,7 +473,7 @@ private fun requestFailureWords(outcome: RequestOutcome.Failed, resources: Resou
  * gradients: nothing here moves when focus does. A title's page and a person's.
  */
 @Composable
-internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier) {
+internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier, across: Brush = AcrossShade, foot: Brush = FootShade) {
     val context = LocalContext.current
     val backdrop = remember(url, context) {
         url?.let { ImageRequest.Builder(context).data(it).size(BACKDROP_WIDTH_PX, BACKDROP_HEIGHT_PX).build() }
@@ -480,8 +486,8 @@ internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier) {
             alignment = Alignment.TopCenter,
             modifier = Modifier.matchParentSize(),
         )
-        Box(Modifier.matchParentSize().background(AcrossShade))
-        Box(Modifier.matchParentSize().background(FootShade))
+        Box(Modifier.matchParentSize().background(across))
+        Box(Modifier.matchParentSize().background(foot))
     }
 }
 
@@ -494,8 +500,17 @@ private val Foot = Fade(from = 0f, to = 1f, start = 0.1f, end = 0.85f)
 private val AcrossShade = easedAcross(Tokens.Background, Across)
 private val FootShade = easedDown(Tokens.Background, Foot)
 
-/** How much of the slate lies over the backdrop at [x], [y], each a share of its width and height: both shades together. */
-internal fun backdropShade(x: Float, y: Float): Float = 1f - (1f - Across.at(x)) * (1f - Foot.at(y))
+/**
+ * A title's own shades (424), lighter than a person's: as much of the picture as the words over it allow, which end at the
+ * facts' box, with a shade of its own; and clear further down, as the next shelf stands higher.
+ */
+private val HeroAcross = Fade(from = 0.86f, to = 0f, start = 0.56f, end = 1.15f)
+private val HeroFoot = Fade(from = 0f, to = 1f, start = 0.4f, end = 0.96f)
+private val HeroAcrossShade = easedAcross(Tokens.Background, HeroAcross)
+private val HeroFootShade = easedDown(Tokens.Background, HeroFoot)
+
+/** How much of the slate lies over a title's backdrop at [x], [y], each a share of its width and height: both shades together. */
+internal fun backdropShade(x: Float, y: Float): Float = 1f - (1f - HeroAcross.at(x)) * (1f - HeroFoot.at(y))
 
 /** The title's poster beside its words, from the card while the page loads; the placeholder's slate until it comes. */
 @Composable
@@ -516,9 +531,10 @@ private fun HeroPoster(url: String?, modifier: Modifier = Modifier) {
 }
 
 /**
- * The first screen: the backdrop, and over its foot the poster with the words beside it ([Metrics.HeroWords] wide), both
- * from one line ([Metrics.HeroTop]), so a page that loads fills in downwards and nothing moves. A section of its own
- * (`section`): while focus is here the page stays at its top.
+ * The first screen (424): the backdrop, and over it from one line ([Metrics.HeroTop]) the poster, the words
+ * ([Metrics.HeroWords] wide) and the facts (`FactsBox`), so a page that loads fills in downwards and nothing moves. It is
+ * [Metrics.HeroHeight] at least, so the next shelf is on the screen as the page opens, and grows with what it holds. A
+ * section of its own (`section`): while focus is here the page stays at its top.
  */
 @Composable
 private fun Hero(
@@ -537,39 +553,52 @@ private fun Hero(
     report: Boolean,
     reportButton: FocusRequester,
     overview: FocusRequester,
-    up: FocusRequester?,
     onOverview: () -> Unit,
     sendingCopy: Boolean?,
     modifier: Modifier,
 ) {
     ReportRecomposition("media header")
     val card = model.card
+    val lines = remember { ActionLines() }
+    val fill = with(LocalDensity.current) { remember(this) { OverviewFill(HitherType.Body.lineHeight.toPx()) } }
+    // The actions in their order, as [Actions] lays them out.
+    val actions = plays.map { playFor.getValue(it.action.is4k) } +
+        page?.buttons.orEmpty().map { buttonFor.getValue(it.is4k) } +
+        listOfNotNull(trailerButton.takeIf { trailer != null }, reportButton.takeIf { report })
     Box(modifier.fillMaxWidth().heightIn(min = Metrics.HeroHeight)) {
-        TitleBackdrop(page?.backdrop)
+        TitleBackdrop(page?.backdrop, Modifier.takesNoRoom(), across = HeroAcrossShade, foot = HeroFootShade)
         HeroPoster(page?.poster ?: card.poster, Modifier.padding(start = Metrics.SideMargin, top = Metrics.HeroTop))
         Column(
             Modifier
                 .padding(start = Metrics.SideMargin + Metrics.HeroPosterWidth + Metrics.HeroPosterGap, top = Metrics.HeroTop)
-                .width(Metrics.HeroWords),
+                .width(Metrics.HeroWords)
+                .onSizeChanged { fill.words(it.height) },
         ) {
-            PillLine(card.type, page?.badges ?: listOfNotNull(card.badge), now)
+            PillLine(card.type, page?.certification, page?.badges ?: listOfNotNull(card.badge), now)
             BasicText(
                 page?.title ?: card.title,
                 style = HitherType.Display.copy(color = Tokens.Text),
+                // a long title gets smaller before it is cut: the words' column is narrow
+                autoSize = TextAutoSize.StepBased(minFontSize = HitherType.DisplayLeast, maxFontSize = HitherType.Display.fontSize),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp).testTag("media title"),
             )
             if (page != null) {
-                MetadataLine(page, Modifier.padding(top = 4.dp).widthIn(max = Metrics.HeroLine))
-                ScoresLine(page, model.ratings, Modifier.padding(top = 6.dp))
+                BasicText(
+                    Formats.join(listOf(page.year) + page.attributes.map(Formats::runtimeIn)).orEmpty(),
+                    style = HitherType.Body.copy(color = Tokens.TextSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp).testTag("media attributes"),
+                )
             } else if (card.year != null) {
                 BasicText(card.year!!, style = HitherType.Body.copy(color = Tokens.TextSecondary), modifier = Modifier.padding(top = 4.dp))
             }
             Actions(
-                model.state, loading, retry, buttonFor, plays, playFor, trailer, trailerButton,
+                model.state, loading, retry, plays, trailer, actions, lines,
                 onRetry = model::retry, onRequest = { model.open(it) }, onPlay = onPlay, onTrailer = onTrailer,
-                report = report, reportButton = reportButton, onReport = model::openIssue,
+                report = report, onReport = model::openIssue,
                 sendingCopy = sendingCopy, issueReported = model.issueReported,
             )
             if (page != null) {
@@ -578,14 +607,14 @@ private fun Hero(
                     onSelect = onOverview,
                     tag = "media overview",
                     textTag = "media overview text",
-                    lines = OVERVIEW_LINES,
+                    lines = (if (page.crew.isEmpty()) OVERVIEW_LINES_ALONE else OVERVIEW_LINES) + fill.lines,
                     modifier = Modifier
                         .padding(top = 10.dp)
                         .fillMaxWidth()
                         .focusRequester(overview)
                         .focusProperties {
-                            // Up comes back to the first action, said outright: the stop is as wide as the row.
-                            if (up != null) this.up = up
+                            // Up comes back to the first action on the line over it, said outright: the stop is as wide as the line.
+                            lines.lastLine(actions.size).firstOrNull()?.let { up = actions[it] }
                             left = FocusRequester.Cancel
                             right = FocusRequester.Cancel
                         },
@@ -601,50 +630,123 @@ private fun Hero(
                         }
                     },
                 )
-                HeroFacts(page, Modifier.padding(top = 14.dp))
+                CrewLines(page.crew, Modifier.padding(top = 12.dp))
+            }
+        }
+        if (page != null) FactsBox(page, model.ratings, Modifier.align(Alignment.TopEnd).padding(end = Metrics.SideMargin, top = Metrics.HeroTop).onSizeChanged { fill.facts(it.height) })
+    }
+}
+
+/** The overview's lines on the first screen, with the crew under them and without ([OverviewFill] may add some); Select opens the whole. */
+private const val OVERVIEW_LINES = 3
+private const val OVERVIEW_LINES_ALONE = 4
+
+/** The overview's lines past its own at most: with them it is as long as TMDB's are. */
+private const val OVERVIEW_LINES_MORE = 8
+
+/**
+ * The overview's further lines where the facts are taller than the words beside them (425): the room is there, and was
+ * empty. Counted once both are laid out, so nothing under them moves: the first screen is as tall as the facts either way.
+ */
+private class OverviewFill(private val line: Float) {
+    var lines by mutableIntStateOf(0)
+        private set
+    private var words = 0
+    private var facts = 0
+
+    fun words(height: Int) {
+        words = height
+        fit()
+    }
+
+    fun facts(height: Int) {
+        facts = height
+        fit()
+    }
+
+    private fun fit() {
+        if (words == 0 || facts == 0) return
+        lines = (lines + floor((facts - words) / line).toInt()).coerceIn(0, OVERVIEW_LINES_MORE)
+    }
+}
+
+/** The first of the crew under the overview, their jobs in Seerr's order; Cast & Crew has them all. */
+private const val CREW_SHOWN = 3
+
+/** Who made it, side by side: each job in grey over the name, read and never focused. */
+@Composable
+private fun CrewLines(crew: List<CrewLine>, modifier: Modifier = Modifier) {
+    if (crew.isEmpty()) return
+    Row(modifier.testTag("media crew"), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        crew.take(CREW_SHOWN).forEach { line ->
+            Column(Modifier.weight(1f, fill = false)) {
+                BasicText(line.job, style = HitherType.Caption.copy(color = Tokens.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(line.name, style = HitherType.Body.copy(color = Tokens.Text, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/** The overview's lines on the first screen: the facts stand under them, and Select opens the whole. */
-private const val OVERVIEW_LINES = 3
+/**
+ * Which of the actions share a line, once they are laid out (424: four do not fit on one). Read as focus moves, never in
+ * composition, so it is not state.
+ */
+private class ActionLines {
+    private val tops = HashMap<Int, Int>()
+
+    fun placed(index: Int, top: Float) {
+        tops[index] = top.roundToInt()
+    }
+
+    /** The first [count] actions by line, from the top. */
+    private fun all(count: Int): List<List<Int>> =
+        (0 until count).filter { it in tops }.groupBy { tops.getValue(it) }.toSortedMap().values.toList()
+
+    fun lastLine(count: Int): List<Int> = all(count).lastOrNull().orEmpty()
+
+    /** Each line is fenced at both ends, as a shelf is, whichever way the TV reads. Up and Down between them are focus's own: the actions are one group. */
+    fun FocusProperties.fence(index: Int, count: Int) {
+        val line = all(count).firstOrNull { index in it } ?: return
+        if (index == line.first()) start = FocusRequester.Cancel
+        if (index == line.last()) end = FocusRequester.Cancel
+    }
+}
+
+/** The action [index] of [actions] on its line. */
+private fun Modifier.action(index: Int, actions: List<FocusRequester>, lines: ActionLines): Modifier = this
+    .onPlaced { lines.placed(index, it.positionInParent().y) }
+    .focusRequester(actions[index])
+    .focusProperties { with(lines) { fence(index, actions.size) } }
+
+/** Drawn, and given no height of its own: the backdrop runs on behind the shelf under the first screen. */
+private fun Modifier.takesNoRoom(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
 
 /**
- * What the title is, on one line as the Apple TV app writes it: the year, the runtime ("1 hr 34 min") or the seasons,
- * the genres, between middle dots (`Formats`), then the certification in its outlined box.
+ * What kind of title it is and its certification in an outlined box, then each copy's status ("Available", "4K
+ * Requested"), as pills over the title; while a copy downloads, its estimate beside it.
  */
 @Composable
-private fun MetadataLine(page: MediaPage, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BasicText(
-            Formats.join(listOf(page.year) + page.attributes.map(Formats::runtimeIn)).orEmpty(),
-            style = HitherType.Body.copy(color = Tokens.TextSecondary),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).testTag("media attributes"),
-        )
-        page.certification?.let { certification ->
+private fun PillLine(type: MediaType, certification: String?, badges: List<StatusBadge>, now: Long) {
+    FlowRow(
+        Modifier.testTag("media pills"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        KindPill(type)
+        if (certification != null) {
             Box(
                 Modifier
                     .border(1.dp, Tokens.TextSecondary, RoundedCornerShape(3.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                    .padding(horizontal = 5.dp)
                     .testTag("media certification"),
             ) {
                 BasicText(certification, style = HitherType.Caption.copy(color = Tokens.TextSecondary, fontWeight = FontWeight.SemiBold), maxLines = 1)
             }
         }
-    }
-}
-
-/**
- * What kind of title it is, then each copy's status ("Available", "4K Requested"), as pills over the title; while a copy
- * downloads, its estimate beside it.
- */
-@Composable
-private fun PillLine(type: MediaType, badges: List<StatusBadge>, now: Long) {
-    Row(Modifier.testTag("media pills"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        KindPill(type)
         badges.forEach { badge ->
             StatusPill(badge)
             // Seerr's DownloadBlock's time left, for each copy downloading (M6).
@@ -654,9 +756,8 @@ private fun PillLine(type: MediaType, badges: List<StatusBadge>, now: Long) {
 }
 
 /**
- * The actions in a row, tv-material's buttons in Seerr's order, 16 dp apart: "Play on Plex" for each copy Plex has, the
- * request buttons, "Watch Trailer", Report an Issue. The first is focused on arrival, and the row is fenced at both
- * ends. The first request button is the prominent one, the page's main action, where Plex has no copy to play (rule 1,
+ * The actions, tv-material's buttons in Seerr's order, 14 dp apart, on as many lines as they need ([ActionLines]): "Play on
+ * Plex" for each copy Plex has, the request buttons, "Watch Trailer", Report an Issue. The first is focused on arrival. The first request button is the prominent one, the page's main action, where Plex has no copy to play (rule 1,
  * tvOS's: with Play on Plex first, nothing on the page is indigo). While loading, a still placeholder of a button's size
  * holds focus; after a failure, the reason and Try Again.
  */
@@ -665,17 +766,16 @@ private fun Actions(
     state: MediaState,
     loading: FocusRequester,
     retry: FocusRequester,
-    buttonFor: Map<Boolean, FocusRequester>,
     plays: List<PlayOn>,
-    playFor: Map<Boolean, FocusRequester>,
     trailer: TrailerOn?,
-    trailerButton: FocusRequester,
+    /** Each action's requester, in their order. */
+    actions: List<FocusRequester>,
+    lines: ActionLines,
     onRetry: () -> Unit,
     onRequest: (RequestButton) -> Unit,
     onPlay: (PlayOn) -> Unit,
     onTrailer: (TrailerOn) -> Unit,
     report: Boolean,
-    reportButton: FocusRequester,
     onReport: () -> Unit,
     /** The copy whose request is out: its button says "Requesting…", keeps focus and does nothing (one press, one request). */
     sendingCopy: Boolean?,
@@ -685,7 +785,6 @@ private fun Actions(
     ReportRecomposition("media actions")
     val buttons = (state as? MediaState.Ready)?.page?.buttons.orEmpty()
     if (state is MediaState.Ready && buttons.isEmpty() && plays.isEmpty() && trailer == null && !report) return
-    val last = plays.size + buttons.size + (if (trailer != null) 1 else 0) + (if (report) 1 else 0) - 1
     if (state == MediaState.Failed) {
         // What went wrong, then the way on, as every page that did not load says it (item 27); here
         // under the title rather than centred, where the buttons would be.
@@ -705,10 +804,10 @@ private fun Actions(
         }
         return
     }
-    Row(
-        Modifier.padding(top = 14.dp).height(ButtonHeight).focusGroup().testTag("media actions"),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        Modifier.padding(top = 12.dp).focusGroup().testTag("media actions"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when (state) {
             MediaState.Loading -> LoadingButton(loading)
@@ -719,25 +818,11 @@ private fun Actions(
                         text = play.action.text,
                         onClick = { onPlay(play) },
                         icon = HitherIcons.Play,
-                        modifier = Modifier
-                            .focusRequester(playFor.getValue(play.action.is4k))
-                            .focusProperties {
-                                if (index == 0) left = FocusRequester.Cancel
-                                if (index == last) right = FocusRequester.Cancel
-                            }
-                            .testTag("action ${play.action.text}"),
+                        modifier = Modifier.action(index, actions, lines).testTag("action ${play.action.text}"),
                     )
                 }
                 buttons.forEachIndexed { i, button ->
-                    val index = plays.size + i
-                    val request = Modifier
-                        .focusRequester(buttonFor.getValue(button.is4k))
-                        // Fenced at both ends, as a shelf's lockups are.
-                        .focusProperties {
-                            if (index == 0) left = FocusRequester.Cancel
-                            if (index == last) right = FocusRequester.Cancel
-                        }
-                        .testTag("action ${button.text}")
+                    val request = Modifier.action(plays.size + i, actions, lines).testTag("action ${button.text}")
                     // While its request is out it says so, where it was pressed (A5, tvOS's D4).
                     val busy = sendingCopy == button.is4k
                     val text = if (busy) stringResource(R.string.requesting) else button.text
@@ -750,34 +835,20 @@ private fun Actions(
                 }
                 // "Watch Trailer" among the actions: a plain button with the film icon (Seerr's ghost button went with A1).
                 if (trailer != null) {
-                    val index = plays.size + buttons.size
                     PlainButton(
                         text = stringResource(R.string.watch_trailer),
                         onClick = { onTrailer(trailer) },
                         icon = HitherIcons.Film,
-                        modifier = Modifier
-                            .focusRequester(trailerButton)
-                            .focusProperties {
-                                if (index == 0) left = FocusRequester.Cancel
-                                if (index == last) right = FocusRequester.Cancel
-                            }
-                            .testTag("action watch trailer"),
+                        modifier = Modifier.action(plays.size + buttons.size, actions, lines).testTag("action watch trailer"),
                     )
                 }
                 // Report an Issue, last (M6, DECISIONS 106): a plain button; Seerr's yellow fill and triangle went with A1. Once
                 // an issue is reported from the page it says so (A5, tvOS's), and still opens the form for another.
                 if (report) {
-                    val index = last
                     PlainButton(
                         text = stringResource(if (issueReported) R.string.issue_reported else R.string.report_issue),
                         onClick = onReport,
-                        modifier = Modifier
-                            .focusRequester(reportButton)
-                            .focusProperties {
-                                if (index == 0) left = FocusRequester.Cancel
-                                right = FocusRequester.Cancel
-                            }
-                            .testTag("action report issue"),
+                        modifier = Modifier.action(actions.lastIndex, actions, lines).testTag("action report issue"),
                     )
                 }
             }

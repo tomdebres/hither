@@ -120,11 +120,29 @@ final class SignInWordsTests: XCTestCase {
             return argument.map { text.replacingOccurrences(of: "%1$s", with: $0) } ?? text
         }
         let pairs: [(String, String?, String)] = [
-            ("sign_in_or", nil, Words.signInOr),
             ("sign_in_checking", nil, Words.signInChecking),
             ("field_username", nil, Words.fieldUsername),
             ("error_media_credentials", nil, Words.errorMediaCredentials),
-            ("quick_connect", nil, Words.quickConnect),
+            // The sign-in's steps (DECISIONS 417, 418).
+            ("choose_server", nil, Words.chooseServer),
+            ("choose_server_detail", nil, Words.chooseServerDetail),
+            ("on_your_network", nil, Words.onYourNetwork),
+            ("searching_network", nil, Words.searchingNetwork),
+            ("no_server_found", nil, Words.noServerFound),
+            ("enter_address", nil, Words.enterAddress),
+            ("address_heading", nil, Words.addressHeading),
+            ("address_ask", nil, Words.addressAsk),
+            ("address_example", nil, Words.addressExample),
+            ("continue_on", nil, Words.continueOn),
+            ("use_quick_connect", nil, Words.useQuickConnect),
+            ("use_plex", nil, Words.usePlex),
+            ("use_media_server", "Jellyfin", Words.useMediaServer("Jellyfin")),
+            ("use_seerr", nil, Words.useSeerr),
+            ("with_code", nil, Words.withCode),
+            ("with_password", nil, Words.withPassword),
+            ("error_other_account", "Plex", Words.errorOtherAccount("Plex")),
+            ("change_server", nil, Words.changeServer),
+            ("not_encrypted", "192.168.1.20", Words.notEncrypted("192.168.1.20")),
             ("error_not_imported", "Emby", Words.errorNotImported("Emby")),
             ("error_not_imported_plex", nil, Words.errorNotImportedPlex),
             ("error_method_off", "Plex", Words.errorMethodOff("Plex")),
@@ -158,7 +176,6 @@ final class SignInWordsTests: XCTestCase {
             ("error_password", nil, Words.errorPassword),
             ("error_username", nil, Words.errorUsername),
             // Hither's own words where Seerr's sentences were (H1), the same on both apps.
-            ("sign_in_heading", nil, Words.signInHeading),
             ("error_sign_in", nil, Words.errorSignIn),
             ("search_placeholder", nil, Words.searchPlaceholder),
             ("approved_automatically", nil, Words.approvedAutomatically),
@@ -175,9 +192,9 @@ final class SignInWordsTests: XCTestCase {
             ("sign_out_body_plex", nil, Words.signOutBody(.plex)),
             ("sign_out_body_quick_connect", nil, Words.signOutBody(.quickConnect)),
         ]
-        // Dropped from parity on purpose: none since H1 (polish part 7 dropped six until Android took tvOS's words). A
+        // Dropped from parity on purpose: how a phone types, the Google TV app there and the iPhone's own offer here. A
         // word added here must still be Android's and must differ, so the day Android catches up this goes red.
-        let onPurpose: [(String, String?, String)] = []
+        let onPurpose: [(String, String?, String)] = [("phone_hint", nil, Words.phoneHint)]
         XCTAssertGreaterThan(android.count, 100, "Android's strings at \(file.path)")
         for (name, argument, words) in pairs {
             XCTAssertEqual(words, one(name, argument), name)
@@ -302,17 +319,13 @@ final class MediaSignInGatewayTests: XCTestCase {
     }
 
     /// An address typed without its scheme is found (core's `ServerFinder`, DECISIONS 400): the offer is the server's at
-    /// the address that answered, and remembers what was typed, so the form knows when the field still means it.
+    /// the address that answered.
     func testABareAddressIsFound() async throws {
         let gateway = try gateway()
         let exact = try fake
         let bare = exact.replacingOccurrences(of: "http://", with: "")
         let offer = try await gateway.offer(bare)
         XCTAssertEqual(offer.baseUrl, exact, "found over http, where fake-seerr is")
-        XCTAssertEqual(offer.asked, ServerAddress.shared.normalise(typed: bare))
-        XCTAssertNotEqual(offer.asked, offer.baseUrl, "typed one way, found another")
-        let found = try await gateway.find(bare)
-        XCTAssertEqual(found, exact)
     }
 
     /// A Jellyfin account is kept with its password, sealed in the Keychain as Seerr's own is, and signed in again
@@ -435,5 +448,165 @@ final class MediaSignInGatewayTests: XCTestCase {
         try await post("/fake/expire")
         guard case .rejected(.sessionEnded, let server) = await gateway.restore() else { return XCTFail("its session's end is the account's") }
         XCTAssertEqual(server, try fake)
+    }
+}
+
+/// Where the search looks: the TV's own subnet, unless a debug build's environment names the places (release: never, which
+/// `scripts/tvos-testflight` checks in the built binary).
+final class SearchPlacesTests: XCTestCase {
+    func testTheTvsOwnNetworkByDefault() {
+        XCTAssertNil(SearchPlaces.named([:]))
+        XCTAssertNil(SearchPlaces.named(["HITHER_SEARCH": ""]), "an empty switch is no switch")
+    }
+
+    func testTheDebugSwitchNamesThePlaces() {
+        XCTAssertEqual(SearchPlaces.named(["HITHER_SEARCH": "localhost:5056, 192.0.2.1:5055"]), ["localhost:5056", "192.0.2.1:5055"])
+        XCTAssertEqual(SearchPlaces.named(["HITHER_SEARCH": "none"]), [])
+    }
+
+    /// The test run's own switch (scripts/tvos-app): this process never asks the network the Mac is on.
+    func testTheRunLooksNowhere() {
+        XCTAssertEqual(SearchPlaces.named, [])
+    }
+}
+
+/// The sign-in's steps (DECISIONS 417) against the run's fake-seerr: what a server's ways in lead to, and the search.
+@MainActor
+final class SignInStepsTests: XCTestCase {
+    private var fake: String {
+        get throws { try XCTUnwrap(ProcessInfo.processInfo.environment["HITHER_FAKE_SEERR"].flatMap { $0.isEmpty ? nil : $0 }) }
+    }
+    /// The same fake at another address: another server, as far as Hither can tell.
+    private var other: String { get throws { try fake.replacingOccurrences(of: "localhost", with: "127.0.0.1") } }
+    private var place: String { get throws { try fake.replacingOccurrences(of: "http://", with: "") } }
+
+    override func setUp() async throws {
+        try await post("/fake/reset")
+        try? AccountStore().clear()
+    }
+
+    private func post(_ path: String) async throws {
+        var request = URLRequest(url: URL(string: try fake + path)!)
+        request.httpMethod = "POST"
+        _ = try await URLSession.shared.data(for: request)
+    }
+
+    private func model(places: [String] = []) async throws -> AppModel {
+        let plex = try fake + "/plextv"
+        let model = AppModel(gateway: SessionGateway(plexAddress: { plex }, searchPlaces: { places }))
+        await model.start()
+        XCTAssertEqual(model.screen, .signIn)
+        XCTAssertEqual(model.form.step, .servers, "which server, first")
+        return model
+    }
+
+    private func type(_ address: String, into model: AppModel) async throws {
+        model.enterAddress()
+        model.form.server = address
+        model.addressChanged()
+        model.continueWithAddress()
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, model.form.checking { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(model.form.checking, "\(address) read")
+    }
+
+    /// Several ways are a choice; one alone is gone straight to, and Menu goes back to the address, not to a list of one.
+    func testSeveralWaysAreAChoiceAndOneIsGoneStraightTo() async throws {
+        let model = try await model()
+        try await type(try fake, into: model)
+        XCTAssertEqual(model.form.step, .ways)
+        XCTAssertEqual(model.form.ways, [.plex, .email])
+        model.open(.email)
+        XCTAssertEqual(model.form.step, .password)
+        model.back()
+        XCTAssertEqual(model.form.step, .ways)
+        XCTAssertEqual(model.form.returnTo, .email, "focus on the way that opened it")
+        model.back()
+        XCTAssertEqual(model.form.step, .address)
+
+        try await post("/fake/signin?mediaserver=0")
+        try await type(try fake, into: model)
+        XCTAssertEqual(model.form.step, .password, "email and password alone")
+        model.back()
+        XCTAssertEqual(model.form.step, .address)
+
+        try await post("/fake/signin?mediaserver=1&local=0&type=emby")
+        try await type(try fake, into: model)
+        guard case .mediaServer(let page) = model.form.page else { return XCTFail("Emby's form at once") }
+        XCTAssertEqual(page.kind, .emby)
+        model.closePage()
+        XCTAssertEqual(model.form.step, .address)
+
+        try await post("/fake/signin?mediaserver=0&local=0")
+        try await type(try fake, into: model)
+        XCTAssertEqual(model.form.step, .address, "no way in: said where the server was named")
+        XCTAssertEqual(model.form.failure, .localLoginDisabled)
+    }
+
+    /// What was typed for one server is never kept for another.
+    func testAPasswordStaysWithItsServer() async throws {
+        let model = try await model()
+        try await type(try fake, into: model)
+        model.form.password = "right-password"
+        model.form.mediaPassword = "robin-password"
+        try await type(try fake, into: model)
+        XCTAssertEqual(model.form.password, "right-password", "the same server")
+        try await type(try other, into: model)
+        XCTAssertEqual(model.form.offer?.baseUrl, try other)
+        XCTAssertEqual(model.form.password, "")
+        XCTAssertEqual(model.form.mediaPassword, "")
+    }
+
+    /// Found servers are listed once each, and picked with nothing typed; looking again keeps them.
+    func testFoundServersArePicked() async throws {
+        let model = try await model(places: ["localhost:1", try place])
+        await model.search()
+        await model.search()
+        XCTAssertEqual(model.form.found.map(\.baseUrl), [try fake])
+        XCTAssertEqual(model.form.step, .servers)
+        model.pick(try XCTUnwrap(model.form.found.first))
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, model.form.step == .servers { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(model.form.step, .ways)
+        XCTAssertEqual(model.form.server, "", "nothing typed for the person")
+        model.back()
+        XCTAssertEqual(model.form.step, .servers, "back to the servers")
+    }
+
+    /// Nothing found goes on to the address once; back from there the servers' step stays, saying so.
+    func testNothingFoundGoesOnToTheAddressOnce() async throws {
+        let model = try await model(places: ["localhost:1"])
+        await model.search()
+        XCTAssertEqual(model.form.step, .address)
+        model.back()
+        await model.search()
+        XCTAssertEqual(model.form.step, .servers)
+        XCTAssertFalse(model.form.searching)
+    }
+
+    /// Enter an Address chosen before the search ended is going on to it: Menu back, and the search begun again stays too.
+    func testTheAddressChosenBeforeTheSearchEndedIsNotGoneToAgain() async throws {
+        let model = try await model(places: ["localhost:1"])
+        model.enterAddress()
+        model.back()
+        XCTAssertEqual(model.form.step, .servers)
+        await model.search()
+        XCTAssertEqual(model.form.step, .servers)
+        XCTAssertTrue(model.form.searched)
+    }
+
+    /// The search ends with the step it is on: cancelled, it changes nothing after.
+    func testLeavingEndsTheSearch() async throws {
+        try await post("/fake/server?slow=4")
+        let model = try await model(places: [try place])
+        let search = Task { await model.search() }
+        try await Task.sleep(for: .milliseconds(200))
+        model.enterAddress()
+        search.cancel()
+        let from = Date()
+        await search.value
+        XCTAssertLessThan(Date().timeIntervalSince(from), 1, "the call still out is dropped")
+        XCTAssertFalse(model.form.searched)
+        XCTAssertEqual(model.form.step, .address)
     }
 }

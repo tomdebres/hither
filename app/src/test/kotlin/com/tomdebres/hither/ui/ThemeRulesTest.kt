@@ -1,5 +1,7 @@
 package com.tomdebres.hither.ui
 
+import androidx.compose.ui.text.font.FontListFontFamily
+import com.tomdebres.hither.ui.theme.HitherTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,7 +116,7 @@ class ThemeRulesTest {
         assertTrue("the bar draws it", files.getValue("ui/bar/TopBar.kt").any { quiet.containsMatchIn(it) })
     }
 
-    // ---- the type: tv-material's, in one face --------------------------------------------------------------------
+    // ---- the type: tv-material's sizes, in one face --------------------------------------------------------------------
 
     /** A size is set in `Type.kt` alone: a screen names a style, never a size of its own (tvOS's TextStylesTests). */
     @Test
@@ -126,13 +128,22 @@ class ThemeRulesTest {
         )
     }
 
-    /** One typeface, the theme's (Roboto, Tom's Q3): no font family of the app's own, and no font file shipped. */
+    /** One typeface, Inter (Tom, 2026-12-23, DECISIONS 421): named in the type scale alone, from the one file, on every style. */
     @Test
-    fun noTypefaceButTheThemes() {
+    fun interOnEveryWordFromTheTypeScaleAlone() {
         val family = Regex("""\bFontFamily\b|\bR\.font\.|\bFont\(\s*resId""")
-        assertEquals("a font family other than the theme's", emptyList<String>(), findings { family.containsMatchIn(it) })
+        assertEquals("a font named outside ui/theme/Type.kt", emptyList<String>(), findings({ it == "ui/theme/Type.kt" }) { family.containsMatchIn(it) })
         val fonts = File("src/main/res").listFiles { file -> file.isDirectory && file.name.startsWith("font") }.orEmpty()
-        assertEquals("a font folder in the app's resources", emptyList<String>(), fonts.map { it.name })
+        assertEquals("the app's font files", listOf("inter_variable.ttf"), fonts.flatMap { it.list().orEmpty().toList() })
+        val styles = with(HitherTypography) {
+            listOf(
+                displayLarge, displayMedium, displaySmall, headlineLarge, headlineMedium, headlineSmall, titleLarge, titleMedium,
+                titleSmall, bodyLarge, bodyMedium, bodySmall, labelLarge, labelMedium, labelSmall,
+            )
+        }
+        val inter = styles.first().fontFamily
+        assertTrue("the scale names a family of its own", inter is FontListFontFamily)
+        assertEquals("styles left in another typeface", emptyList<Any>(), styles.filter { it.fontFamily != inter })
     }
 
     // ---- X1: Page --------------------------------------------------------------------------------------------------

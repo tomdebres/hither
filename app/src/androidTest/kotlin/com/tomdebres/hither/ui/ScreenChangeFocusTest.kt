@@ -17,7 +17,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tomdebres.hither.core.SeerrClient
 import com.tomdebres.hither.core.model.PublicSettings
 import com.tomdebres.hither.core.model.User
+import com.tomdebres.hither.core.rules.MediaServerKind
+import com.tomdebres.hither.core.rules.SignInMethods
 import com.tomdebres.hither.session.Screen
+import com.tomdebres.hither.session.ServerOffer
+import com.tomdebres.hither.session.SignInStep
 import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.Session
 import kotlinx.coroutines.awaitCancellation
@@ -40,7 +44,12 @@ class ScreenChangeFocusTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private var screen: Screen by mutableStateOf(Screen.SignIn())
+    /** The email and password of a server that takes nothing else. */
+    private val signIn = Screen.SignIn(
+        step = SignInStep.PASSWORD,
+        offer = ServerOffer("http://seerr.test:5055", "Seerr", SignInMethods(true, false, false, false, MediaServerKind.PLEX)),
+    )
+    private var screen: Screen by mutableStateOf(signIn)
     private val home = Screen.Home(Session(User(id = 8, displayName = "TV"), PublicSettings(applicationTitle = "Seerr", localLogin = true)))
 
     /**
@@ -66,7 +75,7 @@ class ScreenChangeFocusTest {
     @Test
     fun afterSignInDiscoverHasFocusOnItsFirstRow() {
         show()
-        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionDown) }
         rule.onNodeWithTag("sign in").assertIsFocused()
 
         screen = home
@@ -96,9 +105,9 @@ class ScreenChangeFocusTest {
     @Test
     fun aRefusedSignInKeepsFocusOnTheForm() {
         show()
-        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionDown) }
         // the form is redrawn with an error; the button the user pressed still has focus
-        screen = Screen.SignIn(failure = com.tomdebres.hither.core.SignInFailure.WRONG_CREDENTIALS)
+        screen = signIn.copy(failure = com.tomdebres.hither.core.SignInFailure.WRONG_CREDENTIALS)
         rule.waitForIdle()
         rule.onNodeWithTag("sign in").assertIsFocused()
     }

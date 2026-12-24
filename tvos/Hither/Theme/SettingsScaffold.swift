@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings' pages as tvOS's Settings app draws its own (the review's X4: F13, F22, F26, F37): a picture centred in the
-/// left of the page, and on the right a `Form` of plain rows to the safe edge (Apple's Settings on the same simulator:
+/// Settings' pages as tvOS's Settings app draws its own (the review's X4: F13, F22, F26, F37): a picture in the left of
+/// the page, halfway down the screen, and on the right a `Form` of plain rows to the safe edge (Apple's Settings on the same simulator:
 /// the tile x = 255-795, the list x = 1060-1840). Rows are words, a value on the right where there is one, the system's
 /// chevron where a row opens a page; a destructive row says so by its role (red words), never by a fill; a note is a
 /// section's footer. Settings, About, Diagnostics and Admin Account use it, inside their `PageScaffold`, which sets the
@@ -19,23 +19,19 @@ struct SettingsScaffold<Content: View>: View {
 
     var mark: Emblem = .logo
     var markId = "settings mark"
-    /// The list starts with a section's header; a row starts lower in the same list.
-    var headed = true
     let content: Content
 
-    init(mark: Emblem = .logo, markId: String = "settings mark", headed: Bool = true, @ViewBuilder content: () -> Content) {
+    init(mark: Emblem = .logo, markId: String = "settings mark", @ViewBuilder content: () -> Content) {
         self.mark = mark
         self.markId = markId
-        self.headed = headed
         self.content = content()
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.settingsGap) {
             picture
+                .modifier(HalfwayDownTheScreen())
                 .frame(width: Metrics.settingsMarkArea)
-                // Level with the list's first line. Centred in the page it hung below a short list (Tom, 2026-12-20).
-                .padding(.top, headed ? 12 : 30)
             Form { content }
                 .modifier(RowRoom())
                 .frame(width: Metrics.settingsList)
@@ -75,6 +71,16 @@ struct SettingsScaffold<Content: View>: View {
                     .font(.headline)
                     .accessibilityIdentifier("\(markId) caption")
             }
+        }
+    }
+}
+
+/// In the middle across, and halfway down the whole screen rather than the room under the page's title or the tab bar,
+/// whose middle is lower and looks it (Tom, 425).
+private struct HalfwayDownTheScreen: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { room in
+            content.position(x: room.size.width / 2, y: PictureLook.screen.height / 2 - room.frame(in: .global).minY)
         }
     }
 }

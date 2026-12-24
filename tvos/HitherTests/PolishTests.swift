@@ -124,6 +124,15 @@ final class PolishTests: XCTestCase {
         XCTAssertEqual(findings, [], "a button style set past Glass.swift")
     }
 
+    /// Every glass style says its shape, a capsule (DECISIONS 414): left to the system, a tester's Apple TV drew Sign In with
+    /// squarer corners than the fields over it. No simulator draws it so, the Apple TV HD's included, so the code is read.
+    func testGlassButtonsSayTheirShape() throws {
+        let glass = try XCTUnwrap(sourceLines().first { $0.0 == "Glass.swift" }?.1)
+        let styles = glass.filter { $0.contains("buttonStyle(.glass(") }
+        XCTAssertEqual(styles.count, 3, "the glass styles were found")
+        XCTAssertEqual(styles.filter { !$0.contains(".buttonBorderShape(.capsule)") }, [], "a glass button in whatever shape the system gives")
+    }
+
     /// Rule 3: selection is never a button's fill (a button turned prominent while it is the chosen one), but for the side
     /// list's chosen row (`sideRowGlass`, 396).
     func testSelectionIsNeverAFill() throws {

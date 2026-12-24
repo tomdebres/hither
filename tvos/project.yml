@@ -41,6 +41,9 @@ targets:
       # bundles docs/privacy.md the same way).
       - path: ../docs/privacy-tvos.md
         buildPhase: resources
+      # The MIT notices, in every copy as those licences ask, and not shown (425; Android bundles it the same way).
+      - path: ../THIRD-PARTY.md
+        buildPhase: resources
     dependencies:
       # Static: linked into the app, nothing to embed or sign (DECISIONS 160).
       - framework: ../core/build/XCFrameworks/release/HitherCore.xcframework

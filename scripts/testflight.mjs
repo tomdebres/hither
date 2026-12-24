@@ -17,7 +17,7 @@
 //
 // Uploading is not releasing: a processed build sits at READY_FOR_BETA_TESTING, installable by nobody, until it is in a
 // group. Internal groups only (DECISIONS 216): an external group sends the build to beta review and towards the public,
-// which waits for the Seerr team's written OK (M9).
+// which waits for Tom's own yes (M9, DECISIONS 413).
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 

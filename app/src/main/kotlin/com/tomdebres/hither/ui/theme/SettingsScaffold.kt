@@ -25,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tomdebres.hither.R
 import com.tomdebres.hither.ui.components.HitherIcons
+import kotlin.math.roundToInt
 
 /** What the left of a Settings page shows ([SettingsScaffold]). */
 enum class SettingsMark {
@@ -44,8 +48,8 @@ enum class SettingsMark {
 }
 
 /**
- * Settings' pages as the Apple TV app draws its Settings (H2's X5; tvOS's `SettingsScaffold`): a picture centred in the
- * left of the page ([mark]), and on the right a list [Metrics.SettingsList] wide to the right safe edge: rows of words,
+ * Settings' pages as the Apple TV app draws its Settings (H2's X5; tvOS's `SettingsScaffold`): a picture in the left of
+ * the page, halfway down the screen ([mark]), and on the right a list [Metrics.SettingsList] wide to the right safe edge: rows of words,
  * a value on the right where there is one, a chevron where a row opens a page ([HitherListItem], [SettingsValueRow]),
  * a destructive row in red words, notes as a section's footer ([SettingsSection]). Settings, About, Diagnostics and
  * Admin Account use it, inside their `Page`, which sets the edges and the title.
@@ -65,7 +69,7 @@ fun SettingsScaffold(
 ) {
     Row(modifier.fillMaxSize().testTag("settings scaffold")) {
         // The left of the page, what the list leaves of it ([Metrics.SettingsMarkArea] at most): the picture in its middle.
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxHeight().halfwayDownTheScreen()) {
             if (picture != null) picture() else when (mark) {
                 SettingsMark.LOGO -> Image(
                     painterResource(R.drawable.hither_logo_stacked),
@@ -81,6 +85,18 @@ fun SettingsScaffold(
             contentPadding = PaddingValues(top = 4.dp, bottom = Metrics.BottomMargin),
             content = content,
         )
+    }
+}
+
+/**
+ * Its content in the middle across, and halfway down the whole screen rather than the room under the page's title, whose
+ * middle is 38 dp lower and looks it (Tom, 425). Something too tall for that starts at the room's top.
+ */
+private fun Modifier.halfwayDownTheScreen() = layout { measurable, constraints ->
+    val content = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val middle = coordinates?.let { it.findRootCoordinates().size.height / 2f - it.positionInRoot().y } ?: (constraints.maxHeight / 2f)
+        content.place((constraints.maxWidth - content.width) / 2, (middle - content.height / 2f).roundToInt().coerceAtLeast(0))
     }
 }
 

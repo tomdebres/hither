@@ -44,7 +44,7 @@ final class PersonModel: TakesBadges {
             let cards = section.cards.map { credit in
                 guard credit.card.key == key, credit.card.badge != badge else { return credit }
                 changed = true
-                return CreditCard(card: credit.card.doCopy(key: credit.card.key, tmdbId: credit.card.tmdbId, type: credit.card.type, title: credit.card.title, year: credit.card.year, poster: credit.card.poster, badge: badge, overview: credit.card.overview), part: credit.part)
+                return CreditCard(card: credit.card.doCopy(key: credit.card.key, tmdbId: credit.card.tmdbId, type: credit.card.type, title: credit.card.title, year: credit.card.year, poster: credit.card.poster, badge: badge, overview: credit.card.overview, backdrop: credit.card.backdrop), part: credit.part)
             }
             return CreditSection(kind: section.kind, cards: cards)
         }

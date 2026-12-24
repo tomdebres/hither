@@ -1,5 +1,6 @@
 package com.tomdebres.hither
 
+import com.tomdebres.hither.data.SearchPlaces
 import com.tomdebres.hither.data.TmdbAddress
 import android.app.Application
 import coil3.ImageLoader
@@ -7,6 +8,8 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tomdebres.hither.core.PlexTv
+import com.tomdebres.hither.core.ServerSearch
+import com.tomdebres.hither.core.homeNetworks
 import com.tomdebres.hither.data.AccountStore
 import com.tomdebres.hither.data.PlexAddress
 import com.tomdebres.hither.data.PlexIdentity
@@ -19,6 +22,7 @@ import com.tomdebres.hither.ready.TvHomePublisher
 import com.tomdebres.hither.ready.seerrReadySource
 import com.tomdebres.hither.session.AdminGateway
 import com.tomdebres.hither.session.SeerrSessionGateway
+import com.tomdebres.hither.session.SystemHomeNetworkAccess
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +43,7 @@ class HitherApplication : Application(), SingletonImageLoader.Factory {
             plexTv = { PlexTv(OkHttp.create(), plexIdentity.clientIdentifier(), PlexAddress.base(this)) },
             // TMDB's image server, for a server with Image Caching off (DECISIONS 382): TMDB itself in a release build.
             tmdbImages = { TmdbAddress.base(this) },
+            searchPlaces = { SearchPlaces.named(this) ?: ServerSearch.places(homeNetworks()) },
             // OkHttp, with its defaults: no logging interceptor, so no request, header or
             // cookie is ever written to logcat.
             engine = { OkHttp.create() },
@@ -52,6 +57,9 @@ class HitherApplication : Application(), SingletonImageLoader.Factory {
             },
         )
     }
+
+    /** Android 17's leave to use the home network (DECISIONS 418). */
+    val homeNetwork: SystemHomeNetworkAccess by lazy { SystemHomeNetworkAccess(this) }
 
     /** The client identifier plex.tv knows this install by (M8): made at the first Plex sign-in, kept for the install. */
     val plexIdentity: PlexIdentity by lazy { PlexIdentity(this) }

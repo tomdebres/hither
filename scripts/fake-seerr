@@ -171,6 +171,8 @@ Switches, from the Mac; the app never calls these (they skip the CSRF check):
                                                        (defaults: 1, 0, 1, 0, 1, as recorded;
                                                        caching=0: Image Caching off, /imageproxy
                                                        refuses as Seerr 3.5.2's does)
+    curl -X POST 'localhost:5056/fake/server?title=Home'   the server's name (Seerr as recorded)
+    curl -X POST 'localhost:5056/fake/server?slow=4'   settings/public answers after 4 s (0, the default)
     curl -X POST localhost:5056/fake/tmdb             what the TMDB stand-in (/tmdb) was sent, the
                                                        last 50 requests' paths and headers
     curl -X POST 'localhost:5056/fake/server?csrf=1'   CSRF protection on (0, the default: off)
@@ -1945,6 +1947,7 @@ class H(BaseHTTPRequestHandler):
                 status, answer, _ = quick_connect(path, query, None)
             return self._send(status, answer)
         if path == '/api/v1/settings/public':
+            time.sleep(switches.get('slow', 0))
             with lock:
                 public = settings_public()
             return self._send(200, public)
@@ -2160,6 +2163,10 @@ class H(BaseHTTPRequestHandler):
                         switches[short] = on(short)
                 if 'region' in query:
                     server['streamingRegion'] = arg('region').upper()
+                if 'slow' in query:
+                    switches['slow'] = float(arg('slow') or 0)
+                if 'title' in query:
+                    server['applicationTitle'] = arg('title') or 'Seerr'
                 public = settings_public()
                 return 200, dict({short: public[key] for short, key in SERVER_KEYS.items()}, region=public['streamingRegion'], **switches)
             if path == '/fake/move':

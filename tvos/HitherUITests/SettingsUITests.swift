@@ -98,7 +98,7 @@ final class SettingsUITests: HitherUITestCase {
         XCTAssertTrue(element("about wordmark").exists, "Hither's mark")
         XCTAssertTrue(element("version").label.hasPrefix("Version"), element("version").label)
         XCTAssertTrue(element("version").label.contains("0."), "the version's number: \(element("version").label)")
-        XCTAssertTrue(element("credits").exists, "the credits")
+        XCTAssertFalse(element("credits").exists, "no credits under TMDB's notice (425)")
         // TMDB's logo less prominent than Hither's own mark (TMDB's terms).
         XCTAssertLessThan(element("tmdb logo").frame.height, element("about wordmark").frame.height, "TMDB's logo under Hither's mark")
         waitForFocus("privacy", "focus on Privacy, the first row that opens something")
@@ -225,11 +225,7 @@ extension HitherUITestCase {
         let picture = element(mark, in: page)
         XCTAssertTrue(picture.exists, "\(page): the picture \(mark)", file: file, line: line)
         XCTAssertEqual(picture.frame.midX, 530, accuracy: 24, "\(mark) centred in the left: \(picture.frame)", file: file, line: line)
-        // Level with the list's first line, a section's header or a row (Tom, 2026-12-20: the logo "has some weird alignment").
-        let lines = app.staticTexts.allElementsBoundByIndex.map(\.frame) + app.cells.allElementsBoundByIndex.map(\.frame)
-        let list = lines.filter { $0.minX >= 1000 && $0.height > 0 && $0.minY > (under?.maxY ?? 150) }
-        if let first = list.map(\.minY).min() {
-            XCTAssertEqual(picture.frame.minY, first, accuracy: 24, "\(mark) \(picture.frame) level with the list's first line at \(first)", file: file, line: line)
-        }
+        // Halfway down the screen (Tom, 2026-12-23, 425).
+        XCTAssertEqual(picture.frame.midY, 540, accuracy: 4, "\(mark) halfway down the screen: \(picture.frame)", file: file, line: line)
     }
 }

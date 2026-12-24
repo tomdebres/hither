@@ -6,6 +6,8 @@
 
     <!-- The Seerr server, and artwork through its image proxy or from TMDB's image server (DECISIONS 382). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 blocks the TV's own network until the person allows it (DECISIONS 418): most Seerrs are on it. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- "Play on Plex" (DECISIONS 68): the app may see which installed app opens a plex:// link,
          so the button shows only where Plex is there to open it. Nothing else is queried. -->

@@ -1,7 +1,9 @@
 import SwiftUI
 
 // Liquid Glass is for what floats over a page: its buttons, its sheets (DECISIONS 398). What is read (a pill, a chip, a
-// request's card, a picture) is solid, in Seerr's colours. Every button Hither styles itself goes through these.
+// request's card, a picture) is solid, in Seerr's colours. Every button Hither styles itself goes through these, and each
+// says its shape: a tester's Apple TV drew Sign In with squarer corners than the fields over it, where the simulators' glass is
+// a capsule unasked (DECISIONS 414).
 
 extension View {
     /// The screen's main action (rule 1): Seerr's indigo in the system's glass, white words.
@@ -13,7 +15,7 @@ extension View {
     /// one; over the plain ground ([overPicture] false) it holds none, as a menu's glass takes no tint and the two would
     /// not match side by side.
     func glassButton(overPicture: Bool = true) -> some View {
-        buttonStyle(.glass(overPicture ? .regular.tint(Tokens.surface.opacity(0.55)) : .regular))
+        buttonStyle(.glass(overPicture ? .regular.tint(Tokens.surface.opacity(0.55)) : .regular)).buttonBorderShape(.capsule)
     }
 }
 
@@ -22,7 +24,7 @@ extension View {
     /// exception, DECISIONS 396); the system's white platter takes its place with focus. One style whichever it is: an `if`
     /// between two made the row a new button as it was chosen, and focus fell from it to the list's first row (398).
     func sideRowGlass(chosen: Bool) -> some View {
-        buttonStyle(.glass(.regular.tint(chosen ? Tokens.accent : Tokens.surface.opacity(0.55))))
+        buttonStyle(.glass(.regular.tint(chosen ? Tokens.accent : Tokens.surface.opacity(0.55)))).buttonBorderShape(.capsule)
     }
 }
 
@@ -32,7 +34,7 @@ private struct ProminentGlass: ViewModifier {
     @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
-        content.buttonStyle(.glass(.regular.tint(enabled ? Tokens.accent : Tokens.surface.opacity(0.35))))
+        content.buttonStyle(.glass(.regular.tint(enabled ? Tokens.accent : Tokens.surface.opacity(0.35)))).buttonBorderShape(.capsule)
     }
 }
 

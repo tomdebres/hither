@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -190,7 +191,8 @@ private fun TvButton(
             style = HitherType.Body.let { if (centred) it.copy(textAlign = TextAlign.Center) else it },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = if (centred) Modifier.weight(1f) else Modifier,
+            // larger words keep their tails, over the button's own padding
+            modifier = (if (centred) Modifier.weight(1f) else Modifier).wrapContentHeight(unbounded = true),
         )
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.tomdebres.hither.R
 import com.tomdebres.hither.core.SignInFailure
 import com.tomdebres.hither.core.rules.SignInProblem
-import com.tomdebres.hither.session.SignInControl
 import com.tomdebres.hither.session.SignInPage
 import com.tomdebres.hither.ui.components.EntryField
 import com.tomdebres.hither.ui.components.FocusOnArrival
@@ -26,16 +25,15 @@ import com.tomdebres.hither.ui.theme.EntryProblem
 import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.Page
 import com.tomdebres.hither.ui.theme.PageKind
-import com.tomdebres.hither.ui.theme.PlainButton
 import com.tomdebres.hither.ui.theme.ProminentButton
 
 /**
  * Jellyfin's or Emby's sign-in (M8), Seerr's `JellyfinLogin` as a pushed page (tvOS's `MediaServerSignInView`): the
  * server's name ([serverTitle]) as the page's title, then an `EntryColumn` without the mark: "Sign in with Jellyfin",
- * Username and Password, Sign In (the page's one prominent button), what went wrong under it, and for Jellyfin on Seerr
- * 3.4.0+ Quick Connect, a plain button under it. The fields behave as the sign-in form's: Select opens the keyboard,
+ * Username and Password, Sign In (the page's one prominent button), and what went wrong under it.
+ * The fields behave as the sign-in form's: Select opens the keyboard,
  * Next carries on, Done lands on Sign In, and the open field sits above the keyboard. Back (with no field open) returns
- * to the form, on the button that opened this; back from Quick Connect's code, focus is on Quick Connect.
+ * to the ways in, on the row that opened this.
  */
 @Composable
 fun MediaServerSignInScreen(
@@ -45,19 +43,19 @@ fun MediaServerSignInScreen(
     onUsername: (String) -> Unit,
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
-    onQuickConnect: () -> Unit,
     onBack: () -> Unit,
     /** The server's name, the page's title (tvOS's); none, no title. */
     serverTitle: String? = null,
+    /** Where the password will go (DECISIONS 400). */
+    address: String? = null,
 ) {
     val usernameField = rememberEntryFieldState()
     val passwordField = rememberEntryFieldState()
     val signIn = remember { FocusRequester() }
-    val quickConnect = remember { FocusRequester() }
     val editable = !page.submitting
     val lift = rememberEntryLift()
 
-    FocusOnArrival(if (page.returnTo == SignInControl.QUICK_CONNECT && page.quickConnect) quickConnect else usernameField.focus)
+    FocusOnArrival(usernameField.focus)
     BackHandler { onBack() }
 
     Page(PageKind.Pushed(serverTitle, titleTag = "page title"), modifier = Modifier.liftAboveKeyboard(lift), bleed = true) {
@@ -65,6 +63,8 @@ fun MediaServerSignInScreen(
             title = stringResource(R.string.sign_in_with_media_server, page.kind.title),
             lift = lift,
             mark = false,
+            detail = address,
+            detailTag = "found",
             // Under the title; with none, where the sign-in's column starts.
             top = if (serverTitle == null) Metrics.TopMargin + Metrics.EntryTop else 0.dp,
             fields = {
@@ -100,16 +100,6 @@ fun MediaServerSignInScreen(
                 modifier = Modifier.fillMaxWidth().focusRequester(signIn).testTag("media sign in"),
             )
             page.failure?.let { EntryProblem(it.mediaServerMessage(page), "media sign-in error") }
-            if (page.quickConnect) {
-                // Seerr's quiet button under the form (JellyfinLogin, Seerr 3.4.0+): a plain one, the column's width.
-                PlainButton(
-                    text = stringResource(R.string.quick_connect),
-                    onClick = onQuickConnect,
-                    enabled = editable,
-                    centred = true,
-                    modifier = Modifier.fillMaxWidth().focusRequester(quickConnect).testTag("quick connect"),
-                )
-            }
         }
     }
 }
