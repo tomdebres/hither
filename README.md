@@ -10,7 +10,7 @@ Browse, search and request films and series on your own [Seerr](https://github.c
 
 **[Download for Android TV](https://github.com/tomdebres/hither/releases/latest)** &nbsp;·&nbsp; [Install](#installing) &nbsp;·&nbsp; [Which servers work](#which-servers-work) &nbsp;·&nbsp; [Report a problem](https://github.com/tomdebres/hither/issues)
 
-<img src="docs/pictures/walk.webp" alt="Moving through Discover on Apple TV and opening The Wild Robot" width="860">
+<img src="docs/pictures/walk.webp" alt="On Android TV: moving through Trending, opening Spider-Man: Across the Spider-Verse and requesting it" width="860">
 
 <br><br>
 
@@ -23,7 +23,7 @@ Browse, search and request films and series on your own [Seerr](https://github.c
 </tr>
 <tr>
 <td width="50%"><img src="docs/pictures/android-title.webp" alt="The Wild Robot on Android TV: its poster, facts, review scores and a Request in 4K button" width="430"></td>
-<td width="50%" valign="middle"><h3>Ask for it in one press</h3>A film straight away, a series by season, and in 4K where your server allows it.</td>
+<td width="50%" valign="middle"><h3>Ask for it from the sofa</h3>A film straight away, a series by season, and in 4K where your server allows it.</td>
 </tr>
 <tr>
 <td width="50%" valign="middle"><h3>Know when it's ready</h3>Every request and where it has got to. Ready titles show up on the TV's own home screen.</td>
@@ -60,7 +60,7 @@ over the one you have and keeps your sign-in.
 - **Discover:** recent requests, trending, popular films and series, and what's coming; each popular list in full,
   with sort and filters.
 - **Search**, and a page for each film, series and person: the overview, cast and crew, seasons, and related titles.
-- **Requests:** a film in one press; a series by season, in 4K where the server allows. Your requests and their
+- **Requests:** a film straight away; a series by season, in 4K where the server allows. Your requests and their
   status, with a long press to cancel one still pending.
 - **Issues:** report a problem with a title, and follow the ones reported.
 - **Approving**, for a household's admin: a separate admin sign-in behind a PIN, with the queue of requests waiting.
