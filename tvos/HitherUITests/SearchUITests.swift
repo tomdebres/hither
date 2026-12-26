@@ -16,8 +16,7 @@ final class SearchUITests: HitherUITestCase {
     }
 
     func testTypingShowsCardsThatOpenTheirTitle() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSearch()
         XCTAssertTrue(element("page Search").staticTexts["Find a movie or series by its title, or a person by name."].exists, "the prompt's words")
         app.typeText("Res")
@@ -43,8 +42,7 @@ final class SearchUITests: HitherUITestCase {
     }
 
     func testNoResultsInSeerrsWords() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSearch()
         app.typeText("Qwxzv")
         // The system's way of saying so (`StateView`): its symbol and the system's own words for it, as

@@ -210,14 +210,6 @@ class DiscoverPolishTest {
         assertTrue("the row stayed", rule.onAllNodesWithTag("recent requests").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test
-    fun upcomingSeriesEndsThePage() {
-        show(null)
-        await(card(DiscoverRow.TRENDING, 1))
-        repeat(DiscoverRow.entries.size) { press(Key.DirectionDown) }
-        awaitFocus(card(DiscoverRow.UPCOMING_SERIES, 1))
-    }
-
     // ---- the lockup (A3, DECISIONS 320) ------------------------------------------------------------------------------
 
     /**

@@ -8,8 +8,7 @@ final class RequestUITests: HitherUITestCase {
     /// auto-approves), the request made, the page's badge "Requested" at once and the button gone, and nothing else to
     /// say so; Menu, and Discover's card shows it too.
     func testRequestFilmShowsTheStateOnThePageAndTheCard() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         XCTAssertFalse(element("status Requested").exists, "nothing asked for yet")
         waitForFocus("action Request")
@@ -40,8 +39,7 @@ final class RequestUITests: HitherUITestCase {
     /// An account that does not auto-approve: no notice in the alert, and the badge reads "Pending" (Android's).
     func testRequestThatWaitsReadsPending() {
         Fake.set("/fake/account?autoapprove=0")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         waitForFocus("action Request")
         press(.select)
@@ -59,8 +57,7 @@ final class RequestUITests: HitherUITestCase {
     /// Android have it: the notice in the modal, and "Requested" straight after, never "Pending".
     func testApproversRequestIsApprovedAtOnce() {
         Fake.set("/fake/account?autoapprove=0&manage=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         waitForFocus("action Request")
         press(.select)
@@ -74,8 +71,7 @@ final class RequestUITests: HitherUITestCase {
 
     /// Request in 4K shows where the account may ask for 4K films (read live on the page), and not where it may not.
     func test4KButtonFollowsTheRights() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         XCTAssertTrue(element("action Request in 4K").waitForExistence(timeout: 10), "4K with the right")
         press(.right)
@@ -102,8 +98,7 @@ final class RequestUITests: HitherUITestCase {
     /// counts what is picked, and no Cancel (Menu is). The request is for those seasons, and the page shows them at once:
     /// off the shelf of seasons to ask for, and in Information as "Seasons 1–2", Requested (Tom's D2); no toast.
     func testSeasonsPicker() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.freshSeries.key, row: Fixture.freshSeries.row, index: Fixture.freshSeries.index, title: Fixture.freshSeries.title)
         XCTAssertFalse(element("action Request in 4K").exists, "series 4K is off on the server")
         waitForFocus("action Request")
@@ -156,8 +151,7 @@ final class RequestUITests: HitherUITestCase {
     /// A request the server will not take is the system's alert (Tom's D4: failures are alerts), in Android's words, and
     /// the page is as it was: the button there to try again, focus back on it.
     func testARequestThatFailsIsAnAlert() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         waitForFocus("action Request")
         // The server's CSRF protection with Secure cookies, over http: the request cannot be made (core's csrfNeedsHttps).
@@ -181,8 +175,7 @@ final class RequestUITests: HitherUITestCase {
 /// (as Android asks the package manager), the link each builds, and the system's alert when tvOS will not open it.
 final class AppLinkUITests: HitherUITestCase {
     func testButtonsHiddenWithoutTheApps() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.series.key, row: Fixture.series.row, index: Fixture.series.index, title: Fixture.series.title)
         XCTAssertTrue(element("overview").waitForExistence(timeout: 10))
         XCTAssertFalse(element("action watch trailer").exists, "no YouTube on the simulator: no trailer button")
@@ -192,8 +185,7 @@ final class AppLinkUITests: HitherUITestCase {
     func testTheLinksEachButtonBuilds() {
         // A debug build told the apps are there (the simulator has neither).
         app.launchEnvironment["HITHER_APPS"] = "youtube,plex"
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.series.key, row: Fixture.series.row, index: Fixture.series.index, title: Fixture.series.title)
         let plex = element("action Play on Plex")
         XCTAssertTrue(plex.waitForExistence(timeout: 10), "Play on Plex for a title Plex has")

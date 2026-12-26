@@ -201,8 +201,8 @@ private struct RecentRow: View {
                     ForEach(recent.rows.prefix(Int(RecentModel.take)), id: \.key) { row in
                         RequestCardView(
                             row: row,
-                            title: recent.titles[row.titleKey],
-                            failed: recent.failedTitles.contains(row.titleKey),
+                            title: recent.titles.title(row.titleKey),
+                            failed: recent.titles.failed(row.titleKey),
                             requester: model.seesRequesters ? row.requester : nil,
                             onSelect: onTitle
                         )

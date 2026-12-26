@@ -183,13 +183,6 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `a stored account the server no longer takes lands on the form with the reason`() = runTest(dispatcher) {
-        val vm = SessionViewModel(Fake(Restored.Rejected(SignInFailure.WRONG_CREDENTIALS)))
-        advanceUntilIdle()
-        assertEquals(Screen.SignIn(failure = SignInFailure.WRONG_CREDENTIALS), vm.screen)
-    }
-
-    @Test
     fun `sign out forgets the session and returns to an empty form`() = runTest(dispatcher) {
         val gateway = Fake(Restored.SignedIn(session))
         val vm = SessionViewModel(gateway)

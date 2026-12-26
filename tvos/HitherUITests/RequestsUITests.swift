@@ -121,8 +121,7 @@ final class RequestsUITests: HitherUITestCase {
         Fake.set("/fake/ask?title=movie:354912")
         Fake.set("/fake/ask?title=tv:1421&seasons=1,2")
         Fake.set("/fake/move?title=tv:1421&to=approved")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Requests", steps: 1, page: "Requests")
         waitForRows("request request:", ["Modern Family", "Coco"] + recorded, "the user's own requests, newest first")
         assertNoHeading("page Requests", "Requests")
@@ -183,8 +182,7 @@ final class RequestsUITests: HitherUITestCase {
     func testCancelRequestAsksFirst() {
         Fake.set("/fake/account?autoapprove=0")
         Fake.set("/fake/ask?title=movie:354912")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Requests", steps: 1, page: "Requests")
         waitForRows("request request:", ["Coco"] + recorded)
         let film = rows("request request:")[0].id
@@ -239,8 +237,7 @@ final class RequestsUITests: HitherUITestCase {
     func testACancelThatFailsIsAnAlert() {
         Fake.set("/fake/account?autoapprove=0")
         Fake.set("/fake/ask?title=movie:354912")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Requests", steps: 1, page: "Requests")
         waitForRows("request request:", ["Coco"] + recorded)
         let film = rows("request request:")[0].id

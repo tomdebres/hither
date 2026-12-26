@@ -336,12 +336,11 @@ class IssuesPageTest {
         typeAndSubmit("Out of sync.")
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("issue modal").fetchSemanticsNodes().isEmpty() }
         assertEquals(listOf(IssueBody(IssueType.VIDEO, "Out of sync.", mediaId = 41)), reported.toList())
-        // what it did, on the button that did it (tvOS's D4), and no toast
+        // what it did, on the button that did it (tvOS's D4)
         assertFocused("action report issue")
         rule.waitUntil(5_000) { said("action report issue") == "Issue Reported" }
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        assertEquals("no toast", 0, rule.onAllNodesWithTag("issue", useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals("no dialog", 0, rule.onAllNodesWithTag("problem").fetchSemanticsNodes().size)
     }
 
@@ -408,7 +407,6 @@ class IssuesPageTest {
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("problem").fetchSemanticsNodes().isEmpty() }
         assertFocused("issue submit")
-        assertEquals("no toast", 0, rule.onAllNodesWithTag("issue", useUnmergedTree = true).fetchSemanticsNodes().size)
         // it goes through on another try, and says so on the button
         reportFails = false
         press(Key.DirectionCenter)

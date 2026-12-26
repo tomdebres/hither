@@ -7,8 +7,7 @@ final class IssuesUITests: HitherUITestCase {
     private let issue = "issue:41"
 
     func testIssuesByTheRight() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         // Without an issue right: no Report an Issue on a title in the library (and no Issues tab, BarUITests).
         let film = Fixture.film
         openTitle(film.key, row: film.row, index: film.index, title: film.title)
@@ -81,8 +80,7 @@ final class IssuesUITests: HitherUITestCase {
         // Twelve made-up open issues and the recorded one, newest first: two pages of ten, the second failing.
         Fake.set("/fake/account?createissues=1&viewissues=1")
         Fake.set("/fake/issues?others=12&morefail=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Issues", steps: 2, page: "Issues")
         XCTAssertTrue(element("issue:930012").waitForExistence(timeout: 30), "the first page")
         press(.down)
@@ -127,8 +125,7 @@ final class IssuesUITests: HitherUITestCase {
     func testFocusTakenToTheBarWhileTryAgainIsOutStaysThere() {
         Fake.set("/fake/account?createissues=1&viewissues=1")
         Fake.set("/fake/issues?others=12&morefail=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Issues", steps: 2, page: "Issues")
         XCTAssertTrue(element("issue:930012").waitForExistence(timeout: 30), "the first page")
         // To the grid's end, as the case before: the second page fails, and Try Again ends the grid.
@@ -172,8 +169,7 @@ final class IssuesUITests: HitherUITestCase {
 
     func testReportAnIssueOnAFilm() {
         Fake.set("/fake/account?createissues=1&viewissues=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         let film = Fixture.film
         openTitle(film.key, row: film.row, index: film.index, title: film.title)
         // Last among the actions, in the system's symbol for it, not Seerr's yellow warning (the review's S22).
@@ -234,8 +230,7 @@ final class IssuesUITests: HitherUITestCase {
 
     func testReportAnIssueOnASeriesNamesSeasonAndEpisode() {
         Fake.set("/fake/account?createissues=1&viewissues=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         let series = Fixture.series
         openTitle(series.key, row: series.row, index: series.index, title: series.title)
         pressUntilFocus(.right, "action report issue", times: 10)
@@ -287,8 +282,7 @@ final class IssuesUITests: HitherUITestCase {
     /// OK goes back to the form to try again.
     func testAReportThatFailsKeepsTheForm() {
         Fake.set("/fake/account?createissues=1&viewissues=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         let film = Fixture.film
         openTitle(film.key, row: film.row, index: film.index, title: film.title)
         pressUntilFocus(.right, "action report issue", times: 10)

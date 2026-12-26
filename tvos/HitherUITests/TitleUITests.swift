@@ -76,8 +76,7 @@ extension HitherUITestCase {
 final class TitleUITests: HitherUITestCase {
     /// Select on a TitleCard opens its page; Menu returns to the very card (Android's Back, DECISIONS 129).
     func testSelectOpensTheTitlePageAndMenuReturnsToTheCard() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         // The page's first action has focus on arrival: Request, as Android's.
         waitForFocus("action Request", "focus on the first action")
@@ -88,9 +87,7 @@ final class TitleUITests: HitherUITestCase {
 
     /// Recent Requests' cards open their title's page too.
     func testRecentRequestOpensItsTitle() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline, !focusedId.hasPrefix("recent ") { Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertTrue(focusedId.hasPrefix("recent "), "focus on Recent Requests, it is on \(focusedId)")
@@ -106,8 +103,7 @@ final class TitleUITests: HitherUITestCase {
     /// overview under them; below, Cast & Crew, the collection, Recommendations and Similar, the keywords as one shelf,
     /// then Information at the foot, read at rest: focus never stops on it, and the last shelf brings it up whole.
     func testFilmProductPage() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.film.key, row: Fixture.film.row, index: Fixture.film.index, title: Fixture.film.title)
         waitForLabel("title attributes", contains: "2026 · 1 hr 34 min · Horror, Science Fiction, Adventure")
         let status = element("status Available")
@@ -171,8 +167,7 @@ final class TitleUITests: HitherUITestCase {
     /// recorded series (4K series off on the server); Request alone once the 4K right goes.
     func testActionsInOrderWith4KByRights() {
         app.launchEnvironment["HITHER_APPS"] = "youtube,plex"
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.coco.key, row: Fixture.coco.row, index: Fixture.coco.index, title: Fixture.coco.title)
         waitForActions(["action Request", "action Request in 4K"], "a film nobody asked for")
         waitForFocus("action Request", "the first action has focus")
@@ -202,8 +197,7 @@ final class TitleUITests: HitherUITestCase {
     /// F28; Menu closes it), the crew with their jobs, the cast with their parts,
     /// Seerr's facts, the ratings with their marks, the keywords and the collection.
     func testEveryFactPresent() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.film.key, row: Fixture.film.row, index: Fixture.film.index, title: Fixture.film.title)
         waitForLabel("title attributes", contains: "2026 · 1 hr 34 min · Horror, Science Fiction, Adventure")
         XCTAssertTrue(element("status Available").exists, "the status")
@@ -284,8 +278,7 @@ final class TitleUITests: HitherUITestCase {
     /// (polish 2's item 13, DECISIONS 193); a season already in the library takes no focus and is read in Information
     /// with its status (Tom's D2).
     func testSeriesPageListsItsSeasons() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.series.key, row: Fixture.series.row, index: Fixture.series.index, title: Fixture.series.title)
         XCTAssertTrue(element("seasons").waitForExistence(timeout: 10), "the season list")
         XCTAssertFalse(element("collection").exists, "no collection on a series")
@@ -319,8 +312,7 @@ final class TitleUITests: HitherUITestCase {
     /// with the primary focused (Tom's D2): Menu brings focus back to the card; Select twice asks for that season alone,
     /// which then leaves the shelf for Information (no toast: Tom's D4), and focus goes on along the shelf.
     func testASeasonOpensTheRequestSheetForIt() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.series.key, row: Fixture.series.row, index: Fixture.series.index, title: Fixture.series.title)
         pressUntilFocus(.down, "series season 6", times: 10)
         pressUntilFocus(.right, "series season 4", times: 3)

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""The Apple TV suite in parts, one simulator each (scripts/tvos-app test, DECISIONS 444).
+
+  scripts/tvos-parts plan <parts> <dir>   writes <dir>/part-1 ... part-N, each a list of -only-testing arguments: the
+                                          UI tests shared out by how long each took last time, the unit tests with the first
+  scripts/tvos-parts count <log>...       every `func test` in the source against what the logs say passed: prints what failed,
+                                          was skipped or never ran, and exits 1 unless each one passed or was skipped
+  scripts/tvos-parts ran <log>            exits 1 if no test finished in the log: Xcode calls -only-testing with a wrong name a
+                                          success
+
+The times are kept in ~/.local/state/hither/tvos-test-times.json, for every worktree on the Mac, and only balance the parts: with
+none, or with a wrong one, every test still runs, in parts less even."""
+import collections, glob, json, os, re, statistics, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TIMES = os.environ.get("HITHER_TVOS_TIMES") or os.path.expanduser("~/.local/state/hither/tvos-test-times.json")
+CASE = re.compile(r"Test Case '-\[(Hither\w*)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
+
+
+def tests():
+    """Every test in the source, as (bundle, class, name)."""
+    found = []
+    for bundle in ("HitherTests", "HitherUITests"):
+        for path in sorted(glob.glob(f"{ROOT}/tvos/{bundle}/*.swift")):
+            cls = None
+            for line in open(path):
+                if m := re.match(r"(?:@\w+ +)*(?:final +)?class (\w+) *: *\w*TestCase", line):
+                    cls = m[1]
+                elif cls and (m := re.match(r"\s+(?:@\w+ +)*func (test\w*)\(\)", line)):
+                    found.append((bundle, cls, m[1]))
+    return found
+
+
+def kept():
+    try:
+        return json.load(open(TIMES))
+    except (OSError, ValueError):
+        return {}
+
+
+def plan(parts, out):
+    times = kept()
+    usual = statistics.median(times.values()) if times else 30.0
+    seconds = lambda t: times.get("/".join(t), usual)
+    load, share = [0.0] * parts, [[] for _ in range(parts)]
+    share[0].append("HitherTests")
+    # The unit tests, half a minute together, go first on the first simulator.
+    load[0] = 30.0
+    for test in sorted((t for t in tests() if t[0] == "HitherUITests"), key=lambda t: (-seconds(t), t)):
+        i = load.index(min(load))
+        share[i].append("/".join(test))
+        load[i] += seconds(test)
+    os.makedirs(out, exist_ok=True)
+    for i, names in enumerate(share, 1):
+        with open(f"{out}/part-{i}", "w") as f:
+            f.writelines(f"-only-testing:{name}\n" for name in names)
+    print("tvos-parts: about " + ", ".join(f"{l / 60:.0f}" for l in load) + " min a part")
+
+
+def count(logs):
+    last, tries, times = {}, collections.Counter(), kept()
+    for log in logs:
+        for bundle, cls, name, result, took in CASE.findall(open(log, errors="replace").read()):
+            test = (bundle, cls, name)
+            last[test] = result
+            tries[test] += result == "failed"
+            if result == "passed" and bundle == "HitherUITests":
+                times["/".join(test)] = float(took)
+    wanted = tests()
+    results = collections.Counter(last.get(t, "never ran") for t in wanted)
+    for test in wanted:
+        result = last.get(test, "never ran")
+        if result != "passed":
+            print(f"tvos-parts: {result}: {'/'.join(test)}")
+        elif tries[test]:
+            print(f"tvos-parts: passed on a second try: {'/'.join(test)}")
+    print(f"tvos-parts: {results['passed']} of {len(wanted)} tests passed, {results['skipped']} skipped")
+    os.makedirs(os.path.dirname(TIMES), exist_ok=True)
+    with open(f"{TIMES}.{os.getpid()}", "w") as f:
+        json.dump(times, f, indent=0, sort_keys=True)
+    os.replace(f"{TIMES}.{os.getpid()}", TIMES)
+    return 0 if wanted and results["passed"] + results["skipped"] == len(wanted) else 1
+
+
+def ran(log):
+    done = collections.Counter(result for *_, result, _ in CASE.findall(open(log, errors="replace").read()))
+    if done:
+        print("tvos-parts: " + ", ".join(f"{n} {result}" for result, n in sorted(done.items())))
+        return 0
+    print("tvos-parts: NO TEST RAN. -only-testing takes a class (HitherTests/SignInWordsTests), which is not always its file's name", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "plan":
+        plan(int(sys.argv[2]), sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "ran":
+        sys.exit(ran(sys.argv[2]))
+    elif len(sys.argv) > 2 and sys.argv[1] == "count":
+        sys.exit(count(sys.argv[2:]))
+    else:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)

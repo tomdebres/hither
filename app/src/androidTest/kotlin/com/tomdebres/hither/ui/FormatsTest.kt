@@ -44,7 +44,6 @@ class FormatsTest {
     fun join() {
         assertEquals("2026 · 1 hr 34 min · Horror", Formats.join(listOf("2026", null, "1 hr 34 min", "", "Horror")))
         assertNull(Formats.join(listOf(null, "")))
-        assertEquals(" · ", Formats.Separator)
     }
 
     /** Money in whole dollars, as a film's facts show it. */

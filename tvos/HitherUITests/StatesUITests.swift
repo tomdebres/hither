@@ -8,9 +8,7 @@ final class StatesUITests: HitherUITestCase {
     /// one offers Try Again, which focus reaches as it walks down the rows.
     func testDiscoverRowsFailedAndEmpty() {
         Fake.set("/fake/rows?fail=tv&empty=upcoming")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let failed = element("row failed", in: "row \(Row.popularSeries.name)")
         XCTAssertTrue(failed.waitForExistence(timeout: 20), "Popular Series' failure in its row")
         XCTAssertTrue(stateWords("row failed").contains("This row did not load."), stateWords("row failed"))
@@ -31,8 +29,7 @@ final class StatesUITests: HitherUITestCase {
     /// Discover), each in the system's way.
     func testMyRequestsFailedThenEmpty() {
         Fake.set("/fake/requests?fail=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Requests", steps: 1, page: "Requests")
         let failed = element("requests failed")
         XCTAssertTrue(failed.waitForExistence(timeout: 20), "the failure")

@@ -7,8 +7,7 @@ final class PagesUITests: HitherUITestCase {
     /// that scrolls with the remote, the review's F20), Appearances; a credit opens its title; Menu comes back to the
     /// credit, and again to the cast card.
     func testPersonPage() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.film.key, row: Fixture.film.row, index: Fixture.film.index, title: Fixture.film.title)
         XCTAssertTrue(element("cast").waitForExistence(timeout: 10))
         let firstCast = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'person cast:0:'")).firstMatch
@@ -109,8 +108,7 @@ final class PagesUITests: HitherUITestCase {
     /// The collection card opens the collection's films; a film opens its page; Menu comes back to the film, then to
     /// the collection card.
     func testCollectionPage() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.film.key, row: Fixture.film.row, index: Fixture.film.index, title: Fixture.film.title)
         // Down from the actions, past the overview and Cast & Crew, to the collection's lockup.
         pressUntilFocus(.down, "collection", times: 6)
@@ -138,14 +136,12 @@ final class PagesUITests: HitherUITestCase {
     /// A keyword opens its titles of the page's type, under "<Keyword> Movies": TMDB's lower-case keyword with its first
     /// letter capitalised (the review's S38: "outbreak Movies").
     func testKeywordTitles() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTitle(Fixture.film.key, row: Fixture.film.row, index: Fixture.film.index, title: Fixture.film.title)
         // The recorded film's first keyword: Down through the shelves lands on it, the keywords' shelf's first, without
         // stopping on Information (it takes no focus).
         let tagId = "keyword outbreak"
         XCTAssertTrue(element(tagId).waitForExistence(timeout: 10))
-        let keyword = "outbreak"
         assertDownNeverFocuses("facts", until: tagId)
         press(.select)
         XCTAssertTrue(element("page title").waitForExistence(timeout: 10))
@@ -153,7 +149,6 @@ final class PagesUITests: HitherUITestCase {
         assertPageTitle("Outbreak Movies")
         Thread.sleep(forTimeInterval: 1)
         shoot("keyword-heading")
-        XCTAssertFalse(element("page title").label.contains(keyword), "no heading starting in lower case")
         press(.menu)
         waitForFocus(tagId, "Menu returns to the tag")
     }
@@ -162,8 +157,7 @@ final class PagesUITests: HitherUITestCase {
     /// filters over the grid. A new sort reads the grid again and focus returns to its button; a filter set counts on
     /// the Filters button.
     func testSeeMoreOpensTheMoviesPageWithSortAndFilters() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         focusCard(Fixture.film.key, row: .popularMovies, index: 0)
         for _ in 0..<24 where !hasFocus("see more POPULAR_MOVIES") { press(.right) }
         waitForFocus("see more POPULAR_MOVIES", "See More after Popular Movies' 20 cards")

@@ -49,15 +49,18 @@ final class RowModel: Identifiable {
 }
 
 /// Recent Requests: the ten newest requests as Seerr's slider asks for them, everyone's where the account may see them,
-/// with each title's name and pictures read once (Android's `RequestsModel` behind `RecentRow`).
+/// with each title's name and pictures read once, a few at a time (Android's `RequestsModel` behind `RecentRow`).
 @MainActor
 @Observable
 final class RecentModel {
     fileprivate(set) var rows: [RequestRow] = []
-    fileprivate(set) var titles: [String: RequestTitle] = [:]
-    fileprivate(set) var failedTitles: Set<String> = []
     fileprivate(set) var loading = true
     var lastFocused: String?
+    let titles: TitleNames
+
+    fileprivate init(titles: TitleNames) {
+        self.titles = titles
+    }
 
     /// How many requests the row shows: Seerr's `take=10`.
     static let take: Int32 = 10
@@ -79,7 +82,7 @@ final class DiscoverModel: TakesBadges {
     /// The bar's Issues, and whether Recent Requests' cards name who asked: as signed in, then as the plan reads them.
     private(set) var seesIssues: Bool
     private(set) var seesRequesters: Bool
-    let recent = RecentModel()
+    let recent: RecentModel
     /// The card focus was last on, on any row: where arriving at Discover again lands.
     var lastFocus: CardFocus?
     /// The picture in the page's ground, kept while the page is away (DECISIONS 416).
@@ -95,6 +98,7 @@ final class DiscoverModel: TakesBadges {
     init(session: Session, gateway: SessionGateway) {
         self.session = session
         self.gateway = gateway
+        recent = RecentModel(titles: TitleNames(gateway: gateway, images: session.images))
         seesIssues = IssuesKt.seesIssues(permissions: session.user.permissions)
         seesRequesters = DiscoverPlanKt.seesRequesters(permissions: session.user.permissions)
     }
@@ -120,8 +124,8 @@ final class DiscoverModel: TakesBadges {
     /// `settings/discover` and `auth/me` together: the rights read live (Tom's pick, 96). Settings the server will not
     /// give leave Hither's own rows; an ended session is renewed as for any call.
     private static func plan(_ client: SeerrClient) async throws -> DiscoverPlan {
-        let user = try await client.me()
-        var sliders: [DiscoverSlider]?
+        async let user = client.me()
+        let sliders: [DiscoverSlider]?
         do {
             sliders = try await client.discoverSliders()
         } catch where Kotlin.isSignedOut(error) {
@@ -129,7 +133,7 @@ final class DiscoverModel: TakesBadges {
         } catch {
             sliders = nil
         }
-        return DiscoverPlanKt.discoverPlan(sliders: sliders, permissions: user.permissions)
+        return DiscoverPlanKt.discoverPlan(sliders: sliders, permissions: try await user.permissions)
     }
 
     private func follow(_ plan: DiscoverPlan) {
@@ -181,7 +185,12 @@ final class DiscoverModel: TakesBadges {
     private func take(_ row: RowModel, generation: Int, page: Int32) async {
         let answer: Page<MediaResult>
         do {
-            answer = try await gateway.call { client in try await self.page(client, row.row, page) }
+            answer = try await gateway.call { client in
+                try await self.page(client, row.row, page) { first in
+                    guard row.generation == generation, row.cards.isEmpty else { return }
+                    row.cards = self.cards(row.row, [], adding: first)
+                }
+            }
         } catch {
             if row.generation == generation {
                 row.loading = false
@@ -196,7 +205,8 @@ final class DiscoverModel: TakesBadges {
             rows.removeAll { $0 === row }
             return
         }
-        row.cards = DiscoverKt.rowPage(row: row.row, cards: row.cards, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
+        // A first page starts over: Recently Added shows a screenful of its own before the rest has come.
+        row.cards = cards(row.row, page == 1 ? [] : row.cards, adding: results)
         row.page = page
         row.totalPages = answer.totalPages
         row.loading = false
@@ -207,20 +217,25 @@ final class DiscoverModel: TakesBadges {
         }
     }
 
+    private func cards(_ row: DiscoverRow, _ cards: [TitleCard], adding results: [MediaResult]) -> [TitleCard] {
+        DiscoverKt.rowPage(row: row, cards: cards, page: results, images: session.images, settings: session.settings, permissions: session.user.permissions)
+    }
+
     /// One page of [row], through the call that renews an ended session: for See More's list of a row's own titles.
     func fetch(_ row: DiscoverRow, page: Int32) async throws -> Page<MediaResult> {
         try await gateway.call { client in try await self.page(client, row, page) }
     }
 
-    /// One page of [row] from the server: the route each of Seerr's sliders reads.
-    private func page(_ client: SeerrClient, _ row: DiscoverRow, _ page: Int32) async throws -> Page<MediaResult> {
+    /// One page of [row] from the server: the route each of Seerr's sliders reads. [first] gets the titles that fill the screen
+    /// ahead of the page, from the one row that reads its titles one by one.
+    private func page(_ client: SeerrClient, _ row: DiscoverRow, _ page: Int32, first: ([MediaResult]) -> Void = { _ in }) async throws -> Page<MediaResult> {
         switch onEnum(of: row.source) {
         case .trending: return try await client.trending(page: page)
         case .popularMovies: return try await client.popularMovies(page: page)
         case .popularSeries: return try await client.popularSeries(page: page)
         case .upcomingMovies: return try await client.upcomingMovies(page: page)
         case .upcomingSeries: return try await client.upcomingSeries(page: page)
-        case .recentlyAdded: return try await recentlyAdded(client)
+        case .recentlyAdded: return try await recentlyAdded(client, first: first)
         case .query(let source): return try await client.discover(type: source.type, query: source.query, page: page)
         case .search(let source): return try await client.search(query: source.query, page: page)
         case .studio(let source): return try await client.studioMovies(studioId: source.id, page: page)
@@ -230,28 +245,38 @@ final class DiscoverModel: TakesBadges {
 
     /// Seerr's Recently Added: the library's 20 newest, each record's title read from its details (one page). A title
     /// whose details will not come is left out, as Seerr's card shows nothing for it.
-    private func recentlyAdded(_ client: SeerrClient) async throws -> Page<MediaResult> {
+    private func recentlyAdded(_ client: SeerrClient, first: ([MediaResult]) -> Void) async throws -> Page<MediaResult> {
         let records = try await client.library(filter: "allavailable", sort: "mediaAdded", take: 20, skip: 0).results
             .filter { $0.tmdbId > 0 && ($0.mediaType == "movie" || $0.mediaType == "tv") }
-        var results: [MediaResult] = []
-        for record in records {
-            let key = "\(record.mediaType ?? ""):\(record.tmdbId)"
-            if details[key] == nil {
-                do {
-                    let movie = record.mediaType == "movie" ? try await client.movie(tmdbId: record.tmdbId) : nil
-                    let tv = record.mediaType == "tv" ? try await client.tv(tmdbId: record.tmdbId) : nil
-                    details[key] = (movie, tv)
-                } catch where Kotlin.isSignedOut(error) {
-                    throw error
-                } catch {
-                    continue
-                }
-            }
-            if let (movie, tv) = details[key], let result = DiscoverPlanKt.recentlyAddedResult(record: record, movie: movie, tv: tv) {
-                results.append(result)
+        func results(_ records: ArraySlice<MediaInfo>) -> [MediaResult] {
+            records.compactMap { record in
+                details[Self.key(record)].flatMap { movie, tv in DiscoverPlanKt.recentlyAddedResult(record: record, movie: movie, tv: tv) }
             }
         }
-        return Page(page: 1, totalPages: 1, totalResults: Int32(results.count), results: results)
+        // A few at a time: one after another, the row waited for twenty answers in turn (DECISIONS 446).
+        let screenful = records.prefix(Self.detailsAtOnce)
+        try await aFewAtOnce(Array(screenful), limit: Self.detailsAtOnce) { try await self.readDetails($0, client) }
+        first(results(screenful))
+        try await aFewAtOnce(Array(records.dropFirst(screenful.count)), limit: Self.detailsAtOnce) { try await self.readDetails($0, client) }
+        let all = results(records[...])
+        return Page(page: 1, totalPages: 1, totalResults: Int32(all.count), results: all)
+    }
+
+    /// How many of Recently Added's titles are asked for at once: a screen's worth of its cards.
+    private static let detailsAtOnce = 6
+
+    private static func key(_ record: MediaInfo) -> String { "\(record.mediaType ?? ""):\(record.tmdbId)" }
+
+    /// One record's title, kept; one that will not come is not, and an ended session ends the row's read.
+    private func readDetails(_ record: MediaInfo, _ client: SeerrClient) async throws {
+        guard details[Self.key(record)] == nil else { return }
+        do {
+            let movie = record.mediaType == "movie" ? try await client.movie(tmdbId: record.tmdbId) : nil
+            let tv = record.mediaType == "tv" ? try await client.tv(tmdbId: record.tmdbId) : nil
+            details[Self.key(record)] = (movie, tv)
+        } catch where Kotlin.isSignedOut(error) {
+            throw error
+        } catch {}
     }
 
     /// Recent Requests' page and its titles. With none (or a failed first read) the row goes, as Seerr's slider returns
@@ -264,15 +289,12 @@ final class DiscoverModel: TakesBadges {
     /// Discover mounts, DECISIONS 118): the newest requests and their statuses, in place, focus kept by key.
     func refreshRecent() {
         guard planned, recentShown, !recent.loading, !recentReading else { return }
-        // A title that would not load is asked for again: before, one failure left its card bare until Hither closed (438).
-        recent.failedTitles = []
         Task { await readRecent(again: true) }
     }
 
     private func readRecent(again: Bool) async {
         recentReading = true
         defer { recentReading = false }
-        let images = session.images
         do {
             let page = try await gateway.call { client in
                 try await client.requests(filter: "all", take: RecentModel.take, skip: 0, requestedBy: nil, sort: "added")
@@ -283,19 +305,8 @@ final class DiscoverModel: TakesBadges {
             if !again { recent.rows = [] }
         }
         recent.loading = false
-        for row in recent.rows where recent.titles[row.titleKey] == nil && !recent.failedTitles.contains(row.titleKey) {
-            do {
-                let title = try await gateway.call { client -> RequestTitle in
-                    if row.type == .movie {
-                        return requestTitle(details: try await client.movie(tmdbId: row.tmdbId), images: images)
-                    }
-                    return requestTitle(details: try await client.tv(tmdbId: row.tmdbId), images: images)
-                }
-                recent.titles[row.titleKey] = title
-            } catch {
-                recent.failedTitles.insert(row.titleKey)
-            }
-        }
+        // A title that would not load is asked for again: before, one failure left its card bare until Hither closed (438).
+        recent.titles.want(recent.rows.map(\.wanted))
     }
 
     /// The statuses again, for the cards already shown, in place (Android's `refreshBadges`): the pages each row has
@@ -334,7 +345,7 @@ final class DiscoverModel: TakesBadges {
     var focusedBackdrop: String? {
         guard let at = lastFocus else { return nil }
         if at.row == DiscoverView.recentName {
-            return recent.rows.first { $0.key == at.key }.flatMap { recent.titles[$0.titleKey]?.backdrop }
+            return recent.rows.first { $0.key == at.key }.flatMap { recent.titles.title($0.titleKey)?.backdrop }
         }
         return row(named: at.row)?.cards.first { $0.key == at.key }?.backdrop
     }

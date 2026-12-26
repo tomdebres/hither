@@ -8,9 +8,7 @@ final class TopShelfUITests: HitherUITestCase {
 
     func testTheTopShelfShowsTheReadyTitlesAndOpensThem() {
         app.launchEnvironment["HITHER_LOOK_DUE"] = "always"
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // The look on arrival has written the shelf; Home shows it above Hither's icon in the top row.
         Thread.sleep(forTimeInterval: 4)
         remote.press(.home)
@@ -75,9 +73,7 @@ final class TopShelfUITests: HitherUITestCase {
     }
 
     func testALinkOpensItsTitleAndNothingElse() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // Opened through the system, as a Top Shelf item opens it, while Hither runs: a link that is not exactly Hither's
         // title link opens nothing.
         let system = XCUIDevice.shared.system

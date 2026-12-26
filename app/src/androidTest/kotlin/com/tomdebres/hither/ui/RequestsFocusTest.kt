@@ -228,7 +228,6 @@ class RequestsFocusTest {
         // shown on its own, the page's focus is on its side list's one category, ticked (rule 3: never a fill)
         assertFocused("side my requests")
         rule.onNode(hasTestTag("tick") and hasAnyAncestor(hasTestTag("side my requests")), useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithTag("requests heading").assertCountEquals(0)
         // Up from it is the bar, on Requests; Down from the bar lands on the chosen side row
         press(Key.DirectionUp)
         assertFocused("nav Requests")
@@ -646,7 +645,6 @@ class RequestsFocusTest {
         // Select opens the title; Back comes back to the lockup
         press(Key.DirectionCenter)
         await("media title")
-        rule.onNodeWithTag("media title").assertExists()
         back()
         assertFocused(row(3))
     }

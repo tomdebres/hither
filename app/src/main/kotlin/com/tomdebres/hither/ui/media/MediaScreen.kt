@@ -78,6 +78,7 @@ import com.tomdebres.hither.core.rules.youtubeWatchLink
 import com.tomdebres.hither.ui.components.DownloadEstimate
 import com.tomdebres.hither.ui.components.HitherIcons
 import com.tomdebres.hither.ui.components.ReportRecomposition
+import com.tomdebres.hither.ui.components.WhileDownloading
 import com.tomdebres.hither.ui.components.focusScale
 import com.tomdebres.hither.ui.theme.Fade
 import com.tomdebres.hither.ui.theme.Formats
@@ -99,7 +100,6 @@ import com.tomdebres.hither.ui.theme.TextStop
 import com.tomdebres.hither.ui.theme.Tokens
 import com.tomdebres.hither.ui.theme.easedAcross
 import com.tomdebres.hither.ui.theme.easedDown
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -115,9 +115,6 @@ private const val BACKDROP_WIDTH_PX = 1280
 private const val BACKDROP_HEIGHT_PX = 533
 private const val POSTER_WIDTH_PX = 360
 private const val POSTER_HEIGHT_PX = 540
-
-/** Seerr's download sync runs once a minute: the page reads the title no oftener while it downloads. */
-private const val RE_READ_MS = 60_000L
 
 /**
  * A title's page (424, over A4's): the backdrop full-bleed across the top, fading into the page; over it the poster, and
@@ -208,12 +205,9 @@ fun MediaScreen(
     // Tom's pick, 96), and its estimate moves on with it.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val downloading = page?.badges?.any { it.progress != null } == true
-    LaunchedEffect(downloading) {
-        while (downloading) {
-            delay(RE_READ_MS)
-            model.reread()
-            now = System.currentTimeMillis()
-        }
+    WhileDownloading(downloading) {
+        model.reread()
+        now = System.currentTimeMillis()
     }
     val onPlay: (PlayOn) -> Unit = { play ->
         try {

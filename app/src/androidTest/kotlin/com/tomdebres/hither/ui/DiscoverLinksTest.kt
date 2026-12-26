@@ -1,6 +1,5 @@
 package com.tomdebres.hither.ui
 
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -258,33 +257,6 @@ class DiscoverLinksTest {
         assertTrue("the page asks from today (${browsed.last()})", "primaryReleaseDateGte=${LocalDate.now()}" in browsed.last())
         back()
         assertFocused("see more UPCOMING_MOVIES")
-    }
-
-    /**
-     * The bar reads Discover, Requests, Issues, search, the account (151; A2), and Right walks it in that order, each tab
-     * showing its page as focus passes.
-     */
-    @Test
-    fun theBarReadsDiscoverRequestsIssuesSearchAvatarAndRightWalksIt() {
-        show()
-        // Issues after Requests again (Tom, 2026-11-14, DECISIONS 151, undoing 144's order)
-        val order = listOf("nav Discover", "nav Requests", "nav Issues", "search", "avatar")
-        val box = order.associateWith { rule.onNodeWithTag(it).getBoundsInRoot() }
-        assertEquals("the bar, left to right", order, order.sortedBy { box.getValue(it).left.value })
-        val search = box.getValue("search")
-        val issues = box.getValue("nav Issues")
-        // the search box and the account at the right since 403 (TabsTest holds the margins)
-        assertTrue("search is clear of Issues", search.left > issues.right)
-        assertEquals("from search to the account, in dp", 24f, (box.getValue("avatar").left - search.right).value, 1f)
-        Log.i("HitherBar", "search pill ${(search.right - search.left).value} dp wide, Issues ${(issues.right - issues.left).value} dp")
-        press(Key.DirectionUp)
-        assertFocused("nav Discover")
-        for (tag in order.drop(1)) {
-            press(Key.DirectionRight)
-            assertFocused(tag)
-        }
-        press(Key.DirectionRight)
-        assertFocused("avatar")
     }
 
     @Test

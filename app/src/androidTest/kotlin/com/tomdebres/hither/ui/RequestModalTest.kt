@@ -166,11 +166,9 @@ class RequestModalTest {
     /** A row's tick (rule 3: a tick, never a fill), under the row's node. */
     private fun ticked(tag: String): Boolean = rule.onAllNodes(hasTestTag("tick") and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** No toast says what a request came to (A5): the notices' banner is the only thing that comes and goes by itself. */
-    private fun assertNoToast() {
+    private fun passASecond() {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        assertEquals("no toast", 0, rule.onAllNodesWithTag("outcome", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -266,7 +264,6 @@ class RequestModalTest {
         assertEquals(listOf(RequestBody("tv", 9, is4k = false, seasons = listOf(2, 4))), sent)
         // still more to ask for: focus is back on Request More
         assertFocused("action Request More")
-        assertNoToast()
     }
 
     @Test
@@ -295,7 +292,7 @@ class RequestModalTest {
     }
 
     @Test
-    fun oneSelectIsOneRequestTheButtonSaysRequestingAndThePageAndTheCardReadRequestedWithNoToast() {
+    fun oneSelectIsOneRequestTheButtonSaysRequestingAndThePageAndTheCardReadRequested() {
         val reply = CompletableDeferred<MediaRequest>()
         answer = { reply.await() }
         show(MediaPages.film())
@@ -318,7 +315,7 @@ class RequestModalTest {
         // the regular copy is taken: focus goes to the 4K button left
         assertFocused("action Request in 4K")
         assertEquals("Requested", badges.last { it.first == "movie:7" }.second?.text)
-        assertNoToast()
+        passASecond()
         assertEquals("no dialog", 0, rule.onAllNodesWithTag("request problem").fetchSemanticsNodes().size)
     }
 
@@ -364,7 +361,7 @@ class RequestModalTest {
             press(Key.DirectionCenter)
             gone("request problem")
             assertFocused("action Request")
-            assertNoToast()
+            passASecond()
         }
         // none of them changed the page or a card
         assertEquals(answers.size, sent.size)

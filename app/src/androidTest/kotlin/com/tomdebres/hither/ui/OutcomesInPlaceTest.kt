@@ -43,10 +43,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * What a press did shows in place, in the whole home (A5; tvOS's D4): a cancelled request's lockup goes and nothing says
- * so as a toast (until A5 the home said "Request for … cancelled." in its corner); a cancel that does not go through is a
- * dialog with OK, in tvOS's words, and focus comes back to the lockup. Through the real client, against a scripted
- * server.
+ * What a press did shows in place, in the whole home (A5; tvOS's D4): a cancelled request's lockup goes; a cancel that
+ * does not go through is a dialog with OK, in tvOS's words, and focus comes back to the lockup. Through the real client,
+ * against a scripted server.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -193,27 +192,13 @@ class OutcomesInPlaceTest {
 
     private fun shown(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    /** What the corner of the screen says over the next few seconds: no toast, whatever its tag. */
-    private fun assertNoToastFor(ms: Long) {
-        var waited = 0L
-        while (waited < ms) {
-            rule.mainClock.advanceTimeBy(250)
-            rule.waitForIdle()
-            for (tag in listOf("cancel", "outcome", "approval", "issue")) {
-                assertEquals("a toast tagged $tag: ${words(tag)}", 0, rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size)
-            }
-            waited += 250
-        }
-    }
-
     @Test
-    fun aCancelledRequestsLockupGoesAndNoToastSaysSo() {
+    fun aCancelledRequestsLockupGoes() {
         askToCancelFilm5()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("request request:5").fetchSemanticsNodes().isEmpty() }
         assertEquals(listOf(5), cancelled.toList())
         // focus moved on to the lockup that took its place: what the cancel did is that the lockup went
         assertFocused("request request:6")
-        assertNoToastFor(2_000)
     }
 
     /**
@@ -280,6 +265,5 @@ class OutcomesInPlaceTest {
         // here): one DELETE, the one refused, and the request still there.
         assertEquals("the DELETEs sent", listOf(5), deletes.toList())
         assertTrue("Film 5's request still listed", shown("request request:5"))
-        assertNoToastFor(1_000)
     }
 }

@@ -221,10 +221,12 @@ final class SessionGateway {
         }
         let seerr = open(account.baseUrl)
         do {
+            // At once: neither needs the other's answer, and every row waits for both (DECISIONS 446).
+            async let me = seerr.me()
             let settings = try await seerr.publicSettings()
             let user: User
             do {
-                user = try await seerr.me()
+                user = try await me
             } catch where Kotlin.isSignedOut(error) {
                 // The session ended since last time (a 401), or the server forgot it (Seerr's own 403).
                 do {

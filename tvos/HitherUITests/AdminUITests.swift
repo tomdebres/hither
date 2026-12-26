@@ -18,9 +18,16 @@ extension HitherUITestCase {
     /// tvOS's digit entry's keys, left to right, as its row draws them (`DigitEntry`).
     private static let digitKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "delete"]
 
-    /// The digit entry's key with focus: the one the system draws lifted (its frame the row's largest).
+    /// The digit entry's key with focus: the one the system draws lifted (its frame the row's largest). From one snapshot: a
+    /// key at a time is a round trip for each of the eleven, twice (443).
     func focusedDigitKey() -> String? {
-        let keys = app.keyboards.firstMatch.keys.allElementsBoundByIndex
+        guard let keyboard = try? app.keyboards.firstMatch.snapshot() else { return nil }
+        var keys: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .key { keys.append(node) }
+            node.children.forEach(walk)
+        }
+        walk(keyboard)
         if let focused = keys.first(where: { $0.hasFocus }) { return focused.label }
         return keys.max { $0.frame.height < $1.frame.height }?.label
     }
@@ -168,19 +175,16 @@ final class AdminUITests: HitherUITestCase {
     /// Settings › Admin Account: the approver signed in once, the PIN chosen and entered again, the account kept with its
     /// right; Menu back lands on the row.
     func testSetUpTheApprover() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover(shots: true)
         XCTAssertTrue(element("admin name").label.contains("Approver"), element("admin name").label)
         XCTAssertEqual(element("admin role").label, "Manage Requests")
         XCTAssertTrue(element("admin remove").exists, "Remove Admin Account")
         // Settings' rows (the review's F22): who it is with its right, Switch to, Remove; the approver's person and shield
         // on the left.
-        let page = element("page Admin")
         let rows = ["admin name", "admin switch in", "admin remove"].map { element($0, in: "page Admin").frame.minY }
         XCTAssertEqual(rows, rows.sorted(), "who, Switch to, Remove, in that order")
         assertSettingsLayout("page Admin", rows: ["admin remove"], mark: "admin mark", under: element("page title", in: "page Admin").frame)
-        XCTAssertTrue(page.exists)
         Thread.sleep(forTimeInterval: 1)
         // The right in plain secondary words: Seerr's indigo role pill is gone (the review's S30).
         assertNoColour("admin role", near: (0x4F, 0x46, 0xE5), "an indigo pill")
@@ -196,8 +200,7 @@ final class AdminUITests: HitherUITestCase {
     /// digit that shows a dot once it is typed, never the digit. The keyboard's delete takes one off; Menu leaves,
     /// keeping nothing.
     func testThePinOnTheSystemsDigitEntry() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openAdminAccount()
         waitForFocus("admin email")
         press(.select)
@@ -245,8 +248,7 @@ final class AdminUITests: HitherUITestCase {
     /// Four wrong PINs cost nothing but the try; the fifth makes a 30-second wait, during which the pad takes nothing;
     /// after it the right PIN switches in.
     func testAWrongPinAndItsWait() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         press(.select)
         waitForDigitEntry("Switch to Approver")
@@ -282,8 +284,7 @@ final class AdminUITests: HitherUITestCase {
     /// (a debug build starts the account at nine wrong ones, `HITHER_ADMIN_TRIES`; the unit tests walk the waits).
     func testTheTenthWrongPinForgetsTheAccount() {
         app.launchEnvironment["HITHER_ADMIN_TRIES"] = "9"
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         press(.select)
         waitForDigitEntry("Switch to Approver")
@@ -302,8 +303,7 @@ final class AdminUITests: HitherUITestCase {
     /// Switching in turns the account's tab into the Admin badge (DECISIONS 183) and Settings into the approver's, with
     /// Switch Back first; Switch Back, and Hither leaving the front, go back to the family.
     func testSwitchInAndOutWithTheAdminBadge() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         switchIn()
         shoot("tvos-admin-active")
@@ -345,8 +345,7 @@ final class AdminUITests: HitherUITestCase {
     /// again (the window's `PressWatcher`). A debug build's `HITHER_ADMIN_IDLE_MS` makes 10 minutes 20 seconds.
     func testThePressesKeepTheAdminAndIdleEndsIt() {
         app.launchEnvironment["HITHER_ADMIN_IDLE_MS"] = "20000"
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         switchIn()
         // Presses for 30 seconds, more than the idle time: Right and Left between the two buttons.
@@ -373,8 +372,7 @@ final class AdminUITests: HitherUITestCase {
     func testALaterPageThatFailsEndsTheQueueWithTryAgain() {
         // Fourteen made-up pending requests by another user, newest first: two pages, the second failing.
         Fake.set("/fake/requests?others=14&morefail=1")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         press(.menu)
         waitForFocus("admin account")
@@ -425,8 +423,7 @@ final class AdminUITests: HitherUITestCase {
         Fake.set("/fake/ask?title=movie:354912")
         Fake.set("/fake/ask?title=tv:1421")
         Fake.set("/fake/ask?title=movie:1423191")
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         press(.menu)
         waitForFocus("admin account")
@@ -554,8 +551,7 @@ final class AdminUITests: HitherUITestCase {
     func testTheWaitingCountOnlyWithTheRight() {
         Fake.set("/fake/requests?others=2")
         app.launchEnvironment["HITHER_LOOK_DUE"] = "always"
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openTab("Requests", steps: 1, page: "Requests")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(element("waiting").exists, "no count without the right")
@@ -576,8 +572,7 @@ final class AdminUITests: HitherUITestCase {
 
     /// Remove asks first (Cancel keeps it, focus back on Remove), then signs the session out and forgets the account.
     func testRemoveTheAdminAccount() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         // Remove is the row under Switch to.
         press(.down)
@@ -597,8 +592,7 @@ final class AdminUITests: HitherUITestCase {
 
     /// The admin goes with the family's account: signing out takes it too.
     func testSigningOutTakesTheAdmin() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         setUpApprover()
         press(.menu)
         waitForFocus("admin account")

@@ -29,7 +29,8 @@
 #   - ITSAppUsesNonExemptEncryption is false (DECISIONS 215) and there is no App Transport Security exception;
 #   - the icon and the Top Shelf images are in (CFBundleIcons, TVTopShelfImage);
 #   - none of the debug build's test switches is in the binary (REVIEW.md): HITHER_ADMIN_TRIES, HITHER_ADMIN_IDLE_MS,
-#     HITHER_LOOK_DUE, HITHER_APPS, HITHER_PLEX_TV, HITHER_TMDB_IMAGES, HITHER_SEARCH, -hither-reset, -hither-slow-motion.
+#     HITHER_LOOK_DUE, HITHER_APPS, HITHER_PLEX_TV, HITHER_TMDB_IMAGES, HITHER_SEARCH, HITHER_DEVICE_MODEL, HITHER_SIGN_IN,
+#     -hither-reset, -hither-slow-motion.
 #     HITHER_TESTFLIGHT_DEBUG=1 builds with DEBUG on, to see this check fail;
 #   - Plex sign-in reaches plex.tv only at plex.tv (M8, DECISIONS 235): its address is in the binary, and the debug
 #     switch that points a debug build at the fake plex.tv (HITHER_PLEX_TV, above) is not;
@@ -65,7 +66,7 @@ out=tvos/build/testflight
 keychain=${HEERR_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/heerr-signing.keychain-db}
 archive=$out/Hither-$build.xcarchive
 export_dir=$out/export-$build
-switches=(HITHER_ADMIN_TRIES HITHER_ADMIN_IDLE_MS HITHER_LOOK_DUE HITHER_APPS HITHER_PLEX_TV HITHER_TMDB_IMAGES HITHER_SEARCH -hither-reset -hither-slow-motion)
+switches=(HITHER_ADMIN_TRIES HITHER_ADMIN_IDLE_MS HITHER_LOOK_DUE HITHER_APPS HITHER_PLEX_TV HITHER_TMDB_IMAGES HITHER_SEARCH HITHER_DEVICE_MODEL HITHER_SIGN_IN -hither-reset -hither-slow-motion)
 
 # inspect <Hither.app>: the checks above; prints each, exits 1 at the end if any failed.
 inspect() {

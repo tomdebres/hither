@@ -159,8 +159,22 @@ final class AppModel {
 
     func start() async {
         screen = .starting
+        #if DEBUG
+        if let session = await testSession() { return await signedIn(session) }
+        #endif
         apply(await gateway.restore())
     }
+
+    #if DEBUG
+    /// A UI test's `HITHER_SIGN_IN` (the server, the email and the password, a line each), signed in by the form's own call.
+    /// Only beside `-hither-reset`, so a relaunch starts as it was left.
+    private func testSession() async -> Session? {
+        guard CommandLine.arguments.contains("-hither-reset"),
+              let lines = ProcessInfo.processInfo.environment["HITHER_SIGN_IN"]?.components(separatedBy: "\n"), lines.count == 3
+        else { return nil }
+        return try? await gateway.signIn(SignInRequest(baseUrl: lines[0], email: lines[1], password: lines[2]))
+    }
+    #endif
 
     func tryAgain() async {
         await start()

@@ -155,14 +155,13 @@ class SettingsFocusTest {
             "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
         ).assertIsDisplayed()
         rule.onNodeWithTag("unofficial").assertIsDisplayed()
-        // the notice is the page's last word: no credits under it (425), and the notices are in the app all the same
-        rule.onNodeWithTag("credits").assertDoesNotExist()
+        // the MIT notices are in the app all the same (425)
         val notices = rule.activity.assets.open("THIRD-PARTY.md").bufferedReader().use { it.readText() }
-        assert("Copyright (c) 2020 sct" in notices && "2024 DevMesh" in notices) { "the MIT notices are not in the app" }
+        assertTrue("the MIT notices are not in the app", "Copyright (c) 2020 sct" in notices && "2024 DevMesh" in notices)
         // TMDB's logo is less prominent than Hither's own mark (docs/attribution.md)
         val logo = rule.onNodeWithTag("tmdb logo").fetchSemanticsNode().size
         val mark = rule.onNodeWithTag("about wordmark").fetchSemanticsNode().size
-        assert(logo.height < mark.height) { "the TMDB logo (${logo.height} px) must be smaller than the wordmark (${mark.height} px)" }
+        assertTrue("the TMDB logo (${logo.height} px) must be smaller than the wordmark (${mark.height} px)", logo.height < mark.height)
         assertFocused("privacy")
         rule.onNodeWithTag("privacy").assert(showsFocus)
     }

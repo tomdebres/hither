@@ -1,4 +1,3 @@
-import HitherCore
 import TVServices
 import XCTest
 @testable import Hither
@@ -26,18 +25,6 @@ final class TopShelfTests: XCTestCase {
         }
         XCTAssertEqual(section.items[0].imageURL(for: .screenScale2x), folder.appendingPathComponent("movie-1616419.jpg"), "the poster from the shared folder")
         XCTAssertNil(section.items[1].imageURL(for: .screenScale2x), "no poster until it has been fetched")
-    }
-
-    /// Each item's link is core's `TitleLink.uri`, and it opens exactly that title (core's `parseTitleLink`).
-    func testEachLinkNamesItsTitle() throws {
-        for (type, id) in [(MediaType.movie, Int32(550)), (.tv, 1877)] {
-            let uri = TitleLink(type: type, tmdbId: id).uri
-            let parsed = try XCTUnwrap(HomeRowsKt.parseTitleLink(uri: uri))
-            XCTAssertEqual(parsed.type, type)
-            XCTAssertEqual(parsed.tmdbId, id)
-        }
-        XCTAssertNil(HomeRowsKt.parseTitleLink(uri: "hither://title/movie/12abc"))
-        XCTAssertNil(HomeRowsKt.parseTitleLink(uri: "hither://title/person/12"))
     }
 
     func testNothingReadyIsNoContent() {

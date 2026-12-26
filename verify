@@ -10,7 +10,10 @@
 #                    emulator, device, network, or lock another agent or a
 #                    nightly job needs.
 #   ./verify         Everything a PR needs before it opens: the fast steps,
-#                    then the slow ones. CI runs it on every PR and on main.
+#                    then the slow ones.
+#   ./verify --release-only, ./verify --all-but-release
+#                    The two halves of ./verify, for CI, which runs both at the
+#                    same time on every PR and on main (DECISIONS 447).
 #
 # Exits 0 when every step passed, 1 at the first that failed, 2 on usage. With
 # no steps it fails: a check that has never run proves nothing. It never
@@ -18,10 +21,13 @@
 set -eu
 cd "$(dirname "$0")"
 
-usage() { echo "usage: ./verify [--fast]" >&2; exit 2; }
+usage() { echo "usage: ./verify [--fast | --release-only | --all-but-release]" >&2; exit 2; }
 [ $# -le 1 ] || usage
+half=both
 case "${1-}" in
   --fast) mode=fast ;;
+  --release-only) mode=full half=release ;;
+  --all-but-release) mode=full half=rest ;;
   '') mode=full ;;
   *) usage ;;
 esac
@@ -65,6 +71,24 @@ step() {
   fi
 }
 
+# The two checks of the release build itself, wherever it was built.
+release_checks() {
+  # The release build reaches plex.tv only at plex.tv (M8, DECISIONS 235): the debug build's switch to the fake is not in
+  # its dex, and plex.tv's address is. Python's standard library, under a second.
+  step 'release APK: plex.tv only (scripts/release-plex-check)' scripts/release-plex-check
+  # The same for TMDB's image server (0.7.1, DECISIONS 382): a server with Image Caching off sends the TV there, and a
+  # release build only ever to https://image.tmdb.org, never to the debug build's stand-in. Under a second.
+  step 'release APK: TMDB images only from image.tmdb.org (scripts/release-tmdb-check)' scripts/release-tmdb-check
+}
+
+# CI's release half: everything else is in the other one, --all-but-release.
+if [ "$half" = release ]; then
+  step 'release build (R8, lint'"'"'s fatal checks)' "${gradle[@]}" assembleRelease
+  release_checks
+  echo "./verify --release-only: ok, $steps steps, $SECONDS s"
+  exit 0
+fi
+
 # ---- fast: under 60 s together --------------------------------------------
 # The engine imports nothing from Android or the JDK (REVIEW.md): a grep, under a second.
 step 'core is portable (scripts/core-is-portable)' scripts/core-is-portable
@@ -89,28 +113,31 @@ else
   echo "verify: the tvOS icon check skipped: not macOS (it runs in ./verify on the Studio, DECISIONS 214)"
 fi
 # The JVM unit tests: the engine (core/src/commonTest and jvmTest, on the JVM) and the app (app/src/test),
-# no Android framework, no device.
-step 'JVM unit tests (:core:jvmTest, :app:testDebugUnitTest)' "${gradle[@]}" :core:jvmTest :app:testDebugUnitTest
+# no Android framework, no device. CI's half builds and lints in the same Gradle run (each start of it cost CI 20 s).
+tests=(:core:jvmTest :app:testDebugUnitTest)
+# The debug APK and the instrumented tests compiled but not run (no device in CI), and lint against
+# app/lint-baseline.xml: only issues the baseline lacks fail.
+builds=(assembleDebug :app:assembleDebugAndroidTest :app:lintDebug)
+if [ "$half" = rest ]; then
+  step "JVM unit tests, debug and androidTest builds, lint (${tests[*]} ${builds[*]})" "${gradle[@]}" "${tests[@]}" "${builds[@]}"
+else
+  step 'JVM unit tests (:core:jvmTest, :app:testDebugUnitTest)' "${gradle[@]}" "${tests[@]}"
+fi
 
 if [ "$mode" = full ]; then
+  # Its turn on the Studio: two heavy runs at a time, six simulators open at most (DECISIONS 441). A no-op on CI.
+  . scripts/heavy-turn.sh
+  heavy_turn verify
   # ---- full only: slow, or needs something shared -------------------------
-  # The debug APK and the instrumented tests compiled but not run (no device
-  # in CI), then the release build through R8 with lint's fatal checks.
-  step 'builds: debug, androidTest (compiled), release (R8)' \
-    "${gradle[@]}" assembleDebug :app:assembleDebugAndroidTest assembleRelease
-  # The release build reaches plex.tv only at plex.tv (M8, DECISIONS 235): the debug build's switch to the fake is not in
-  # its dex, and plex.tv's address is. Python's standard library, under a second.
-  step 'release APK: plex.tv only (scripts/release-plex-check)' scripts/release-plex-check
-  # The same for TMDB's image server (0.7.1, DECISIONS 382): a server with Image Caching off sends the TV there, and a
-  # release build only ever to https://image.tmdb.org, never to the debug build's stand-in. Under a second.
-  step 'release APK: TMDB images only from image.tmdb.org (scripts/release-tmdb-check)' scripts/release-tmdb-check
-  # Lint against app/lint-baseline.xml: only issues the baseline lacks fail.
-  step 'lint (:app:lintDebug, baseline app/lint-baseline.xml)' "${gradle[@]}" :app:lintDebug
-  # The reviewer's bookkeeping (devkit's, verbatim). Node is on the runner and the Mac.
-  step 'reviewer rounds (node --test test/review-round.test.mjs)' node --test test/review-round.test.mjs
+  if [ "$half" = both ]; then
+    # The builds and lint above, and the release build through R8 with lint's fatal checks.
+    step "builds: debug, androidTest (compiled), release (R8); lint (${builds[*]} assembleRelease)" "${gradle[@]}" "${builds[@]}" assembleRelease
+    release_checks
+  fi
   # Risk tier's own test (devkit's, verbatim): REVIEW.md's high-risk table (the gate's files only, DECISIONS 393), the
-  # CODEOWNERS made from it, the two workflows, then the matcher against a stub gh (5 s at full speed). The public copy
-  # has no REVIEW.md and so none of the gate (.publishignore); a deleted REVIEW.md here is high-risk itself.
+  # CODEOWNERS made from it, the two workflows, and that both gate scripts are the copies devkit tested (under 1 s; Node
+  # is on the runner and the Mac). The public copy has no REVIEW.md and so none of the gate (.publishignore); a deleted
+  # REVIEW.md here is high-risk itself.
   if [ -f REVIEW.md ]; then
     step 'Risk tier (node --test test/risk-tier.test.mjs)' node --test test/risk-tier.test.mjs
   else
@@ -139,5 +166,7 @@ if [ "$steps" -eq 0 ]; then
   echo "verify: no steps yet: add this repo's checks to ./verify" >&2
   exit 1
 fi
-[ "$mode" = fast ] && label='./verify --fast' || label='./verify'
+label=./verify
+[ "$mode" = fast ] && label='./verify --fast'
+[ "$half" = rest ] && label='./verify --all-but-release'
 echo "$label: ok, $steps steps, $SECONDS s"

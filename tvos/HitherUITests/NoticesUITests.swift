@@ -9,9 +9,7 @@ final class NoticesUITests: HitherUITestCase {
         Fake.set("/fake/ask?title=movie:354912")
         // Every arrival looks (core's floor is a minute; a debug build only).
         app.launchEnvironment["HITHER_LOOK_DUE"] = "always"
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // The first look records the requests and announces nothing.
         XCTAssertFalse(element("notice").waitForExistence(timeout: 6), "no notice after the first look")
 
@@ -81,8 +79,7 @@ final class NoticesUITests: HitherUITestCase {
     }
 
     func testComingBackReadsTheStatusesAgain() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         let coco = Fixture.coco
         focusCard(coco.key, row: coco.row, index: coco.index)
         XCTAssertFalse(inside(coco.key, "badge Requested").exists, "nobody has asked for Coco yet")
