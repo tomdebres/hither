@@ -40,6 +40,7 @@ import com.tomdebres.hither.ui.bar.TabPage
 import com.tomdebres.hither.ui.bar.TopBar
 import com.tomdebres.hither.ui.bar.rememberBar
 import com.tomdebres.hither.ui.components.ReportRecomposition
+import com.tomdebres.hither.ui.components.WhileDownloading
 import com.tomdebres.hither.ui.theme.ConfirmDialog
 import com.tomdebres.hither.ui.theme.Problem
 import com.tomdebres.hither.ui.theme.ProblemAlert
@@ -71,7 +72,6 @@ import com.tomdebres.hither.ui.theme.lockupPlace
 import com.tomdebres.hither.ui.theme.scrolledFromTop
 import com.tomdebres.hither.ui.theme.settleFocus
 import com.tomdebres.hither.ui.theme.settleOnLockup
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Where a list's first line of pictures sits on a tab's page: under the bar, with room for a lifted lockup. */
@@ -142,12 +142,9 @@ fun RequestsScreen(
     // M6), and its estimates move on with it.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val downloading by remember { derivedStateOf { model.rows.any { it.badge?.progress != null } } }
-    LaunchedEffect(downloading) {
-        while (downloading) {
-            delay(RE_READ_MS)
-            model.refresh()
-            now = System.currentTimeMillis()
-        }
+    WhileDownloading(downloading) {
+        model.refresh()
+        now = System.currentTimeMillis()
     }
 
     // Arrival: back to the lockup left (from its title), or to a bar control (from a page the bar opened, or a move along
@@ -368,9 +365,6 @@ private fun WaitingRow(bar: BarContent) {
         waiting != null && waiting > 0 -> SideRow(words = words, onSelect = {}, tag = "waiting", value = "$waiting", enabled = false)
     }
 }
-
-/** Seerr's download sync runs once a minute: a page reads the requests no oftener while one downloads. */
-private const val RE_READ_MS = 60_000L
 
 /** What holds focus in the grid's place: the lockup left, Try Again, the way back; nothing while the first page loads. */
 private fun contentTarget(body: RequestsBody, entry: FocusRequester, retry: FocusRequester, empty: FocusRequester): FocusRequester? =

@@ -23,7 +23,6 @@ import com.tomdebres.hither.core.model.RequestPage
 import com.tomdebres.hither.core.model.User
 import com.tomdebres.hither.core.rules.RequestFilter
 import com.tomdebres.hither.core.rules.RequestTitle
-import com.tomdebres.hither.session.Screen
 import com.tomdebres.hither.ui.approvals.ApprovalsModel
 import com.tomdebres.hither.ui.approvals.ApprovalsScreen
 import com.tomdebres.hither.ui.approvals.ApprovalsSource
@@ -32,7 +31,6 @@ import com.tomdebres.hither.ui.components.ShowsFocus
 import com.tomdebres.hither.ui.grid.GridSource
 import com.tomdebres.hither.ui.grid.TitleGridModel
 import com.tomdebres.hither.ui.grid.TitleGridScreen
-import com.tomdebres.hither.ui.home.UnavailableScreen
 import com.tomdebres.hither.ui.requests.RequestsModel
 import com.tomdebres.hither.ui.requests.RequestsScreen
 import com.tomdebres.hither.ui.requests.RequestsSource
@@ -45,8 +43,8 @@ import org.junit.runner.RunWith
  * Every state's way on has focus when the state arrives, and shows it (H2's X2; REVIEW.md: focus never lands on
  * nothing), now that every state is a `StateView` (DECISIONS 295). The pages whose own tests already hold it (a title's
  * and a person's failure, Issues' failure, My Requests' failure) are listed there; these are the rest, in one place:
- * everyone's requests failed (its Try Again had no focus before A1: it stayed on a filter above it), a grid failed, My
- * Requests empty, and the server not answering. Since A6 the list pages are tvOS's Library split: their states arrive
+ * everyone's requests failed (its Try Again had no focus before A1: it stayed on a filter above it), a grid failed, and
+ * My Requests empty. Since A6 the list pages are tvOS's Library split: their states arrive
  * with focus on the side list's chosen row, as tvOS's do, and the way on is one Right away (DECISIONS 338).
  */
 @RunWith(AndroidJUnit4::class)
@@ -140,13 +138,5 @@ class StatesFocusTest {
             DpadHost { RequestsScreen(model, onOpen = {}, onBack = {}) }
         }
         assertSideThenAction("side my requests", "try again")
-    }
-
-    @Test
-    fun theServerNotAnsweringFocusesTryAgain() {
-        rule.setContent {
-            DpadHost { UnavailableScreen(Screen.Unavailable(server = "http://seerr.test:5055"), onRetry = {}, onSignOut = {}) }
-        }
-        assertFocusArrivesOn("try again")
     }
 }

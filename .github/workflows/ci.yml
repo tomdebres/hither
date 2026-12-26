@@ -7,6 +7,10 @@ on:
   push:
     branches:
       - main
+    # A pull request has already passed on this very tree. main's own run is for the Gradle cache every PR reads, which
+    # words don't change.
+    paths-ignore:
+      - '**.md'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,9 +20,14 @@ permissions:
   contents: read
 
 jobs:
-  android:
-    # Branch protection requires this check by its name: change both together.
-    name: Android (./verify)
+  # The two halves of ./verify at the same time (DECISIONS 447): the release build through R8 is as long as all the rest.
+  half:
+    name: ./verify ${{ matrix.half }}
+    strategy:
+      matrix:
+        half:
+          - --all-but-release
+          - --release-only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Each action by its commit, the version beside it: a tag can be moved to other code after it was looked at, a commit
@@ -42,5 +51,21 @@ jobs:
       # Caches the Gradle wrapper and dependencies; only main's runs write it.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       # SF Pro is never in the repo, so CI builds with the Inter fallback.
-      - name: ./verify
-        run: ./verify
+      - name: ./verify ${{ matrix.half }}
+        run: ./verify ${{ matrix.half }}
+
+  android:
+    # Branch protection requires this check by its name: change both together. It runs whatever became of the halves (a
+    # skipped check counts as passed on GitHub) and passes only when both did.
+    name: Android (./verify)
+    needs: half
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        env:
+          HALVES: ${{ needs.half.result }}
+        run: |
+          echo "./verify's halves: $HALVES"
+          [ "$HALVES" = success ]

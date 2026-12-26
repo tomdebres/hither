@@ -61,7 +61,13 @@ The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the m
 
 **[Every step in full](docs/guide/installing.md)**, with installing from a computer, updating, and what to do if the TV refuses.
 
-**Apple TV:** in testing; not in the App Store yet.
+**Apple TV** (tvOS 26 or later). Hither isn't in the App Store yet; the test version is open to anyone, through Apple's TestFlight:
+
+1. Install **TestFlight** from the App Store, on the Apple TV and on an iPhone or iPad with the same Apple Account.
+2. On the iPhone or iPad, open **[Hither's test link](https://testflight.apple.com/join/tNEQmaS1)** and accept.
+3. On the Apple TV, open TestFlight and install **Hither TV**.
+
+**[More about the test version](docs/guide/installing.md#apple-tv)**: how long it lasts, and updating.
 
 ## Guide
 

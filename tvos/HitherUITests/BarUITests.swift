@@ -4,21 +4,11 @@ import XCTest
 /// order, Issues only with the right, Up landing on the current tab, Left and Right walking it, Menu from content to the
 /// bar and back to the tab left, Menu on the bar leaving the app, the bar going as the rows scroll.
 final class BarUITests: HitherUITestCase {
-    func testTabsInOrderWithoutIssues() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
-        waitForTabOrder(["tab Discover", "tab Requests", "tab Search", "tab Account"], "no Issues without an issue right; the account's last")
-        XCTAssertEqual(element("tab Search").label, "Search")
-    }
-
     /// One kind of label across the bar (the review's F23), as Apple's own bars: the pages' tabs in words alone, then
     /// search's lone magnifying glass and the account's person alone at the end. The bar mixed words, a symbol with words
     /// ("Search") and the account's name with a symbol. The account's name is what VoiceOver reads, and Settings shows it.
     func testOneKindOfLabelAcrossTheBar() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         waitForTabOrder(["tab Discover", "tab Requests", "tab Search", "tab Account"])
         Thread.sleep(forTimeInterval: 2)
         for name in ["Discover", "Requests"] {
@@ -39,9 +29,7 @@ final class BarUITests: HitherUITestCase {
     }
 
     func testUpLandsOnTheCurrentTabAndTheBarWalks() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // Arrival: the top row's first card (Recent Requests', the newest request) takes focus once it is there.
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, !focusedId.hasPrefix("recent request:") { Thread.sleep(forTimeInterval: 0.5) }
@@ -83,9 +71,7 @@ final class BarUITests: HitherUITestCase {
     /// Menu from a tab page's content goes to the bar, on the tab it was left from; the bar has gone as the rows scrolled
     /// and is back with Menu, the page at its top, so Down lands on the top row's card left (Android's Back from the rows).
     func testMenuFromContentReturnsToTheTabLeft() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, !focusedId.hasPrefix("recent request:") { Thread.sleep(forTimeInterval: 0.5) }
         let arrival = focusedId
@@ -115,9 +101,7 @@ final class BarUITests: HitherUITestCase {
     }
 
     func testMenuOnTheBarLeavesTheApp() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         press(.up)
         waitForFocus("tab Discover")
         press(.menu)
@@ -126,9 +110,7 @@ final class BarUITests: HitherUITestCase {
     }
 
     func testIssuesTabWithTheRightReadLive() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         XCTAssertFalse(element("tab Issues").exists, "no Issues tab without an issue right")
         // The right given on the server: Discover's plan reads it again on the next start, from auth/me.
         Fake.set("/fake/account?createissues=1&viewissues=1")

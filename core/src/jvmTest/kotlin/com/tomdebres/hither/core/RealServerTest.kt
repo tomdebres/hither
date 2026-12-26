@@ -23,7 +23,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -132,7 +131,8 @@ class RealServerTest(private val base: String) {
         assertEquals("Fight Club", film.title)
         assertTrue("its cast", film.credits.cast.isNotEmpty())
         assertTrue("the series' seasons", client.tv(SERIES).seasons.size >= 5)
-        assertNotNull("ratings answer", listOf(client.ratings(MediaType.MOVIE, FILM), client.ratings(MediaType.TV, SERIES)))
+        client.ratings(MediaType.MOVIE, FILM)
+        client.ratings(MediaType.TV, SERIES)
         assertTrue("a collection", client.collection(10).parts.size >= 9)
         assertTrue("a person", client.person(287).name == "Brad Pitt" && client.personCredits(287).cast.isNotEmpty())
         assertTrue("the filters' lists", client.genres(MediaType.TV).isNotEmpty() && client.languages().isNotEmpty() && client.watchProviders(MediaType.MOVIE, "GB").isNotEmpty())

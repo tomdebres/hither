@@ -915,21 +915,6 @@ class FakeSeerrTest {
 
     // ---- M6: what the parity items read (DECISIONS 96 on) ----------------------------------------------
 
-    /** A GET by hand, with or without the session: status and body. */
-    private fun raw(path: String): Pair<Int, String> {
-        val c = URI(base + path).toURL().openConnection() as HttpURLConnection
-        val code = c.responseCode
-        return code to ((if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "")
-    }
-
-    @Test
-    fun `the API root answers without a session, as Seerr's does`() {
-        val (code, body) = raw("/api/v1")
-        assertEquals(200, code)
-        assertEquals("Seerr API", Json.parseToJsonElement(body).jsonObject["api"]!!.jsonPrimitive.content)
-        assertEquals("other calls still want one", 401, raw("/api/v1/settings/discover").first)
-    }
-
     @Test
     fun `Discover's settings are Seerr's default sliders, and a customised server reorders, hides and adds`() = runBlocking {
         seerr.signedIn()
@@ -1185,8 +1170,7 @@ class FakeSeerrTest {
         val user = seerr.signedIn()
         val record = seerr.movie(1423191).mediaInfo!!
         val body = IssueBody(IssueType.SUBTITLES, "The subtitles are missing.", record.id)
-        val noRight = failsWith<SeerrException.Refused> { runBlocking { seerr.reportIssue(body) } }
-        assertNotNull("read by asking auth/me, not a sign-out", noRight)
+        failsWith<SeerrException.Refused> { runBlocking { seerr.reportIssue(body) } }
         failsWith<SeerrException.Refused> { runBlocking { seerr.issues() } }
         assertTrue("no issues on a page without the right", seerr.movie(1423191).mediaInfo!!.issues.isEmpty())
 

@@ -1,7 +1,6 @@
 package com.tomdebres.hither.ui
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -35,7 +34,6 @@ import com.tomdebres.hither.session.Screen
 import com.tomdebres.hither.session.SeerrAccess
 import com.tomdebres.hither.session.Session
 import com.tomdebres.hither.ui.components.DpadHost
-import com.tomdebres.hither.ui.components.LocalRecompositionProbe
 import com.tomdebres.hither.ui.home.HomeScreen
 import com.tomdebres.hither.ui.home.HomeSide
 import com.tomdebres.hither.ui.theme.Tokens
@@ -55,9 +53,9 @@ import kotlin.math.roundToInt
 
 /**
  * The bar's look (tv-material's tabs since A2): the current tab said by its white words, the others grey, the focused
- * one black on the white pill, and the bar never recomposed for a move along it (DECISIONS 57; words only since Tom's
- * 150: `TabsTest` holds that, and that the current tab is never a fill, on every tab page); and the Requests count, a
- * white circle for one digit and a pill with the same round ends for two (146).
+ * one black on the white pill (words only since Tom's 150: `TabsTest` holds that, that the current tab is never a fill on
+ * any tab page, and that a move along the bar never recomposes it, DECISIONS 57); and the Requests count, a white circle
+ * for one digit and a pill with the same round ends for two (146).
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -67,7 +65,6 @@ class BarLookTest {
 
     private val user = User(id = 8, displayName = "TV", permissions = Permission.REQUEST or Permission.VIEW_ISSUES)
     private val session = Session(user, PublicSettings(applicationTitle = "Seerr", localLogin = true))
-    private val counts = HashMap<String, Int>()
 
     private val access = object : SeerrAccess {
         private val client = SeerrClient(
@@ -94,12 +91,10 @@ class BarLookTest {
         override suspend fun <T> call(call: suspend (SeerrClient) -> T): T = call(client)
     }
 
-    private fun show(count: Int = 2, probe: Boolean = false) {
+    private fun show(count: Int = 2) {
         val side = HomeSide(front = { Front(emptyList(), requestsCount = count, waiting = null) })
         rule.setContent {
-            CompositionLocalProvider(LocalRecompositionProbe provides if (probe) { name -> counts[name] = (counts[name] ?: 0) + 1 } else null) {
-                DpadHost { HomeScreen(Screen.Home(session), access, onSignOut = {}, side = side) }
-            }
+            DpadHost { HomeScreen(Screen.Home(session), access, onSignOut = {}, side = side) }
         }
         await("card movie:1")
         // arrival settles on the top row's first card (Discover's own hand-offs as its rows come)
@@ -184,21 +179,6 @@ class BarLookTest {
             if (c.red + c.green + c.blue < best.red + best.green + best.blue) best = c
         }
         return best
-    }
-
-    /** A focus move along the bar eases the tabs' colours in the draw phase (DECISIONS 57): the bar does not recompose. */
-    @Test
-    fun aFocusMoveAlongTheBarDoesNotRecomposeIt() {
-        show(probe = true)
-        press(Key.DirectionUp)
-        assertFocused("nav Discover")
-        rule.runOnIdle { counts.clear() }
-        press(Key.DirectionRight)
-        assertFocused("nav Requests")
-        press(Key.DirectionRight)
-        assertFocused("nav Issues")
-        val moves = rule.runOnIdle { HashMap(counts) }
-        assertEquals("the bar recomposed: $moves", 0, moves["TopBar"] ?: 0)
     }
 
     /** Whether the pixel at [x], [y] is the badge's white fill (A1: white, black numerals), not the page's black. */

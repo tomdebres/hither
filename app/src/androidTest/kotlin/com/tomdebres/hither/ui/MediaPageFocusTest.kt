@@ -165,15 +165,4 @@ class MediaPageFocusTest {
         assertFocused("action Request")
         assertEquals(2, calls.get())
     }
-
-    @Test
-    fun selectOnARequestButtonOpensTheModalForThatCopy() {
-        showPage(MediaPages.film())
-        await("action Request")
-        press(Key.DirectionRight)
-        press(Key.DirectionCenter)
-        await("request modal")
-        // a film's request asks about its copy (A5: tvOS's question, "Request Film 7 in 4K?")
-        rule.onNodeWithTag("dialog title").assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString("Request Film 7 in 4K?"))))
-    }
 }

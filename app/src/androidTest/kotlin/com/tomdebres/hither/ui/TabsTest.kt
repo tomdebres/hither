@@ -617,7 +617,7 @@ class TabsTest {
      */
     @Test
     fun aMoveAlongTheBarRecomposesTheTabsNotTheBar() {
-        show(probe = true)
+        show(count = 2, probe = true)
         press(Key.DirectionUp)
         assertFocused("nav Discover")
         rule.runOnIdle { counts.clear() }

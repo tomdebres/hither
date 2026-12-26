@@ -44,6 +44,7 @@ import com.tomdebres.hither.session.Session
 import com.tomdebres.hither.ui.components.DpadHost
 import com.tomdebres.hither.ui.components.LocalRecompositionProbe
 import com.tomdebres.hither.ui.home.HomeScreen
+import com.tomdebres.hither.ui.theme.Formats
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
@@ -195,7 +196,7 @@ class PersonPageTest {
         press(Key.DirectionCenter)
         await("person name")
         rule.onNodeWithTag("person name").assertTextEquals("Pat Person")
-        rule.onNodeWithText("Born February 3, 1980 | Example City", substring = true, useUnmergedTree = true)
+        rule.onNodeWithText("Born ${Formats.day("1980-02-03")} · Example City", substring = true, useUnmergedTree = true).assertExists()
         // a title's backdrop across the top (the polish 2 audit's item 18): film 202's, the first with one
         rule.onNodeWithTag("person backdrop").assertExists()
         // the biography is one stop (A4's TextStop; it was a stop per paragraph), then the credits

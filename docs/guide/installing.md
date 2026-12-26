@@ -98,7 +98,22 @@ versions, choose **Watch**, **Custom**, **Releases** on [Hither's page](https://
 
 ## Apple TV
 
-Hither for Apple TV isn't in the App Store yet. A public test version is with Apple for review. When it's approved, the link to join
-goes here. You'll need Apple's TestFlight app on the Apple TV and on an iPhone or iPad with the same Apple Account.
+Hither isn't in the App Store yet. The test version is open to anyone, up to 500 people, through TestFlight, Apple's own app for trying
+apps early. You need an Apple TV with tvOS 26 or later, and an iPhone or iPad signed in to the App Store with the same Apple Account.
+
+1. **Get TestFlight** from the App Store, on the Apple TV and on the iPhone or iPad. It's free.
+2. **Join on the iPhone or iPad.** Open this link there, choose **View in TestFlight**, and accept:
+
+   **<https://testflight.apple.com/join/tNEQmaS1>**
+
+3. **Install on the Apple TV.** Open TestFlight there, choose **Hither TV**, and install it.
+
+If Hither TV isn't in TestFlight on the Apple TV, check that both devices use the same Apple Account for the App Store.
+
+**Updating:** new test versions come through TestFlight too. Each one works for 90 days, so install the next when TestFlight offers it.
+
+**What TestFlight shares:** as with any test app, Apple shows Hither's developer how often a test version is opened, when it crashes, on
+which kind of device, and any feedback you send. If you joined with the link, you appear there without a name. Hither itself still
+sends the developer nothing ([privacy](../privacy-tvos.md)).
 
 **Next:** [Signing in](signing-in.md)

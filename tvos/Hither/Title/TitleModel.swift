@@ -282,27 +282,30 @@ final class TitleModel: TakesBadges {
         let tmdbId = card.tmdbId
         return try await gateway.call { client in
             async let settings = client.publicSettings()
-            async let user = client.me()
-            let me = try await user
-            let quota: Quota?
-            do {
-                quota = try await client.quota(userId: me.id)
-            } catch where Kotlin.isSignedOut(error) {
-                throw error
-            } catch {
-                quota = nil
-            }
+            async let account = Self.account(client)
             let page: MediaPage
             if type == .movie {
                 let details = try await client.movie(tmdbId: tmdbId)
-                page = MediaPageKt.moviePage(details: details, images: client.images, settings: try await settings, user: me)
+                page = MediaPageKt.moviePage(details: details, images: client.images, settings: try await settings, user: try await account.user)
                     .withRuntime(details.runtime?.intValue)
             } else {
                 let details = try await client.tv(tmdbId: tmdbId)
-                page = MediaPageKt.tvPage(details: details, images: client.images, settings: try await settings, user: me)
+                page = MediaPageKt.tvPage(details: details, images: client.images, settings: try await settings, user: try await account.user)
                     .withEpisodeRuntime(details.episodeRunTime.first?.intValue)
             }
-            return page.withQuota(quota)
+            return page.withQuota(try await account.quota)
+        }
+    }
+
+    /// Who is signed in, and their limits for the request modal: none if those will not come.
+    private static func account(_ client: SeerrClient) async throws -> (user: User, quota: Quota?) {
+        let user = try await client.me()
+        do {
+            return (user, try await client.quota(userId: user.id))
+        } catch where Kotlin.isSignedOut(error) {
+            throw error
+        } catch {
+            return (user, nil)
         }
     }
 

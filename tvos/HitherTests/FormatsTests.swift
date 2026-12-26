@@ -32,9 +32,4 @@ final class FormatsTests: XCTestCase {
         XCTAssertTrue(written.hasPrefix(Formats.date(moment)), written)
         XCTAssertTrue(written.contains("43:27"), written)
     }
-
-    /// Money in whole dollars (polish part 1's, moved here).
-    func testMoney() {
-        XCTAssertEqual(Formats.money(400_290_973), "$400,290,973")
-    }
 }

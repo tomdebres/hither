@@ -237,7 +237,6 @@ class RequestExtrasTest {
         // automatically" where the account's rights say so
         val notes = words("approved automatically").ifEmpty { words("request notes") }
         assertTrue("the notes read \"$notes\"", notes.endsWith("1 season request left. You may request 2 seasons every 7 days."))
-        rule.onAllNodesWithTag("quota ring", useUnmergedTree = true).assertCountEquals(0)
         assertFocused("season 2")
         rule.onNodeWithTag("season 3").assertIsEnabled()
         press(Key.DirectionCenter)

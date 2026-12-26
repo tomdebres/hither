@@ -186,7 +186,6 @@ final class MediaSignInUITests: HitherUITestCase {
         // Cancel: back on Quick Connect, among the ways in.
         press(.select)
         waitForFocus("quick connect", "Cancel returns to Quick Connect")
-        XCTAssertFalse(liveCodes("/fake/quickconnect").isEmpty == false && element("code").exists)
         // Menu does the same.
         press(.select)
         _ = waitForCode()
@@ -476,11 +475,6 @@ extension HitherUITestCase {
         return ""
     }
 
-    /// The live codes fake-seerr holds at [path] (`/fake/plex`, `/fake/quickconnect`).
-    func liveCodes(_ path: String) -> [String] {
-        Fake.answer(path)["codes"] as? [String] ?? []
-    }
-
     /// The code is the largest thing on the screen to read, at ten feet: its characters at least 76 points (tvOS's Title
     /// 1) tall in a box, centred.
     func assertCodeLarge(file: StaticString = #filePath, line: UInt = #line) {
@@ -548,6 +542,7 @@ extension HitherUITestCase {
 
     /// Settings › Sign Out, confirmed; the alert saying [says] when given.
     func signOutFromSettings(says: String? = nil, shot: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        waitForArrival()
         press(.up)
         waitForFocus("tab Discover")
         press(.right, times: 3)

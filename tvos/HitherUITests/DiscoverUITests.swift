@@ -35,9 +35,7 @@ final class DiscoverUITests: HitherUITestCase {
     /// A new server's Discover settings (Seerr's defaultSliders): Recently Added hidden from an account without
     /// Recent View, Recent Requests first, the built-ins in Seerr's order.
     func testRowsInTheServersOrder() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         waitForRows(["Recent Requests", "Trending", "Popular Movies", "Upcoming Movies", "Popular Series", "Upcoming Series"])
     }
 
@@ -46,9 +44,7 @@ final class DiscoverUITests: HitherUITestCase {
     func testCustomRowsInTheServersOrder() {
         Fake.set("/fake/discover?preset=custom")
         Fake.set("/fake/account?recent=1")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         waitForRows([
             "Trending", "Recent Requests", "Recently Added", "Zombies", "Popular Movies", "Star Wars", "Animated Series",
             "Upcoming Movies", "Constantin Film", "Disney Channel", "Films on Netflix", "Series on Disney Plus", "Horror",
@@ -62,9 +58,7 @@ final class DiscoverUITests: HitherUITestCase {
     func testALoadingRowKeepsItsPlace() {
         // Trending, the second row, on the first screen, takes 15 seconds to answer; the other rows answer at once.
         Fake.set("/fake/rows?slow=trending&delay=15")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let trending = element("row TRENDING")
         XCTAssertTrue(trending.waitForExistence(timeout: 10), "Trending's row")
         let popular = element("row \(Row.popularMovies.name)").descendants(matching: .any).matching(identifier: Fixture.film.key).firstMatch
@@ -95,9 +89,7 @@ final class DiscoverUITests: HitherUITestCase {
     func testRecentRequestsNameWhoAsked() {
         Fake.set("/fake/account?view=1")
         Fake.set("/fake/requests?household=1")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let requester = app.descendants(matching: .any).matching(identifier: "recent requester").firstMatch
         XCTAssertTrue(requester.waitForExistence(timeout: 20), "who asked, on a request card")
         XCTAssertFalse(requester.label.isEmpty)
@@ -106,9 +98,7 @@ final class DiscoverUITests: HitherUITestCase {
 
     func testRecentRequestsUnnamedWithoutTheRight() {
         Fake.set("/fake/requests?household=1")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let title = app.descendants(matching: .any).matching(identifier: "recent title").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20), "a request card with its title")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "recent requester").firstMatch.exists)
@@ -118,9 +108,7 @@ final class DiscoverUITests: HitherUITestCase {
     /// with focus (the picture lifts, the words step down and stay under it), the year under the title, and Seerr's
     /// MOVIE or SERIES chip on the picture only where the row mixes films and series (DECISIONS 396). No overview panel: VoiceOver reads the overview as the lockup's hint instead.
     func testLockupTitleUnderItsImage() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // Trending mixes films and series; its first card is a series.
         let first = "card tv:1489"
         let card = element(first)
@@ -140,10 +128,8 @@ final class DiscoverUITests: HitherUITestCase {
         // The chip is drawn (the screenshot shows it) and VoiceOver hears the kind in its place.
         XCTAssertEqual(card.value as? String, "Series", "the kind, where the row mixes the two")
         // Popular Movies is films only: the year alone.
-        let film = element(Fixture.film.key)
         let inPopular = element("row \(Row.popularMovies.name)").descendants(matching: .any).matching(identifier: Fixture.film.key).firstMatch
         XCTAssertTrue(inPopular.waitForExistence(timeout: 20), "the film on Popular Movies")
-        XCTAssertTrue(film.exists)
         assertTitleUnderImage(inPopular, title: Fixture.film.title, subtitle: "2026", "a row of films only")
         XCTAssertNotEqual(inPopular.value as? String, "Movie", "no kind, and no chip, in a row of films only")
     }
@@ -151,9 +137,7 @@ final class DiscoverUITests: HitherUITestCase {
     /// A title's status on its lockup is a glyph in Seerr's colour, an image VoiceOver reads by its word, not a pill of
     /// words (DECISIONS 192).
     func testStatusGlyphCarriesItsWord() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         let card = element("row \(Row.popularMovies.name)").descendants(matching: .any).matching(identifier: Fixture.film.key).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20), "the recorded film on Popular Movies")
         let glyph = card.descendants(matching: .any).matching(identifier: "badge Available").firstMatch
@@ -172,9 +156,7 @@ final class DiscoverUITests: HitherUITestCase {
     func testPicturesFadeIn() {
         // Trending (on the first screen) comes 6 seconds after the rest, long after every press: its pictures arrive on
         // their own.
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         app.terminate()
         Fake.set("/fake/rows?slow=trending&delay=6")
         launchAsLeft(slowMotion: 20)
@@ -210,9 +192,7 @@ final class DiscoverUITests: HitherUITestCase {
 
     /// See More ends a linked row (Trending: 20 cards, then See More) and opens a plain list of the row's titles.
     func testSeeMoreOpensTheRowsList() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         press(.down)
         waitForFocus("card tv:1489")
         for _ in 0..<24 where !hasFocus("see more TRENDING") { press(.right) }
@@ -232,9 +212,7 @@ final class DiscoverUITests: HitherUITestCase {
     /// then focus goes on to the first new card, where Try Again stood. Before, Try Again went at the press and focus
     /// with it, to nothing.
     func testALaterPageThatFailsEndsAGridWithTryAgain() {
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         press(.down)
         waitForFocus("card tv:1489")
         for _ in 0..<24 where !hasFocus("see more TRENDING") { press(.right) }

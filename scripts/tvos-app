@@ -6,8 +6,13 @@
 #   scripts/tvos-app build                 the app, for the simulator
 #   scripts/tvos-app test [xcodebuild args] the unit tests (HitherTests) and the UI tests (HitherUITests), driving the
 #                                          Siri Remote with XCUIRemote. Extra arguments go to xcodebuild, e.g.
-#                                          -only-testing:HitherUITests/SignInUITests
+#                                          -only-testing:HitherUITests/SignInUITests, and run on one simulator;
+#                                          a run that ran no test fails
 #
+# The whole suite (test with nothing after it) runs in parts, one on each of Hither's simulators (scripts/heavy-turn.sh names
+# them; HITHER_TVOS_SIMULATOR=<name> keeps it to one), each with fakes of its own, from one build. scripts/tvos-parts shares the
+# tests out and counts them after: one that failed, or never ran, fails the run (DECISIONS 444). Each part's log is
+# tvos/build/part-<n>.log.
 # For the tests it starts its own scripts/fake-seerr on a free port on localhost, and a second one on the Mac's LAN
 # address; the ATS tests (DECISIONS 167) reach them by IP address and by the Mac's Bonjour name (.local). With no LAN
 # address or Bonjour name those tests fail rather than skip. Both fakes are stopped by PID at the end. The address
@@ -36,14 +41,25 @@ command -v xcodegen >/dev/null || { echo "tvos-app: XcodeGen is not installed (b
   exit 1
 }
 
+# Its turn on the Studio, unless ./verify already has one (DECISIONS 441).
+. scripts/heavy-turn.sh
+heavy_turn "tvos-app $mode"
+
 (cd tvos && xcodegen generate --quiet)
 
-name=$(scripts/tvos-simulator)
-udid=$(xcrun simctl list devices | sed -nE "s/^[[:space:]]+$name \(([0-9A-F-]+)\).*/\1/p" | head -1)
-[ -n "$udid" ] || { echo "tvos-app: no simulator named $name" >&2; exit 1; }
-xcrun simctl bootstatus "$udid" -b >/dev/null
+# One simulator, unless this is the whole suite.
+sims=($hither_sims)
+[ "$mode" = test ] && [ $# -eq 0 ] || sims=("${sims[0]}")
+udids=()
+for sim in "${sims[@]}"; do
+  name=$(HITHER_TVOS_SIMULATOR=$sim scripts/tvos-simulator)
+  udid=$(xcrun simctl list devices | sed -nE "s/^[[:space:]]+$name \(([0-9A-F-]+)\).*/\1/p" | head -1)
+  [ -n "$udid" ] || { echo "tvos-app: no simulator named $name" >&2; exit 1; }
+  xcrun simctl bootstatus "$udid" -b >/dev/null
+  udids+=("$udid")
+done
 
-xcb=(xcodebuild -project tvos/Hither.xcodeproj -scheme Hither -destination "id=$udid" -derivedDataPath tvos/build/DerivedData)
+xcb=(xcodebuild -project tvos/Hither.xcodeproj -scheme Hither -destination "id=${udids[0]}" -derivedDataPath tvos/build/DerivedData)
 
 case "$mode" in
   build)
@@ -70,27 +86,17 @@ case "$mode" in
       echo "tvos-app: fake-seerr did not start ($1)" >&2
       return 1
     }
-    start_fake "$logs/local.log"
-    local_port=$port
     lan=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-    lan_url=
-    if [ -n "$lan" ]; then
-      start_fake "$logs/lan.log" "$lan"
-      lan_port=$port
-      lan_url="http://$lan:$lan_port"
-    fi
     # The Mac's Bonjour name, the other way a household names its server (DECISIONS 167): a .local name resolves to the
     # Mac's LAN address (and a link-local IPv6 one), not to loopback, so it reaches the fake on the LAN address. Part 2
     # pointed it at the localhost fake, which worked only while the name also resolved to 127.0.0.1 (DECISIONS 180).
-    name_url=
     bonjour=$(scutil --get LocalHostName 2>/dev/null || true)
-    [ -n "$bonjour" ] && [ -n "$lan_url" ] && name_url="http://$bonjour.local:$lan_port"
     # A build of Hither's bundle id for a device, anywhere on this Mac (LaunchServices knows it, and it is still on disk),
     # makes macOS's local network privacy take the simulator's Hither for that app: one with no local network grant and
     # no way to ask for one, so its .local lookups are held and the name test fails (DECISIONS 281). Said before the run.
     bundle=$(sed -nE 's/^[[:space:]]+PRODUCT_BUNDLE_IDENTIFIER: ([^[:space:]]+)$/\1/p' tvos/project.yml | head -1)
     lsregister=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
-    if [ -n "$name_url" ] && [ -x "$lsregister" ]; then
+    if [ -n "$bonjour" ] && [ -n "$lan" ] && [ -x "$lsregister" ]; then
       "$lsregister" -dump 2>/dev/null | awk -v id="$bundle" 'BEGIN { RS = "-{80}" }
         $0 ~ ("\nidentifier: +" id "\n") && $0 !~ /\nplatform: +simulator/ && match($0, /\npath: +[^\n]*/) {
           p = substr($0, RSTART, RLENGTH); sub(/^\npath: +/, "", p); sub(/ \(0x[0-9a-f]+\)$/, "", p); print p
@@ -98,15 +104,70 @@ case "$mode" in
           [ -e "$app" ] && echo "tvos-app: warning: a device build of $bundle is on this Mac, so SignInUITests.testLocalNameOverHttp will fail until it is removed (DECISIONS 281): $app" >&2
         done || true
     fi
-    rm -rf tvos/build/Tests.xcresult
-    TEST_RUNNER_HITHER_FAKE_SEERR="http://localhost:$local_port" \
-    TEST_RUNNER_HITHER_FAKE_SEERR_LAN="$lan_url" \
-    TEST_RUNNER_HITHER_FAKE_SEERR_LOCAL_NAME="$name_url" \
-    TEST_RUNNER_HITHER_SHOTS="${HITHER_SHOTS-}" \
-    TEST_RUNNER_HITHER_PLEX_TV="http://localhost:$local_port/plextv" \
-    TEST_RUNNER_HITHER_TMDB_IMAGES="http://localhost:$local_port/tmdb" \
-    TEST_RUNNER_HITHER_SEARCH=none \
-      "${xcb[@]}" test -resultBundlePath tvos/build/Tests.xcresult -retry-tests-on-failure -test-iterations 2 "$@"
+    # run_tests <part> <xcodebuild args>...: the tests, against a localhost fake and a LAN one of this part's own (a test sets
+    # what its fake does next). Its fakes are up when it is called; $local_port and $lan_port name them.
+    run_tests() {
+      part=$1
+      shift
+      lan_url=
+      name_url=
+      [ -n "$lan_port" ] && lan_url="http://$lan:$lan_port"
+      [ -n "$lan_port" ] && [ -n "$bonjour" ] && name_url="http://$bonjour.local:$lan_port"
+      rm -rf "tvos/build/Tests$part.xcresult"
+      TEST_RUNNER_HITHER_FAKE_SEERR="http://localhost:$local_port" \
+      TEST_RUNNER_HITHER_FAKE_SEERR_LAN="$lan_url" \
+      TEST_RUNNER_HITHER_FAKE_SEERR_LOCAL_NAME="$name_url" \
+      TEST_RUNNER_HITHER_SHOTS="${HITHER_SHOTS-}" \
+      TEST_RUNNER_HITHER_PLEX_TV="http://localhost:$local_port/plextv" \
+      TEST_RUNNER_HITHER_TMDB_IMAGES="http://localhost:$local_port/tmdb" \
+      TEST_RUNNER_HITHER_SEARCH=none \
+        "$@" -resultBundlePath "tvos/build/Tests$part.xcresult" -retry-tests-on-failure -test-iterations 2
+    }
+    start_fakes() {
+      start_fake "$logs/local$1.log"
+      local_port=$port
+      lan_port=
+      if [ -n "$lan" ]; then
+        start_fake "$logs/lan$1.log" "$lan"
+        lan_port=$port
+      fi
+    }
+    if [ "${#udids[@]}" -eq 1 ]; then
+      start_fakes ''
+      ran=0
+      (set -o pipefail; run_tests '' "${xcb[@]}" test "$@" 2>&1 | tee tvos/build/test.log) || ran=$?
+      # -only-testing with a name that is no class or test runs nothing, and xcodebuild calls that a success (DECISIONS 444).
+      if [ $# -eq 0 ]; then scripts/tvos-parts count tvos/build/test.log || ran=1; else scripts/tvos-parts ran tvos/build/test.log || ran=1; fi
+      [ "$ran" = 0 ] || exit "$ran"
+    else
+      rm -rf tvos/build/DerivedData/Build/Products/*.xctestrun tvos/build/parts
+      "${xcb[@]}" build-for-testing -quiet
+      testrun=$(ls tvos/build/DerivedData/Build/Products/*.xctestrun)
+      scripts/tvos-parts plan "${#udids[@]}" tvos/build/parts
+      runs=()
+      partlogs=()
+      for i in "${!udids[@]}"; do
+        n=$((i + 1))
+        start_fakes "-$n"
+        only=()
+        while IFS= read -r line; do only+=("$line"); done <"tvos/build/parts/part-$n"
+        run_tests "-$n" xcodebuild -xctestrun "$testrun" -destination "id=${udids[$i]}" -derivedDataPath "tvos/build/part-$n" \
+          test-without-building "${only[@]}" >"tvos/build/part-$n.log" 2>&1 &
+        runs+=($!)
+        pids+=($!)
+        partlogs+=("tvos/build/part-$n.log")
+        echo "tvos-app: part $n on ${sims[$i]}: ${#only[@]} to run (tvos/build/part-$n.log)"
+      done
+      failed=0
+      for i in "${!runs[@]}"; do
+        code=0
+        wait "${runs[$i]}" || code=$?
+        [ "$code" = 0 ] || { echo "tvos-app: part $((i + 1)) failed (exit $code): ${partlogs[$i]}"; failed=1; }
+      done
+      scripts/tvos-parts count "${partlogs[@]}" || failed=1
+      # What each failure said, here too: the logs are long.
+      [ "$failed" = 0 ] || { grep -hE ': error: ' "${partlogs[@]}" | head -40; exit 1; }
+    fi
     ;;
   *)
     echo "usage: scripts/tvos-app build | test [xcodebuild args]" >&2

@@ -9,8 +9,7 @@ final class SettingsUITests: HitherUITestCase {
     }
 
     func testSettingsRowsInAndroidsOrder() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSettings()
         let order = ["signed in as", "server address", "about", "admin account", "report problem", "sign out"]
         let frames = order.map { element($0).frame.minY }
@@ -44,8 +43,7 @@ final class SettingsUITests: HitherUITestCase {
     /// under it at tvOS's 80-point side (`PageScaffold`; the review's F6 and F23: inside the safe area they started at
     /// 160 and about 217, each under a title of its own drawn left and white).
     func testSettingsPagesAtTvOSsMargins() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSettings()
         press(.down)
         waitForFocus("about")
@@ -84,8 +82,7 @@ final class SettingsUITests: HitherUITestCase {
     }
 
     func testAboutCarriesTmdbsNoticeAndThePrivacyText() {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSettings()
         press(.down)
         waitForFocus("about")
@@ -130,8 +127,7 @@ final class SettingsUITests: HitherUITestCase {
     /// Report a Problem with Hither (DECISIONS 407): the code on the screen, read off a screenshot by the system's own QR
     /// reader, opens the public repository's form with the three values the screen shows, and carries nothing else.
     func testReportAProblemsCodeCarriesWhatTheScreenShows() throws {
-        launchSignedOut()
-        signIn()
+        launchSignedIn()
         openSettings()
         press(.down)
         waitForFocus("about")
@@ -177,9 +173,7 @@ final class SettingsUITests: HitherUITestCase {
     func testDiagnosticsListsWhatHitherRecoveredFrom() {
         // Popular Series answers 500: Discover shows the row's failure and Hither records it.
         Fake.set("/fake/rows?fail=tv")
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         XCTAssertTrue(element("row POPULAR_SERIES").waitForExistence(timeout: 20))
         openSettings()
         press(.down)

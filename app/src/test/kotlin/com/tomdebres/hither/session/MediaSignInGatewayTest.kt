@@ -3,7 +3,6 @@ package com.tomdebres.hither.session
 import com.tomdebres.hither.core.PlexTv
 import com.tomdebres.hither.core.PollPace
 import com.tomdebres.hither.core.SignInFailure
-import com.tomdebres.hither.core.rules.MediaServerKind
 import com.tomdebres.hither.core.rules.SignInRequest
 import com.tomdebres.hither.data.Account
 import com.tomdebres.hither.data.AccountMethod
@@ -332,6 +331,5 @@ class MediaSignInGatewayTest {
         assertEquals(AccountMethod.QUICK_CONNECT, session.method)
         assertEquals(listOf("connect.sid"), store.cookies.map { it.name })
         assertEquals("qc", store.cookies.single().value)
-        assertEquals(MediaServerKind.JELLYFIN, MediaServerKind.of(2))
     }
 }

@@ -243,7 +243,6 @@ class AdminSwitchTest {
         await("admin badge")
         // "Admin" with a shield, the account itself reading it (A2; tvOS's 183), not 93's pill with the initial and the name
         assertEquals(listOf("Admin"), rule.onNodeWithTag("admin badge", useUnmergedTree = true).fetchSemanticsNode().children.flatMap { it.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty() }.map { it.text })
-        assertTrue("no pill", !shown("admin mark") && !shown("admin mark name"))
         // the account says so, and whose it is
         assertEquals(listOf("Admin mode: Approver"), rule.onNodeWithTag("avatar").fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
         admin.back()

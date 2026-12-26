@@ -69,6 +69,16 @@ class HitherUITestCase: XCTestCase {
         XCTAssertTrue(app.textFields["server"].waitForExistence(timeout: 20), "the sign-in form")
     }
 
+    /// Launches Hither signed in to fake-seerr and waits for Discover: as `launchSignedOut` and `signIn`, without the keyboard
+    /// (a debug build's `HITHER_SIGN_IN`; the app signs in by the form's own path). For a test of anything but signing in: by
+    /// hand it is 36 s, and was half of the suite's time (DECISIONS 443).
+    func launchSignedIn(file: StaticString = #filePath, line: UInt = #line) {
+        app.launchArguments = ["-hither-reset"]
+        app.launchEnvironment["HITHER_SIGN_IN"] = [Fake.address, Fake.email, Fake.password].joined(separator: "\n")
+        app.launch()
+        waitForDiscover(file: file, line: line)
+    }
+
     /// Launches Hither as it was left (a relaunch). [slowMotion] runs every animation on its screen that many times
     /// slower (a debug build's `-hither-slow-motion`), so a screenshot can land in the middle of one.
     func launchAsLeft(slowMotion: Int? = nil) {
@@ -112,6 +122,7 @@ class HitherUITestCase: XCTestCase {
     /// The account signed in is [name] (from Discover's rows): the account's tab draws its symbol alone since polish part
     /// 7, so its name is what VoiceOver reads once focus has been on it, and what Settings behind it shows.
     func assertSignedInAs(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        waitForArrival()
         press(.up)
         waitForFocus("tab Discover", file: file, line: line)
         for _ in 0..<5 where !hasFocus("tab Account") { press(.right) }
@@ -259,6 +270,13 @@ class HitherUITestCase: XCTestCase {
     /// Waits for Discover's page (signed in).
     func waitForDiscover(timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element("page Discover").waitForExistence(timeout: timeout), "Discover", file: file, line: line)
+    }
+
+    /// Waits for Discover's first card to take focus, as it does once it is there: an Up before that is undone by it. Says nothing
+    /// when none comes, on a page with no cards.
+    func waitForArrival(timeout: TimeInterval = 10) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, !focusedId.hasPrefix("card "), !focusedId.hasPrefix("recent ") { Thread.sleep(forTimeInterval: 0.3) }
     }
 
     /// A pushed page's title, where `PageScaffold` puts it and tvOS's Settings puts its own: [words], centred on the

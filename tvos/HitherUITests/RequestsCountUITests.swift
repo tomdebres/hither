@@ -12,9 +12,7 @@ final class RequestsCountUITests: HitherUITestCase {
         Fake.set("/fake/ask?title=tv:1421&seasons=1")
         // Every arrival looks (core's floor is a minute; a debug build only).
         app.launchEnvironment["HITHER_LOOK_DUE"] = "always"
-        launchSignedOut()
-        signIn()
-        waitForDiscover()
+        launchSignedIn()
         // The first look records the requests and announces nothing: no count.
         Thread.sleep(forTimeInterval: 3)
         XCTAssertEqual(element(requests).label, "Requests", "no count after the first look")

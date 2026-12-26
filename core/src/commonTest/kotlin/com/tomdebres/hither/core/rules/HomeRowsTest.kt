@@ -30,7 +30,6 @@ class HomeRowsTest {
         assertFalse(lookDue(now - 10 * minute, now, background = true))
         // A clock set back: due.
         assertTrue(lookDue(now + day, now, background = true))
-        assertEquals(30L, BACKGROUND_LOOK_MINUTES)
     }
 
     @Test

@@ -169,7 +169,6 @@ class LastSeenTest {
         assertEquals(1, announced.events.size)
         // Out of the read's window for a while...
         val away = look(announced.snapshot, pending(2))
-        assertEquals(listOf(1, 2).sorted(), away.snapshot.requests.map { it.id }.sorted())
         assertEquals(listOf(2, 1), away.snapshot.requests.map { it.id })
         // ...and back: not news.
         assertEquals(emptyList<RequestEvent>(), look(away.snapshot, ready(1), pending(2)).events)

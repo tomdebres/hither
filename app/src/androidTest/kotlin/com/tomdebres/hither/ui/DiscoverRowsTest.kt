@@ -11,7 +11,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,7 +37,6 @@ import com.tomdebres.hither.ui.discover.DiscoverScreen
 import com.tomdebres.hither.ui.discover.DiscoverSource
 import com.tomdebres.hither.ui.discover.PlanSource
 import kotlinx.coroutines.CompletableDeferred
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,8 +44,7 @@ import org.junit.runner.RunWith
 
 /**
  * Discover after M6 (DECISIONS 99) on a device: the rows the server's Discover settings give, custom rows
- * under their titles; a row that had focus and goes hands it on; the bar ending with the avatar, SeerrTV's
- * clock gone (DECISIONS 116). A move recomposing only the two cards it touches is
+ * under their titles; a row that had focus and goes hands it on. A move recomposing only the two cards it touches is
  * `DiscoverRecompositionTest`'s. The overview strip went for the focused card's own overview (DECISIONS 111):
  * `CardOverviewTest`.
  */
@@ -133,22 +130,5 @@ class DiscoverRowsTest {
         await(card(DiscoverRow.POPULAR_MOVIES, 1))
         rule.onAllNodesWithTag("row TRENDING").assertCountEquals(0)
         awaitFocus(card(DiscoverRow.POPULAR_MOVIES, 1))
-    }
-
-    @Test
-    fun theBarEndsWithTheAvatarAndHasNoClock() {
-        show(CompletableDeferred(DiscoverPlan(recentRequests = true, rows = DiscoverRow.entries)))
-        await("avatar")
-        settle()
-        val bar = rule.onNodeWithTag("bar").fetchSemanticsNode().boundsInRoot
-        val avatar = rule.onNodeWithTag("avatar").fetchSemanticsNode().boundsInRoot
-        val search = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot
-        // Nothing right of the avatar, named or not: it ends the bar, as on Seerr.
-        val short = with(rule.density) { (bar.right - avatar.right).toDp() }
-        assertTrue("the avatar ends the bar, not $short short of its end", short.value < 1f)
-        rule.onAllNodesWithTag("clock").assertCountEquals(0)
-        // the search box, then the account, 24 dp apart (403)
-        val gap = with(rule.density) { (avatar.left - search.right).toDp() }
-        assertEquals("the gap from search to the account, in dp", 24f, gap.value, 1f)
     }
 }

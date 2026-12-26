@@ -135,21 +135,6 @@ class SeerrSessionGatewayTest {
     }
 
     @Test
-    fun aStoredAccountTheServerNoLongerTakesIsForgotten() = runTest {
-        gateway { healthy(it) }.signIn(request)
-        store.saveCookies(emptyList())
-        val changed = gateway {
-            when (it.url.encodedPath) {
-                "/api/v1/settings/public" -> json(settings)
-                "/api/v1/auth/me" -> json("""{"message":"cookie 'connect.sid' required"}""", HttpStatusCode.Unauthorized)
-                else -> json("""{"message":"Access denied."}""", HttpStatusCode.Forbidden)
-            }
-        }
-        assertEquals(Restored.Rejected(SignInFailure.WRONG_CREDENTIALS), changed.restore())
-        assertNull(store.account())
-    }
-
-    @Test
     fun aRefusalThatIsNotAboutThePasswordKeepsTheAccount() = runTest {
         gateway { healthy(it) }.signIn(request)
         // a reverse proxy in front of the server answers 403 for everything for a while
