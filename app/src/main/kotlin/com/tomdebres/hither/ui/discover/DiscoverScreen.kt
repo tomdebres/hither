@@ -87,9 +87,6 @@ import kotlinx.coroutines.launch
 /** The bar's foot (`ui/bar`): the rows start under it, in the list's top padding, and the bar scrolls away with them. */
 private val BarBottom = Metrics.BarFoot
 
-/** A row: its shelf's header (62 dp, as the rows' before A3), then the lockups, pictures and captions. */
-private val RowPitch = Metrics.ShelfHeader + PosterLockupHeight
-
 /**
  * The line the focused row's pictures rest on: where the first row's are with the page at the top, so Down brings every
  * later row up to the same place and the eye stays put (DECISIONS 40).

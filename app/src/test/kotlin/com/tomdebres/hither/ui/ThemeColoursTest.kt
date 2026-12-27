@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.BadgeKind
 import com.tomdebres.hither.ui.media.FACTS_FILL
-import com.tomdebres.hither.ui.media.backdropShade
+import com.tomdebres.hither.ui.media.BackdropShade
 import com.tomdebres.hither.ui.theme.HitherColors
 import com.tomdebres.hither.ui.theme.Metrics
 import com.tomdebres.hither.ui.theme.REQUEST_SHADE
@@ -79,7 +79,7 @@ class ThemeColoursTest {
         fun worst(words: Color, wide: Float, from: Float): Double = (0..20).minOf { step ->
             val x = left + wide * step / 20
             (from.toInt()..Metrics.TitleBackdropHeight.value.toInt() step 4).minOf { y ->
-                contrast(words, Tokens.Background.copy(alpha = backdropShade(x / 960f, y / Metrics.TitleBackdropHeight.value)).over(Color.White))
+                contrast(words, Tokens.Background.copy(alpha = BackdropShade.TITLE.at(x / 960f, y / Metrics.TitleBackdropHeight.value)).over(Color.White))
             }
         }
         val metadata = worst(Tokens.TextSecondary, Metrics.HeroWords.value, from = 90f)
@@ -87,7 +87,7 @@ class ThemeColoursTest {
         val box = Tokens.Background.copy(alpha = FACTS_FILL)
         val facts = (0..20).minOf { step ->
             val x = 960f - Metrics.SideMargin.value - Metrics.FactsWidth.value * step / 20
-            contrast(Tokens.TextSecondary, box.over(Tokens.Background.copy(alpha = backdropShade(x / 960f, Metrics.HeroTop.value / Metrics.TitleBackdropHeight.value)).over(Color.White)))
+            contrast(Tokens.TextSecondary, box.over(Tokens.Background.copy(alpha = BackdropShade.TITLE.at(x / 960f, Metrics.HeroTop.value / Metrics.TitleBackdropHeight.value)).over(Color.White)))
         }
         assertTrue("the metadata line over a white backdrop: ${"%.1f".format(metadata)}:1", metadata >= 4.5)
         assertTrue("the title over a white backdrop: ${"%.1f".format(title)}:1", title >= 4.5)
