@@ -5,7 +5,6 @@ import com.tomdebres.hither.core.rules.seesIssues
 import com.tomdebres.hither.core.rules.seesRequesters
 
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +78,7 @@ class RowState(val row: DiscoverRow) {
         internal set
 
     /** The row's scroll, kept here so it survives a visit to another page. */
-    val listState = LazyListState()
+    val listState = rowOfPosters()
 
     internal var page = 0
     internal var totalPages = 1
@@ -138,7 +137,7 @@ class DiscoverModel(
     internal val picture = FocusedPicture()
 
     /** The page's vertical scroll, kept for the same reason as each row's. */
-    val columnState = LazyListState()
+    val columnState = pageOfRows()
 
     /** The row that had focus last, by name: kept across a new plan, which can put rows above it. */
     private var lastRowName: String? = null

@@ -14,6 +14,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 val LocalRecompositionProbe = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /**
+ * Test hook beside it (451): told of every composition, the first and a recycled lockup's included, as it runs, so a test can
+ * see from the stack whether a lazy list built a lockup ahead or in the frame that shows it.
+ */
+val LocalBuildProbe = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/**
  * Reports each *re*composition of the calling composable as [name] to [LocalRecompositionProbe].
  * The first composition is not reported: a card that scrolls into view has to be composed, and
  * the question a test asks is what composes again.
@@ -21,6 +27,7 @@ val LocalRecompositionProbe = staticCompositionLocalOf<((String) -> Unit)?> { nu
 @Composable
 @NonRestartableComposable
 fun ReportRecomposition(name: String) {
+    LocalBuildProbe.current?.invoke(name)
     val probe = LocalRecompositionProbe.current
     if (probe != null) {
         val composed = remember { BooleanArray(1) }

@@ -44,7 +44,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -80,7 +79,6 @@ import com.tomdebres.hither.ui.components.HitherIcons
 import com.tomdebres.hither.ui.components.ReportRecomposition
 import com.tomdebres.hither.ui.components.WhileDownloading
 import com.tomdebres.hither.ui.components.focusScale
-import com.tomdebres.hither.ui.theme.Fade
 import com.tomdebres.hither.ui.theme.Formats
 import com.tomdebres.hither.ui.theme.HitherType
 import com.tomdebres.hither.ui.theme.KindPill
@@ -98,8 +96,6 @@ import com.tomdebres.hither.ui.theme.StateView
 import com.tomdebres.hither.ui.theme.StatusPill
 import com.tomdebres.hither.ui.theme.TextStop
 import com.tomdebres.hither.ui.theme.Tokens
-import com.tomdebres.hither.ui.theme.easedAcross
-import com.tomdebres.hither.ui.theme.easedDown
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -110,9 +106,6 @@ import kotlin.math.roundToInt
 private val ButtonHeight = 40.dp
 private val LoadingWidth = 120.dp
 
-/** The backdrop is drawn at most 1920 px wide; it is decoded smaller (DECISIONS 62). */
-private const val BACKDROP_WIDTH_PX = 1280
-private const val BACKDROP_HEIGHT_PX = 533
 private const val POSTER_WIDTH_PX = 360
 private const val POSTER_HEIGHT_PX = 540
 
@@ -461,51 +454,6 @@ private fun requestFailureWords(outcome: RequestOutcome.Failed, resources: Resou
     RequestFailure.SIGNED_OUT, RequestFailure.OTHER -> resources.getString(R.string.request_error)
 }
 
-/**
- * The backdrop across the top, full-bleed (tvOS's `TitleBackdrop`): core's 1920 x 800 picture drawn 960 x 400 dp (decoded
- * smaller, DECISIONS 62), fading into the slate at its foot and towards the left, where the words sit. Two still eased
- * gradients: nothing here moves when focus does. A title's page and a person's.
- */
-@Composable
-internal fun TitleBackdrop(url: String?, modifier: Modifier = Modifier, across: Brush = AcrossShade, foot: Brush = FootShade) {
-    val context = LocalContext.current
-    val backdrop = remember(url, context) {
-        url?.let { ImageRequest.Builder(context).data(it).size(BACKDROP_WIDTH_PX, BACKDROP_HEIGHT_PX).build() }
-    } ?: return
-    Box(modifier.fillMaxWidth().height(Metrics.TitleBackdropHeight)) {
-        AsyncImage(
-            model = backdrop,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier.matchParentSize(),
-        )
-        Box(Modifier.matchParentSize().background(across))
-        Box(Modifier.matchParentSize().background(foot))
-    }
-}
-
-/**
- * Over the backdrop: near solid at the left, under the poster and the words, clearing towards the top right; then the
- * foot, into the page. The words must read over a white picture ([backdropShade], `ThemeColoursTest`).
- */
-private val Across = Fade(from = 0.92f, to = 0f, start = 0.5f, end = 1.15f)
-private val Foot = Fade(from = 0f, to = 1f, start = 0.1f, end = 0.85f)
-private val AcrossShade = easedAcross(Tokens.Background, Across)
-private val FootShade = easedDown(Tokens.Background, Foot)
-
-/**
- * A title's own shades (424), lighter than a person's: as much of the picture as the words over it allow, which end at the
- * facts' box, with a shade of its own; and clear further down, as the next shelf stands higher.
- */
-private val HeroAcross = Fade(from = 0.86f, to = 0f, start = 0.56f, end = 1.15f)
-private val HeroFoot = Fade(from = 0f, to = 1f, start = 0.4f, end = 0.96f)
-private val HeroAcrossShade = easedAcross(Tokens.Background, HeroAcross)
-private val HeroFootShade = easedDown(Tokens.Background, HeroFoot)
-
-/** How much of the slate lies over a title's backdrop at [x], [y], each a share of its width and height: both shades together. */
-internal fun backdropShade(x: Float, y: Float): Float = 1f - (1f - HeroAcross.at(x)) * (1f - HeroFoot.at(y))
-
 /** The title's poster beside its words, from the card while the page loads; the placeholder's slate until it comes. */
 @Composable
 private fun HeroPoster(url: String?, modifier: Modifier = Modifier) {
@@ -560,7 +508,7 @@ private fun Hero(
         page?.buttons.orEmpty().map { buttonFor.getValue(it.is4k) } +
         listOfNotNull(trailerButton.takeIf { trailer != null }, reportButton.takeIf { report })
     Box(modifier.fillMaxWidth().heightIn(min = Metrics.HeroHeight)) {
-        TitleBackdrop(page?.backdrop, Modifier.takesNoRoom(), across = HeroAcrossShade, foot = HeroFootShade)
+        TitleBackdrop(page?.backdrop, Modifier.takesNoRoom(), shade = BackdropShade.TITLE)
         HeroPoster(page?.poster ?: card.poster, Modifier.padding(start = Metrics.SideMargin, top = Metrics.HeroTop))
         Column(
             Modifier
