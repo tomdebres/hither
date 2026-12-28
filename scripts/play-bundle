@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Makes the signed app bundle Google Play takes, from the code of a released APK (DECISIONS 453).
+
+    HITHER_UPLOAD_KEYSTORE=<file> HITHER_UPLOAD_KEY_ALIAS=<alias> HITHER_UPLOAD_KEY_PASSWORD=<password> \\
+        scripts/play-bundle <the release's hither.apk>
+
+Check out the release's commit first: the tree must be clean. It runs `./gradlew :app:bundleRelease`, stops unless the
+bundle has the APK's version and, byte for byte, its code, native libraries and assets, and signs it with the upload key.
+Google Play holds the app signing key and signs what TVs install; the upload key only says who sent the bundle, so the key
+that signed the APK is refused here. The password is read from the environment by keytool and jarsigner, never put on a
+command line, and Gradle isn't given it. A PKCS12 or JKS keystore whose key has the keystore's password.
+
+Writes app/build/outputs/bundle/release/hither-<version>.aab. Exits 0 when it is signed, 1 when something doesn't match, 2
+when something needed is missing.
+"""
+import glob, hashlib, os, re, subprocess, sys, zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KEYS = ('HITHER_UPLOAD_KEYSTORE', 'HITHER_UPLOAD_KEY_ALIAS', 'HITHER_UPLOAD_KEY_PASSWORD')
+
+
+def stop(code, words):
+    print(f'play-bundle: {words}', file=sys.stderr)
+    sys.exit(code)
+
+
+def run(*command, **kwargs):
+    done = subprocess.run(command, stdout=subprocess.PIPE, **kwargs)
+    if done.returncode:
+        sys.stderr.buffer.write(done.stdout)
+        stop(1, f'{os.path.basename(command[0])} failed')
+    return done.stdout
+
+
+def contents(path, folder=''):
+    """What a TV runs: the dex files, the native libraries and the assets, by the name they have in an APK."""
+    with zipfile.ZipFile(path) as z:
+        names = {re.sub(f'^{folder}(dex/)?', '', n): n for n in z.namelist() if n.startswith(folder)}
+        # the start-up profile is compiled into an APK's assets, and Play makes its own from the bundle's
+        kept = [n for n in names if re.match(r'classes\d*\.dex$|lib/|assets/(?!dexopt/)', n)]
+        return {n: hashlib.sha256(z.read(names[n])).hexdigest() for n in kept}
+
+
+if len(sys.argv) != 2 or not os.path.isfile(sys.argv[1]):
+    stop(2, 'name the released APK: scripts/play-bundle <hither.apk>')
+apk = os.path.abspath(sys.argv[1])
+missing = [k for k in KEYS if not os.environ.get(k)]
+if missing:
+    stop(2, f'not set: {", ".join(missing)}')
+keystore, alias = os.path.abspath(os.environ[KEYS[0]]), os.environ[KEYS[1]]
+java, sdk = os.environ.get('JAVA_HOME'), os.environ.get('ANDROID_HOME')
+if not java or not sdk:
+    stop(2, 'JAVA_HOME and ANDROID_HOME must be set')
+tools = max(glob.glob(f'{sdk}/build-tools/*'), key=lambda p: [int(n) for n in re.findall(r'\d+', os.path.basename(p))], default=None)
+if not tools:
+    stop(2, f'no build-tools in {sdk}')
+os.chdir(ROOT)
+if run('git', 'status', '--porcelain'):
+    stop(1, "the tree has changes: check out the release's commit")
+
+certificate = run(f'{java}/bin/keytool', '-exportcert', '-keystore', keystore, '-alias', alias, '-storepass:env', KEYS[2])
+if hashlib.sha256(certificate).hexdigest() in run(f'{tools}/apksigner', 'verify', '--print-certs', apk).decode():
+    stop(1, 'that is the key the APK is signed with: Google Play needs an upload key of its own')
+
+subprocess.run(['./gradlew', '--console=plain', ':app:bundleRelease'], check=True, env={k: v for k, v in os.environ.items() if k not in KEYS})
+built = 'app/build/outputs/bundle/release/app-release.aab'
+
+gradle = open('app/build.gradle.kts').read()
+code, name = re.search(r'versionCode = (\d+)', gradle)[1], re.search(r'versionName = "(.+)"', gradle)[1]
+badging = run(f'{tools}/aapt2', 'dump', 'badging', apk).decode().splitlines()[0]
+if f"versionCode='{code}' versionName='{name}'" not in badging:
+    stop(1, f'this tree is {name} ({code}), the APK is not: {badging}')
+bundle, released = contents(built, 'base/'), contents(apk)
+different = sorted(n for n in bundle.keys() | released.keys() if bundle.get(n) != released.get(n))
+if different:
+    stop(1, f"not the APK's code: {', '.join(different)}")
+
+signed = f'app/build/outputs/bundle/release/hither-{name}.aab'
+run(f'{java}/bin/jarsigner', '-keystore', keystore, '-storepass:env', KEYS[2], '-signedjar', signed, built, alias)
+run(f'{java}/bin/jarsigner', '-verify', signed)
+print(f'play-bundle: {signed}: {name} ({code}), {len(bundle)} files of code, libraries and assets as in {os.path.basename(apk)}, '
+      f'signed by {hashlib.sha256(certificate).hexdigest()}')

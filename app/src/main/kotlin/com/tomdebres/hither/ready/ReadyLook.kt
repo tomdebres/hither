@@ -14,12 +14,9 @@ import com.tomdebres.hither.core.rules.RequestEvent
 import com.tomdebres.hither.core.rules.SinceLastSeen
 import com.tomdebres.hither.core.rules.TitleArt
 import com.tomdebres.hither.core.rules.accountKey
-import com.tomdebres.hither.core.rules.dismissal
-import com.tomdebres.hither.core.rules.liveDismissals
 import com.tomdebres.hither.core.rules.lookDue
 import com.tomdebres.hither.core.rules.seesWaiting
 import com.tomdebres.hither.core.rules.titleArt
-import com.tomdebres.hither.core.rules.watchNextTitles
 import com.tomdebres.hither.session.SeerrAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -31,19 +28,25 @@ data class HomeItem(
     val type: MediaType,
     val tmdbId: Int,
     val art: TitleArt,
-    /** When it became ready (ms since 1970, UTC): Watch Next's "last engagement". */
-    val readyAt: Long?,
+    /** When it became ready (ms since 1970, UTC), for a launcher that orders by it; null when none is to be said. */
+    val readyAt: Long? = null,
 )
+
+/** How long a launcher shows a title as newly ready (Shield Launcher's Continue Watching, DECISIONS 456). */
+private const val NEW_MS = 14L * 24 * 60 * 60 * 1000
 
 /** Where the home screen's cards go: Android's TV provider, or a test's list. */
 interface HomePublisher {
-    /** Hither's channel holds [channel], in order, and Watch Next holds [watchNext], nothing else of Hither's. */
-    suspend fun publish(channel: List<HomeItem>, watchNext: List<HomeItem>)
+    /** Hither's channel holds [items], in order, and nothing else. */
+    suspend fun publish(items: List<HomeItem>)
 
-    /** The title [key] leaves Watch Next now. */
-    suspend fun removeWatchNext(key: String)
+    /**
+     * What 0.8.2 and earlier put in Watch Next is taken out, and when each became ready goes to its card in the
+     * channel; false when it could not be taken out now.
+     */
+    suspend fun emptyWatchNext(): Boolean
 
-    /** Everything of Hither's leaves the home screen: the channel and Watch Next. */
+    /** Everything of Hither's leaves the home screen: the channel, and what an earlier release left in Watch Next. */
     suspend fun clear()
 }
 
@@ -100,9 +103,9 @@ data class Look(val user: User, val since: SinceLastSeen)
 
 /**
  * Looks at the user's requests and puts what is ready on the TV's home screen (DECISIONS 75, 76):
- * Hither's channel holds the ready titles (newest first, at most 10), Watch Next those of the last 14
- * days not opened since. Called when Hither starts and comes to the front, and every 30 minutes in the
- * background ([ReadyWorker]); [look] asks the server no more often than [lookDue] allows.
+ * Hither's channel holds the ready titles (newest first, at most 10). Called when Hither starts and
+ * comes to the front, and every 30 minutes in the background ([ReadyWorker]); [look] asks the server no
+ * more often than [lookDue] allows.
  *
  * A failed look changes nothing on the home screen or on the device. Titles are asked for once and
  * kept; one that fails is left off the cards until a later look gets it. A kept title whose pictures came from
@@ -154,25 +157,21 @@ class ReadyLook(
         val unshown = storage.read().lastSeen?.unshown.orEmpty()
         val art = artFor(since.ready.map { it.type to it.tmdbId } + unshown.mapNotNull { e -> e.type?.let { it to e.tmdbId } })
         storage.update { state ->
-            state.copy(
-                ready = since.ready.map { ReadyEntry(it.key, it.readyAt) },
-                art = art,
-                dismissed = liveDismissals(state.dismissed, now()),
-                waiting = waiting,
-            )
+            state.copy(art = art, waiting = waiting, openedBefore = state.openedBefore.filterValues { now() - it < NEW_MS })
         }
         publish(since.ready)
         Look(user, since)
     }
 
     /**
-     * The title [key] was opened in Hither, or played through it: it leaves Watch Next now, and stays
-     * out until it becomes ready again.
+     * What 0.8.2 and earlier put in Watch Next is taken out, once (DECISIONS 454): asked at every start of the
+     * app's process, signed in or not, and done with when the TV's provider has answered. It waits for no look
+     * (not on [lock]): a server that is off, or an account with nothing ready, must not keep the entries there.
      */
-    suspend fun opened(key: String) = lock.withLock {
-        val readyAt = storage.read().ready.firstOrNull { it.key == key }?.readyAt
-        storage.update { it.copy(dismissed = it.dismissed + (key to dismissal(readyAt, now()))) }
-        runCatching { publisher.removeWatchNext(key) }
+    suspend fun emptyWatchNext() {
+        val done = runCatching { storage.read().watchNextEmptied }.getOrDefault(false)
+        if (done || !runCatching { publisher.emptyWatchNext() }.getOrDefault(false)) return
+        runCatching { storage.update { it.copy(watchNextEmptied = true) } }
     }
 
     /**
@@ -207,14 +206,17 @@ class ReadyLook(
         runCatching { publisher.clear() }
     }
 
-    /** The cards for [ready] and the Watch Next entries among them. */
+    /**
+     * The cards for [ready], each with when it became ready: not one opened since under 0.8.2 or earlier, which had left
+     * the launcher's row and is not to come back to it with the update.
+     */
     private suspend fun publish(ready: List<ReadyTitle>) {
         val state = storage.read()
         val items = ready.mapNotNull { title ->
-            state.art[title.key]?.let { HomeItem(title.key, title.type, title.tmdbId, it, title.readyAt) }
+            val readyAt = title.readyAt?.takeIf { it > (state.openedBefore[title.key] ?: Long.MIN_VALUE) }
+            state.art[title.key]?.let { HomeItem(title.key, title.type, title.tmdbId, it, readyAt) }
         }
-        val next = watchNextTitles(ready, state.dismissed, now()).mapTo(HashSet()) { it.key }
-        runCatching { publisher.publish(items, items.filter { it.key in next }) }
+        runCatching { publisher.publish(items) }
     }
 
     /**

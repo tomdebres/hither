@@ -14,7 +14,12 @@ import com.tomdebres.hither.core.rules.ImageSource
 import com.tomdebres.hither.core.rules.TitleArt
 import com.tomdebres.hither.core.rules.TmdbImage
 import com.tomdebres.hither.core.rules.imageUrl
+import com.tomdebres.hither.core.rules.lastSeenJson
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -37,6 +42,9 @@ class ReadyLookTest {
     private inner class Server : ReadySource {
         var requests = listOf<MediaRequest>()
         var down = false
+
+        /** While set, `auth/me` answers only once it completes. */
+        var hangs: CompletableDeferred<Unit>? = null
         var artDown = setOf<Int>()
         var permissions = Permission.REQUEST
         var pending = 3
@@ -46,6 +54,7 @@ class ReadyLookTest {
 
         override suspend fun me(): Pair<User, String> {
             asked += "me"
+            hangs?.await()
             if (down) throw SeerrException.Unreachable(java.io.IOException("down"))
             return User(id = 8, permissions = permissions) to SERVER
         }
@@ -87,20 +96,26 @@ class ReadyLookTest {
 
     private class Screen : HomePublisher {
         var channel = listOf<String>()
+        var readyAt = mapOf<String, Long?>()
+
+        /** What 0.8.2 left in Watch Next: nothing here can add to it. */
         var watchNext = listOf<String>()
-        var engaged = mapOf<String, Long?>()
+        var emptied = 0
+        var refuses = false
         var publishes = 0
         var cleared = 0
 
-        override suspend fun publish(channel: List<HomeItem>, watchNext: List<HomeItem>) {
+        override suspend fun publish(items: List<HomeItem>) {
             publishes++
-            this.channel = channel.map { it.key }
-            this.watchNext = watchNext.map { it.key }
-            engaged = watchNext.associate { it.key to it.readyAt }
+            channel = items.map { it.key }
+            readyAt = items.associate { it.key to it.readyAt }
         }
 
-        override suspend fun removeWatchNext(key: String) {
-            watchNext = watchNext - key
+        override suspend fun emptyWatchNext(): Boolean {
+            emptied++
+            if (refuses) return false
+            watchNext = emptyList()
+            return true
         }
 
         override suspend fun clear() {
@@ -129,15 +144,13 @@ class ReadyLookTest {
     private fun pending(id: Int) = request(id, RequestStatus.PENDING, MediaStatus.PENDING, now - day)
 
     @Test
-    fun `the first look puts the ready titles on the home screen, newest first, and Watch Next the last fortnight's`() = runBlocking {
+    fun `the first look puts the ready titles on the home screen, newest first`() = runBlocking {
         server.requests = listOf(readyAgo(1, 20 * day), readyAgo(2, minute), readyAgo(3, 3 * day), pending(4)) +
             (10..20).map { readyAgo(it, 30 * day + it * minute) }
         val look = ready.look(background = false)
         assertNotNull(look)
         assertEquals(emptyList<Any>(), look!!.since.events)
         assertEquals(listOf("movie:102", "movie:103", "movie:101") + (10..16).map { "movie:${100 + it}" }, screen.channel)
-        assertEquals(listOf("movie:102", "movie:103"), screen.watchNext)
-        assertEquals(now - minute, screen.engaged["movie:102"])
         // Each card's title asked once, and kept.
         assertEquals(10, server.asked.count { it.startsWith("art") })
         now += 2 * minute
@@ -151,14 +164,14 @@ class ReadyLookTest {
         server.requests = listOf(readyAgo(1, minute), pending(2))
         ready.look(background = false)
         val before = memory.state
-        val shown = screen.channel to screen.watchNext
+        val shown = screen.channel
         val publishes = screen.publishes
 
         server.down = true
         now += 2 * minute
         assertNull(ready.look(background = false))
         assertEquals(before.copy(lastLookAt = now), memory.state)
-        assertEquals(shown, screen.channel to screen.watchNext)
+        assertEquals(shown, screen.channel)
         assertEquals(publishes, screen.publishes)
     }
 
@@ -217,22 +230,70 @@ class ReadyLookTest {
         assertTrue(server.asked.size > asked)
     }
 
+    /** The state as 0.8.2 stored it, with the ready titles and the opened times it kept for Watch Next. */
+    private val from082 = """{"lastSeen":{"snapshot":{"account":"$SERVER#8","requests":[]}},"ready":[{"key":"movie:101","readyAt":1800000000000}],""" +
+        """"art":{"movie:101":{"title":"Title 101"}},"dismissed":{"movie:102":1800000000000},"lastLookAt":1800000000000}"""
+
     @Test
-    fun `a title opened in Hither leaves Watch Next, keeps its channel card, and is back when ready again`() = runBlocking {
-        server.requests = listOf(readyAgo(1, minute), readyAgo(2, 2 * minute))
+    fun `an update takes the old Watch Next entries out once, whatever the server or the account say`() = runBlocking {
+        memory.state = lastSeenJson.decodeFromString(ReadyState.serializer(), from082)
+        assertEquals("what 0.8.2 kept still reads", "Title 101", ready.art("movie:101")?.title)
+        screen.watchNext = listOf("movie:101", "movie:102")
+        screen.channel = listOf("movie:101")
+        // Nothing asked of a server that is off, and no look made: signed out, or nothing ready, is the same.
+        server.down = true
+        ready.emptyWatchNext()
+        assertEquals(emptyList<String>(), screen.watchNext)
+        assertEquals("the channel stays", listOf("movie:101"), screen.channel)
+        assertEquals(emptyList<String>(), server.asked)
+        // Done: later starts ask the TV's provider nothing.
+        ready.emptyWatchNext()
+        assertEquals(1, screen.emptied)
+    }
+
+    @Test
+    fun `each card says when its title became ready, but not one opened before the update, until it is ready again`() = runBlocking {
+        // 0.8.2 had 102 opened an hour ago (it had been ready for a day) and 103 opened 14 days ago.
+        val opened = """{"dismissed":{"movie:102":${now - 60 * minute},"movie:103":${now - 14 * day}}}"""
+        memory.state = lastSeenJson.decodeFromString(ReadyState.serializer(), opened)
+        ready.emptyWatchNext()
+        server.requests = listOf(readyAgo(1, minute), readyAgo(2, day), readyAgo(3, 20 * day))
+        val (first, third) = (now - minute) to (now - 20 * day)
         ready.look(background = false)
-        now += minute
-        ready.opened("movie:101")
-        assertEquals(listOf("movie:102"), screen.watchNext)
+        assertEquals(listOf("movie:101", "movie:102", "movie:103"), screen.channel)
+        assertEquals(mapOf("movie:101" to first, "movie:102" to null, "movie:103" to third), screen.readyAt)
+        // Kept only as long as it can matter.
+        assertEquals(setOf("movie:102"), memory.state.openedBefore.keys)
+
+        // Its 4K copy, or a later season, ready afterwards: news again.
         now += 2 * minute
+        server.requests = listOf(request(4, RequestStatus.COMPLETED, MediaStatus.AVAILABLE, now, tmdbId = 102))
         ready.look(background = false)
-        assertEquals(listOf("movie:102"), screen.watchNext)
-        assertEquals(listOf("movie:101", "movie:102"), screen.channel)
-        // Its 4K copy (or a later season) ready afterwards: back in Watch Next.
-        server.requests = listOf(request(3, RequestStatus.COMPLETED, MediaStatus.AVAILABLE, now, tmdbId = 101), readyAgo(2, 2 * minute))
-        now += 2 * minute
-        ready.look(background = false)
-        assertEquals(listOf("movie:101", "movie:102"), screen.watchNext)
+        assertEquals(mapOf("movie:102" to now), screen.readyAt)
+    }
+
+    @Test
+    fun `a provider that refuses is asked again at the next start`() = runBlocking {
+        screen.watchNext = listOf("movie:101")
+        screen.refuses = true
+        ready.emptyWatchNext()
+        assertEquals(listOf("movie:101"), screen.watchNext)
+        screen.refuses = false
+        ready.emptyWatchNext()
+        assertEquals(emptyList<String>(), screen.watchNext)
+    }
+
+    @Test
+    fun `a look that is waiting for the server does not hold the old entries back`() = runBlocking {
+        screen.watchNext = listOf("movie:101")
+        server.hangs = CompletableDeferred()
+        val look = launch { ready.look(background = true) }
+        yield()
+        assertEquals(listOf("me"), server.asked)
+        withTimeout(5_000) { ready.emptyWatchNext() }
+        assertEquals(emptyList<String>(), screen.watchNext)
+        server.hangs?.complete(Unit)
+        look.join()
     }
 
     @Test

@@ -42,13 +42,26 @@ content to say so, and a public release must carry this. Read on 2026-11-10 from
 
 ## On the TV's home screen (M4)
 
-- Hither's "Ready to watch" channel and its Watch Next entries carry TMDB's titles and artwork
+- Hither's "Ready to watch" channel carries TMDB's titles and artwork
   (a poster and a backdrop) for the user's ready titles. The artwork comes through the server's
   image proxy, or from TMDB's image server when the server keeps no copies, as everywhere else in
   Hither; the launcher fetches it from there.
 - No TMDB logo and no TMDB notice on the home screen: those cards are titles, not an About or
   Credits section, and a TMDB mark there would sit on the launcher, where the rules above keep it
   off. The attribution stays in Settings › About.
+
+## Pictures in the app stores
+
+The store screenshots show posters whose artwork is out of copyright, and posters and stills of the Blender Foundation's
+open films, cropped, under Creative Commons licences:
+
+- **Sintel:** © copyright Blender Foundation, durian.blender.org, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0).
+- **Big Buck Bunny:** © copyright Blender Foundation, peach.blender.org, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0).
+- **Tears of Steel:** (CC) Blender Foundation, mango.blender.org, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0).
+- **Spring:** Blender Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0).
+- **Cosmos Laundromat:** Andy Goralczyk and the Blender Foundation, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0).
+
+None of them endorses Hither.
 
 ## Not done yet
 

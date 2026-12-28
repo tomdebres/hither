@@ -16,8 +16,9 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="plex" />
         </intent>
-        <!-- Watch Trailer (DECISIONS 96, 98): the apps that open a YouTube watch link, the YouTube
-             app for Android TV first. Hither hands them the link and fetches nothing itself. -->
+        <!-- Watch Trailer (DECISIONS 96, 98, 453): the apps that open a YouTube watch link, YouTube's own
+             TV app first. Hither hands them the link and fetches nothing itself. A web browser opens the
+             link too, so the app sees it here and can leave it out. -->
         <package android:name="com.google.android.youtube.tv" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -50,5 +51,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- An update takes what 0.8.2 and earlier put in Watch Next out at once (DECISIONS 454). Only Android sends this. -->
+        <receiver android:name=".ready.UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

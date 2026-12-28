@@ -70,7 +70,6 @@ class MainActivity : ComponentActivity() {
             // On the app's scope, so leaving the screen mid-look does not cut the look short.
             front = { app.scope.async { app.ready.front() }.await() },
             onRequestsOpened = { app.scope.launch { app.ready.requestsOpened() } },
-            onTitleOpened = { key -> app.scope.launch { app.ready.opened(key) } },
             onLeave = { moveTaskToBack(true) },
         )
         setContent {

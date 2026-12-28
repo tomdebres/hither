@@ -16,8 +16,6 @@ class HomeRowsTest {
     private val day = 24 * 60 * minute
     private val now = 1_800_000_000_000L
 
-    private fun ready(id: Int, readyAt: Long?) = ReadyTitle(MediaType.MOVIE, id, readyAt)
-
     @Test
     fun `a look is due at most once a minute in the app and every 25 minutes in the background`() {
         assertTrue(lookDue(null, now, background = true))
@@ -30,31 +28,6 @@ class HomeRowsTest {
         assertFalse(lookDue(now - 10 * minute, now, background = true))
         // A clock set back: due.
         assertTrue(lookDue(now + day, now, background = true))
-    }
-
-    @Test
-    fun `Watch Next holds what became ready in the last 14 days and was not opened since`() {
-        val titles = listOf(
-            ready(1, now - minute),
-            ready(2, now - 13 * day),
-            ready(3, now - 14 * day), // a fortnight: gone
-            ready(4, null), // no time: cannot be new
-            ready(5, now - 2 * day), // opened yesterday: gone
-            ready(6, now - minute), // opened before it became ready again: back
-        )
-        val dismissed = mapOf("movie:5" to now - day, "movie:6" to now - 3 * day)
-        assertEquals(listOf(1, 2, 6), watchNextTitles(titles, dismissed, now).map { it.tmdbId })
-    }
-
-    @Test
-    fun `opening a title dismisses it even when the server's clock is ahead`() {
-        assertEquals(now, dismissal(now - day, now))
-        assertEquals(now + 5 * minute, dismissal(now + 5 * minute, now))
-        assertEquals(now, dismissal(null, now))
-        val title = ready(1, now + 5 * minute)
-        assertEquals(emptyList<ReadyTitle>(), watchNextTitles(listOf(title), mapOf(title.key to dismissal(title.readyAt, now)), now))
-        // Dismissals older than Watch Next keeps a title can go.
-        assertEquals(mapOf("movie:1" to now - day), liveDismissals(mapOf("movie:1" to now - day, "movie:2" to now - 15 * day), now))
     }
 
     @Test

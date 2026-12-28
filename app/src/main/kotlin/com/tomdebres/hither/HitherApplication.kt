@@ -26,6 +26,7 @@ import com.tomdebres.hither.session.SystemHomeNetworkAccess
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -76,9 +77,17 @@ class HitherApplication : Application(), SingletonImageLoader.Factory {
     /** What is ready to watch, on the TV's home screen (M4, DECISIONS 76). */
     val ready: ReadyLook by lazy { ReadyLook(seerrReadySource(gateway), ReadyStore(this), TvHomePublisher(this)) }
 
+    /**
+     * Watch Next being emptied of what 0.8.2 and earlier put there (DECISIONS 454), begun as the process starts,
+     * whatever starts it: a person, the background refresh, or the update itself, which waits for it (`UpdateReceiver`).
+     */
+    lateinit var emptyingWatchNext: Job
+        private set
+
     override fun onCreate() {
         super.onCreate()
         ReadyWorker.schedule(this)
+        emptyingWatchNext = scope.launch { ready.emptyWatchNext() }
     }
 
     /**

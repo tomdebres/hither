@@ -34,10 +34,12 @@ request as any code that would make it untrue.
 - **Where your requests stood when it last looked:** each request's id and stage (pending,
   approved, declined, ready), the changes it has not shown you yet and those since you last
   opened My Requests, the names, years and picture addresses of your titles that are ready or
-  have just changed, when you last opened one of them in Hither, when it last asked the server,
-  and, for an account allowed to approve requests, how many requests on the server wait for
-  approval. It keeps these to tell you what changed since you last looked and to fill the TV's
-  home screen (below).
+  have just changed, when it last asked the server, and, for an account allowed to approve
+  requests, how many requests on the server wait for approval. It keeps these to tell you what
+  changed since you last looked and to fill the TV's home screen (below). Beside them it notes that
+  the cards earlier versions put in Android's Watch Next have been taken out. Hither 0.8.2 and
+  earlier also noted when you last opened a ready title; this version adds none, and drops each
+  one 14 days after that.
 
 Nothing else is kept: no viewing history, no other identifier, no usage counters. The list of your
 requests itself is read from the server each time. Android backup is switched off for
@@ -100,12 +102,11 @@ in a report (above).
 ## On the TV's home screen
 
 Hither puts your requested titles that are ready to watch on the TV's home screen: a "Ready to
-watch" channel (the ten newest) and, for those that became ready in the last 14 days and that
-you have not opened in Hither since, Android's Watch Next ("Play Next", or a launcher's Continue
-Watching). What goes there is each title's name, year, a poster and a backdrop (addresses on your
-server, or on TMDB's image server as above) and a link that opens it in Hither. Android keeps them in its TV listings,
-where the TV's launcher shows them and where other apps allowed to read TV listings can read
-them. Signing out removes them.
+watch" channel, with the ten newest. What goes there is each title's name, year, when it became
+ready, a poster and a backdrop (addresses on your server, or on TMDB's image server as above) and
+a link that opens it in Hither. Android keeps them in its TV listings, where the TV's launcher shows them and where other apps allowed to read TV listings can read
+them. Signing out removes them. Hither 0.8.2 and earlier also put titles in Android's Watch Next
+("Play Next", or a launcher's Continue Watching); this version takes those out and adds none.
 
 ## What the server does with it
 

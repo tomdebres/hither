@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * Whose requests each list reads (Tom, 2026-11-13, DECISIONS 118), through the real client against
  * `scripts/fake-seerr`, with requests by two made-up, named users on the server. With View Requests,
  * Recent Requests is Seerr's slider: everyone's, newest first, and the plan names who asked. My Requests
- * and the home screen's look (since-last-seen, the Ready to watch channel and Watch Next all read it) stay
+ * and the home screen's look (since-last-seen and the Ready to watch channel both read it) stay
  * the account's own. Without the right, Recent Requests is the account's own too, and no one is named.
  */
 class RequestScopeTest {
