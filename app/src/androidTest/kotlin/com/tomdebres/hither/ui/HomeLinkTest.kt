@@ -55,7 +55,7 @@ import org.junit.runner.RunWith
 
 /**
  * A card on the TV's home screen opens its title's page in Hither (M4, DECISIONS 76): the page and
- * its focus as from Discover, the title leaving Watch Next, and Back leaving to the home screen.
+ * its focus as from Discover, and Back leaving to the home screen.
  * The whole home, through the real client against a scripted server.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -128,8 +128,7 @@ class HomeLinkTest {
     private var leaves = 0
     private var fronts = 0
     private var taken = 0
-    private val opened = mutableListOf<String>()
-    private val side = HomeSide(front = { fronts++; null }, onTitleOpened = { opened += it }, onLeave = { leaves++ })
+    private val side = HomeSide(front = { fronts++; null }, onLeave = { leaves++ })
 
     /** A card from the home screen: the name kept for it stands in while the page loads. */
     private val card = TitleCard("movie:550", 550, MediaType.MOVIE, "Film 550", null, poster = null, badge = null)
@@ -178,7 +177,6 @@ class HomeLinkTest {
         assertFocused("action Request")
         rule.onNodeWithTag("action Request").assert(showsFocus)
         assertEquals(1, taken)
-        assertEquals(listOf("movie:550"), opened)
         assertEquals(1, fronts)
 
         back()
@@ -217,7 +215,6 @@ class HomeLinkTest {
         // From Discover: Back returns to the card and stays in Hither.
         press(Key.DirectionCenter)
         await("action Request")
-        assertEquals(listOf("movie:1"), opened)
         back()
         assertFocused("card movie:1")
         assertEquals(0, leaves)
@@ -227,7 +224,6 @@ class HomeLinkTest {
         await("action Request")
         rule.onNodeWithTag("media title").assertTextEquals("Film 550")
         assertFocused("action Request")
-        assertEquals(listOf("movie:1", "movie:550"), opened)
         back()
         assertEquals(1, leaves)
     }

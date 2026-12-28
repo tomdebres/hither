@@ -1,8 +1,10 @@
 package com.tomdebres.hither.ready
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.tvprovider.media.tv.PreviewChannel
@@ -12,9 +14,11 @@ import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.tomdebres.hither.HitherApplication
 import com.tomdebres.hither.MainActivity
 import com.tomdebres.hither.core.model.MediaType
 import com.tomdebres.hither.core.rules.TitleArt
+import com.tomdebres.hither.core.rules.TitleLink
 import com.tomdebres.hither.core.rules.parseTitleLink
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -28,11 +32,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Hither's cards in the device's own TV provider, as a launcher reads them (DECISIONS 76): the
- * "Ready to Watch" channel and Watch Next. Runs on `tv31`; touches only Hither's own rows.
+ * "Ready to Watch" channel, and nothing in Watch Next (454). Runs on `tv31`; touches only Hither's own rows,
+ * and what Hither keeps about the last look.
  */
 @RunWith(AndroidJUnit4::class)
 class HomeChannelTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val app = context.applicationContext as HitherApplication
     private val publisher = TvHomePublisher(context)
     private val helper = PreviewChannelHelper(context)
     private val base = "http://10.0.2.2:5056/imageproxy/tmdb/t/p"
@@ -45,9 +51,41 @@ class HomeChannelTest {
         readyAt = readyAt,
     )
 
+    /** When each card's title became ready, as a launcher reads it: every column asked for, as Shield Launcher does. */
+    private fun readyTimes(): Map<String, Long?> {
+        val channel = channels().single()
+        return context.contentResolver.query(TvContractCompat.buildPreviewProgramsUriForChannel(channel.id), null, null, null, null)!!.use { c ->
+            val time = c.getColumnIndexOrThrow("internal_provider_flag1")
+            val key = c.getColumnIndexOrThrow("internal_provider_id")
+            buildMap { while (c.moveToNext()) put(c.getString(key), if (c.isNull(time)) null else c.getLong(time)) }
+        }
+    }
+
+    /** The app's own start empties Watch Next too: it has finished before a test plants anything. */
     @Before
     @After
-    fun clean() = runBlocking { publisher.clear() }
+    fun clean() = runBlocking {
+        app.emptyingWatchNext.join()
+        publisher.clear()
+        ReadyStore(context).clear()
+    }
+
+    /** Titles in Watch Next as 0.8.2 wrote them. */
+    @SuppressLint("RestrictedApi")
+    private fun plantWatchNext(vararg ids: Int) {
+        for (id in ids) {
+            val builder = WatchNextProgram.Builder()
+                .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEW)
+                .setLastEngagementTimeUtcMillis(1_800_000_000_000L + id)
+            builder.setType(TvContractCompat.PreviewPrograms.TYPE_MOVIE)
+            builder.setTitle("Title $id")
+            builder.setDescription("Ready to Watch")
+            builder.setIntentUri(publisher.intentFor(TitleLink(MediaType.MOVIE, id)).toUri(Intent.URI_INTENT_SCHEME).toUri())
+            builder.setInternalProviderId("movie:$id")
+            helper.publishWatchNextProgram(builder.build())
+        }
+        assertEquals("planted in Watch Next", ids.map { "movie:$it" }.toSet(), watchNext().map { it.internalProviderId }.toSet())
+    }
 
     private fun channels(): List<PreviewChannel> = helper.allChannels
 
@@ -65,7 +103,7 @@ class HomeChannelTest {
 
     @Test
     fun publishesTheChannelInOrderWithArtAndALinkIntoHither() = runBlocking {
-        publisher.publish(listOf(item(3), item(1421, MediaType.TV), item(1)), watchNext = emptyList())
+        publisher.publish(listOf(item(3), item(1421, MediaType.TV), item(1)))
         val channel = channels().single()
         assertEquals("Ready to Watch", channel.displayName)
         assertEquals(TvHomePublisher.CHANNEL_ID, channel.internalProviderId)
@@ -75,7 +113,7 @@ class HomeChannelTest {
         assertEquals(listOf("movie:3", "tv:1421", "movie:1"), shown.map { it.internalProviderId })
         val series = shown[1]
         assertEquals("Title 1421", series.title)
-        // Why it is there (Tom, 2026-11-11): Shield Launcher shows an app's own description as the status.
+        // Why it is there (Tom, 2026-11-11).
         assertEquals("Ready to Watch", series.description)
         assertEquals(TvContractCompat.PreviewPrograms.TYPE_TV_SERIES, series.type)
         assertEquals(TvContractCompat.PreviewPrograms.TYPE_MOVIE, shown[0].type)
@@ -98,83 +136,115 @@ class HomeChannelTest {
 
     @Test
     fun republishingChangesRowsInPlaceAndWritesNothingUnchanged() = runBlocking {
-        publisher.publish(listOf(item(1), item(2), item(3)), listOf(item(1), item(2)))
+        publisher.publish(listOf(item(1), item(2), item(3)))
         val ids = programs().associate { it.internalProviderId to it.id }
-        val nextIds = watchNext().associate { it.internalProviderId to it.id }
 
         // The same again: nothing to write. (A ContentObserver on the provider sees none of its
         // writes on tv31, update or not, so the publisher counts its own.)
         val before = publisher.writes
-        publisher.publish(listOf(item(1), item(2), item(3)), listOf(item(1), item(2)))
+        publisher.publish(listOf(item(1), item(2), item(3)))
         assertEquals("an unchanged publish wrote to the provider", before, publisher.writes)
 
         // 4 is new and first, 2 has gone, 1 and 3 keep their rows.
-        publisher.publish(listOf(item(4), item(1), item(3)), listOf(item(4), item(1)))
+        publisher.publish(listOf(item(4), item(1), item(3)))
         val after = programs()
         assertEquals(listOf("movie:4", "movie:1", "movie:3"), after.map { it.internalProviderId })
         assertEquals(ids["movie:1"], after[1].id)
         assertEquals(ids["movie:3"], after[2].id)
-        assertEquals(setOf("movie:4", "movie:1"), watchNext().map { it.internalProviderId }.toSet())
-        assertEquals(nextIds["movie:1"], watchNext().single { it.internalProviderId == "movie:1" }.id)
         assertEquals(1, channels().size)
     }
 
     @Test
-    fun watchNextEntriesAreNewWithTheirTimeAndLeaveWhenAsked() = runBlocking {
-        publisher.publish(listOf(item(1), item(2)), listOf(item(1), item(2, MediaType.MOVIE, readyAt = 1_700_000_000_000L)))
-        val entries = watchNext().associateBy { it.internalProviderId }
-        assertEquals(setOf("movie:1", "movie:2"), entries.keys)
-        val two = entries.getValue("movie:2")
-        assertEquals(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEW, two.watchNextType)
-        assertEquals(1_700_000_000_000L, two.lastEngagementTimeUtcMillis)
-        assertEquals("Title 2", two.title)
-        // The status line Shield Launcher shows for a whole title in Watch Next: the stored short
-        // description, used only as one line of at most 32 characters (its rule, 2026-11-11).
-        val stored = context.contentResolver.query(
-            TvContractCompat.buildWatchNextProgramUri(two.id),
-            arrayOf(TvContractCompat.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION),
-            null,
-            null,
-            null,
-        )!!.use { c -> c.moveToFirst(); c.getString(0) }
-        assertEquals("Ready to Watch", stored)
-        assertTrue("one line of at most 32 characters: \"$stored\"", stored.length <= 32 && '\n' !in stored)
-        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, two.thumbnailAspectRatio)
-        assertEquals("movie:2", parseTitleLink(Intent.parseUri(two.intentUri.toString(), Intent.URI_INTENT_SCHEME).dataString)?.key)
-
-        publisher.removeWatchNext("movie:1")
-        assertEquals(listOf("movie:2"), watchNext().map { it.internalProviderId })
-        // The channel keeps both.
-        assertEquals(listOf("movie:1", "movie:2"), programs().map { it.internalProviderId })
-
-        publisher.clear()
-        assertEquals(emptyList<PreviewChannel>(), channels())
-        assertEquals(emptyList<WatchNextProgram>(), watchNext())
+    fun aReadyTitleGoesInTheChannelAndNeverInWatchNext() = runBlocking {
+        publisher.publish(listOf(item(1), item(1421, MediaType.TV)))
+        assertEquals(listOf("movie:1", "tv:1421"), programs().map { it.internalProviderId })
+        assertEquals(emptyList<String>(), watchNext().map { it.title })
     }
 
     /**
-     * Shield Launcher pairs a title's Watch Next card with its channel program by the intent URI (DECISIONS 143), so
-     * the two carry the same link to the character, for a film and a series.
+     * What 0.8.2 left in Watch Next goes as the app's process starts, here with no account and nothing ready; the
+     * channel's own cards keep their rows. Once: a later start leaves Watch Next alone.
      */
     @Test
-    fun aTitlesWatchNextCardAndChannelProgramCarryTheSameLink() = runBlocking {
-        publisher.publish(listOf(item(1), item(1421, MediaType.TV)), listOf(item(1), item(1421, MediaType.TV)))
-        val programs = programs().associateBy { it.internalProviderId }
-        val next = watchNext().associateBy { it.internalProviderId }
-        for (key in listOf("movie:1", "tv:1421")) {
-            val link = programs.getValue(key).intentUri.toString()
-            assertEquals("$key: the Watch Next card's link against the channel program's", link, next.getValue(key).intentUri.toString())
-            assertEquals(key, parseTitleLink(Intent.parseUri(link, Intent.URI_INTENT_SCHEME).dataString)?.key)
-        }
+    fun theFirstStartAfterAnUpdateEmptiesWatchNextAndOnlyThat() = runBlocking {
+        publisher.publish(listOf(item(1), item(2)))
+        val channel = programs().map { it.id to it.internalProviderId }
+        plantWatchNext(1, 2, 3)
+
+        start()
+        assertEquals(emptyList<String>(), watchNext().map { it.title })
+        assertEquals(channel, programs().map { it.id to it.internalProviderId })
+
+        plantWatchNext(4)
+        start()
+        assertEquals("asked of the provider once", listOf("movie:4"), watchNext().map { it.internalProviderId })
+    }
+
+    @Test
+    fun emptyingWatchNextMakesNoChannel() = runBlocking {
+        plantWatchNext(1)
+        start()
+        assertEquals(emptyList<String>(), watchNext().map { it.title })
+        assertEquals(emptyList<PreviewChannel>(), channels())
+    }
+
+    /** Android's provider keeps the whole time and gives it back, and a changed or withdrawn one is written on its own. */
+    @Test
+    fun eachCardCarriesWhenItsTitleBecameReady() = runBlocking {
+        publisher.publish(listOf(item(1), item(2), item(3, readyAt = null)))
+        assertEquals(mapOf("movie:1" to 1_800_000_000_001L, "movie:2" to 1_800_000_000_002L, "movie:3" to null), readyTimes())
+        val ids = programs().map { it.id }
+
+        publisher.publish(listOf(item(1, readyAt = 1_900_000_000_000L), item(2, readyAt = null), item(3, readyAt = null)))
+        assertEquals(mapOf("movie:1" to 1_900_000_000_000L, "movie:2" to null, "movie:3" to null), readyTimes())
+        assertEquals("the same rows", ids, programs().map { it.id })
+    }
+
+    /**
+     * The channel as 0.8.2 left it, with no times, and its Watch Next, which 2 had left when it was opened: as the update
+     * starts the app the times go over, with nothing asked of a server, and 2 gets none.
+     */
+    @Test
+    fun theUpdateGivesOldCardsTheirTimesFromWatchNext() = runBlocking {
+        publisher.publish(listOf(item(3, readyAt = null), item(2, readyAt = null), item(1, readyAt = null)))
+        val cards = programs().map { it.id to it.title }
+        plantWatchNext(1, 3)
+
+        start()
+        assertEquals(mapOf("movie:1" to 1_800_000_000_001L, "movie:2" to null, "movie:3" to 1_800_000_000_003L), readyTimes())
+        assertEquals("the cards are as they were", cards, programs().map { it.id to it.title })
+        assertEquals(emptyList<String>(), watchNext().map { it.title })
+    }
+
+    /** The app's start, as Android makes it: the test's process has already had its own. */
+    private suspend fun start() {
+        InstrumentationRegistry.getInstrumentation().run { runOnMainSync { callApplicationOnCreate(app) } }
+        app.emptyingWatchNext.join()
+    }
+
+    /** An update must not wait for somebody to open Hither: Android tells this receiver at once, and starts the process to. */
+    @Test
+    fun androidTellsHitherItWasUpdated() {
+        val told = context.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_MY_PACKAGE_REPLACED).setPackage(context.packageName), 0)
+        assertTrue("${told.map { it.activityInfo.name }}", UpdateReceiver::class.java.name in told.map { it.activityInfo.name })
+    }
+
+    @Test
+    fun signingOutTakesTheChannelAndAnOldWatchNextEntryAway() = runBlocking {
+        publisher.publish(listOf(item(1)))
+        plantWatchNext(1)
+        app.ready.forget()
+        assertEquals(emptyList<PreviewChannel>(), channels())
+        assertEquals(emptyList<String>(), watchNext().map { it.title })
     }
 
     @Test
     fun nothingReadyMakesNoChannel() = runBlocking {
-        publisher.publish(emptyList(), emptyList())
+        publisher.publish(emptyList())
         assertEquals(emptyList<PreviewChannel>(), channels())
         // A channel made earlier is emptied, not removed, when nothing is ready any more.
-        publisher.publish(listOf(item(1)), emptyList())
-        publisher.publish(emptyList(), emptyList())
+        publisher.publish(listOf(item(1)))
+        publisher.publish(emptyList())
         assertEquals(1, channels().size)
         assertEquals(emptyList<PreviewProgram>(), programs())
     }

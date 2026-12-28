@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Top Shelf (standing in for Android's "Ready to Watch" channel and Watch Next, DECISIONS 199) and the links its
+/// The Top Shelf (standing in for Android's "Ready to Watch" channel, DECISIONS 199) and the links its
 /// items open: `hither://title/<movie|tv>/<id>`, core's `TitleLink`.
 final class TopShelfUITests: HitherUITestCase {
     /// The family's ready titles in fake-seerr's records.

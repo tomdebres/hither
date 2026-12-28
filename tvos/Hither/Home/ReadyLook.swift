@@ -6,7 +6,7 @@ import TVServices
 /// One look at the user's requests (Android's `ReadyLook`, DECISIONS 75, 76): core's `LastSeenWatch` reads the user's
 /// own requests (`GET /request`, `requestedBy`, the 50 most recently modified) against the snapshot kept on the device,
 /// keeps the changes not yet shown and those since My Requests was opened, and gives the titles that are ready to
-/// watch, which go to the Top Shelf (`ReadyShelf`, standing in for Android's channel and Watch Next). The names of
+/// watch, which go to the Top Shelf (`ReadyShelf`, standing in for Android's channel). The names of
 /// those titles and of the changes still to show are read once and kept (`TitleArtStore`). Made on arriving, on coming
 /// back to the front, and in the background when tvOS runs Hither's refresh, no more often than core's `lookDue`
 /// allows. A failed look changes nothing.
@@ -255,7 +255,7 @@ final class TitleArtStore {
     }
 }
 
-/// The Top Shelf's titles (standing in for Android's "Ready to Watch" channel and Watch Next, DECISIONS 76): after each
+/// The Top Shelf's titles (standing in for Android's "Ready to Watch" channel, DECISIONS 76): after each
 /// look, the ready titles (newest first, at most 10, core's `readyTitles`) with their names, their posters fetched once
 /// into the folder Hither shares with its Top Shelf extension (the App Group), and the `hither://title/<type>/<id>` link
 /// each opens. tvOS is told when they change. Nothing of the session goes there: the extension reads this file only.

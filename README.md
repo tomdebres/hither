@@ -86,7 +86,7 @@ The two share one engine, `core` (Kotlin Multiplatform): the Seerr client, the m
   status, with a long press to cancel one still pending.
 - **Issues:** report a problem with a title, and follow the ones reported.
 - **Approving**, for a household's admin: a separate admin sign-in behind a PIN, with the queue of requests waiting.
-- **On the home screen:** Android TV's "Ready to watch" channel and Watch Next; the Apple TV's Top Shelf.
+- **On the home screen:** Android TV's "Ready to watch" channel; the Apple TV's Top Shelf.
 - **Sign-in:** Hither looks for the server on your home network, or you type its address. Then a Seerr account, a Jellyfin or
   Emby account, Jellyfin's Quick Connect, or Plex by code.
 

@@ -242,14 +242,12 @@ private class PageModels(private val parent: CoroutineScope) {
 /**
  * What the signed-in screens tell the rest of the app, and ask of it (M4): Hither is at the front
  * (look at the requests again, and give what to show: [front]), My Requests was opened (the bar's
- * count starts again), a title was opened or played (it leaves Watch Next), and Back from a page a
- * home-screen card opened (leave to the TV's home screen).
+ * count starts again), and Back from a page a home-screen card opened (leave to the TV's home screen).
  */
 @Immutable
 class HomeSide(
     val front: suspend () -> Front? = { null },
     val onRequestsOpened: () -> Unit = {},
-    val onTitleOpened: (key: String) -> Unit = {},
     val onLeave: () -> Unit = {},
 )
 
@@ -483,8 +481,6 @@ fun HomeScreen(
                     place = if (current.from == Place.Approvals && activeAdmin == null) placeOf(tab) else current.from
                     if (current.leaves) side.onLeave()
                 }
-                // Opened in Hither: the title leaves Watch Next (M4).
-                LaunchedEffect(current.card.key) { side.onTitleOpened(current.card.key) }
                 // The page's own scope, kept while a page it opened is over it: Back from the page
                 // stops its loading. A request runs on the home's scope instead, so its answer still
                 // reaches the card after Back.
@@ -506,7 +502,6 @@ fun HomeScreen(
                 key(current) {
                     MediaScreen(
                         media,
-                        onPlayed = side.onTitleOpened,
                         onKeyword = { keyword -> place = Place.KeywordTitles(keyword, current.card.type, from = current) },
                         onPerson = { person -> place = Place.Person(person.personId, person.name, from = current) },
                         onTitle = { card -> place = Place.Media(card, from = current) },

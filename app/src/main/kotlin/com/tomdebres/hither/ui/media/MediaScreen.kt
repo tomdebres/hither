@@ -129,7 +129,6 @@ private const val POSTER_HEIGHT_PX = 540
 @Composable
 fun MediaScreen(
     model: MediaModel,
-    onPlayed: (key: String) -> Unit = {},
     /** A keyword: its titles' grid (M6). Focus comes back to the keyword ([MediaModel.returnFocus]). */
     onKeyword: (Keyword) -> Unit = {},
     /** A portrait in Cast & Crew: the person's page (M6, DECISIONS 100). Focus comes back to the portrait. */
@@ -205,8 +204,6 @@ fun MediaScreen(
     val onPlay: (PlayOn) -> Unit = { play ->
         try {
             context.startActivity(plexIntent(play.action.link, play.packageName))
-            // Played through Hither: it leaves Watch Next (M4).
-            onPlayed(model.card.key)
         } catch (_: ActivityNotFoundException) {
             // Plex went away since the page was read: say so rather than do nothing.
             problemBack = playFor.getValue(play.action.is4k)

@@ -8,15 +8,11 @@ import com.tomdebres.hither.core.model.TvDetails
 import kotlinx.serialization.Serializable
 
 /*
- * The TV's home screen (M4, DECISIONS 76): Hither's own channel, "Ready to Watch", and the same
- * titles in Android's Watch Next. What goes in each, and when the server is asked again, is
- * decided here; the app writes it to Android's TV provider.
+ * The TV's home screen (M4, DECISIONS 76): Hither's own channel, "Ready to Watch". When the server is
+ * asked again, what a card shows and the link it opens are decided here; the app writes the cards to
+ * Android's TV provider.
  */
 
-/** How long a ready title stays in Watch Next (Tom, 2026-11-11). */
-const val WATCH_NEXT_DAYS = 14
-
-private const val DAY_MS = 24L * 60 * 60 * 1000
 private const val MINUTE_MS = 60L * 1000
 
 /** The background refresh's period (Tom, 2026-11-11: every 30 minutes, never more often). */
@@ -43,29 +39,6 @@ fun lookDue(lastLookMs: Long?, nowMs: Long, background: Boolean): Boolean {
     val gap = if (background) BACKGROUND_GAP_MINUTES * MINUTE_MS else FOREGROUND_GAP_MS
     return nowMs < last || nowMs - last >= gap
 }
-
-/**
- * The ready titles Watch Next carries, in the order given: those that became ready within the last
- * [WATCH_NEXT_DAYS] days and have not been opened in Hither (or played through it) since. [dismissed]
- * holds, per title key, the time it was opened ([dismissal]); a title that becomes ready again after
- * that (its 4K copy, a later season's request) is back. A title with no time for when it became ready
- * cannot be said to be new, and is left out.
- */
-fun watchNextTitles(ready: List<ReadyTitle>, dismissed: Map<String, Long>, nowMs: Long): List<ReadyTitle> =
-    ready.filter { title ->
-        val at = title.readyAt ?: return@filter false
-        nowMs - at < WATCH_NEXT_DAYS * DAY_MS && at > (dismissed[title.key] ?: Long.MIN_VALUE)
-    }
-
-/**
- * When a title opened (or played) at [nowMs] counts as seen until: now, or when it became ready if
- * the server's clock is ahead of the TV's, so that opening it always takes it out of Watch Next.
- */
-fun dismissal(readyAt: Long?, nowMs: Long): Long = maxOf(nowMs, readyAt ?: Long.MIN_VALUE)
-
-/** Dismissals that can no longer hide anything: older than Watch Next keeps a title. */
-fun liveDismissals(dismissed: Map<String, Long>, nowMs: Long): Map<String, Long> =
-    dismissed.filterValues { nowMs - it < WATCH_NEXT_DAYS * DAY_MS }
 
 /** What a home-screen card shows of a title, kept on the device so each title is asked for once. */
 @Serializable
